@@ -1,0 +1,30 @@
+{
+  "name": "andvpn-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "AndVPN cross-platform desktop client (Tauri + Vue)",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "start": "tauri dev",
+    "start:vite": "vite",
+    "check": "npm run typecheck && npm run build"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "vue": "^3.5.13",
+    "vue-i18n": "^11.1.2"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@types/node": "^22.0.0",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "typescript": "~5.8.2",
+    "vite": "^6.2.0",
+    "vue-tsc": "^2.2.8"
+  }
+}

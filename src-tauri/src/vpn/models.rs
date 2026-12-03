@@ -1,0 +1,118 @@
+//! Shared AndVPN config / API models — mirrors mobile + Windows clients
+//! and `web/andvpn/andvpn/src/lib/proto/andvpn/types.ts`.
+
+use serde::{Deserialize, Serialize};
+
+pub const BASE_URL: &str = "https://vpn.andgroupco.com";
+pub const USER_AGENT: &str = "AndVPN-Desktop/0.1.0";
+pub const CONFIG_VERSION: i32 = 1;
+pub const MANIFEST_VERSION: i32 = 2;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AndVpnConfig {
+    pub version: i32,
+    pub device_id: String,
+    pub device_name: String,
+    pub ip_address: String,
+    #[serde(default)]
+    pub created_at: Option<String>,
+    #[serde(default)]
+    pub expires_at: Option<String>,
+    pub active_protocol: String,
+    pub protocols: Vec<AndVpnProtocolEntry>,
+    pub servers: Vec<AndVpnServerInfo>,
+    pub connection: AndVpnConnectionMeta,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AndVpnProtocolEntry {
+    pub protocol: String,
+    pub display_name: String,
+    pub config: String,
+    pub transport: String,
+    pub port: i32,
+    pub endpoint: String,
+    #[serde(default, rename = "supportsQR", alias = "supportsQr")]
+    pub supports_qr: bool,
+    #[serde(default)]
+    pub speed_rating: i32,
+    #[serde(default)]
+    pub security_rating: i32,
+    #[serde(default)]
+    pub best_for: Vec<String>,
+    #[serde(default)]
+    pub recommended: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AndVpnServerInfo {
+    pub id: String,
+    pub name: String,
+    pub location: String,
+    pub region: String,
+    pub flag: String,
+    #[serde(default)]
+    pub endpoint: Option<String>,
+    #[serde(default)]
+    pub load: i32,
+    pub protocols: Vec<String>,
+    #[serde(default)]
+    pub is_current: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AndVpnConnectionMeta {
+    pub session_endpoint: String,
+    #[serde(default)]
+    pub heartbeat_interval: i32,
+    pub client_type: String,
+    #[serde(default)]
+    pub fetch_url: Option<String>,
+    #[serde(default)]
+    pub fetch_token: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectRequest {
+    pub protocol: String,
+    pub endpoint: String,
+    pub port: i32,
+    #[serde(default)]
+    pub device_id: Option<String>,
+    #[serde(default)]
+    pub device_token: Option<String>,
+    /// Raw protocol blob (WireGuard .conf, OpenVPN .ovpn, etc.).
+    /// Not used by the stub yet — kept for the upcoming tunnel helpers.
+    #[serde(default)]
+    pub config: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectResult {
+    pub ok: bool,
+    pub message: String,
+    pub status: VpnStatusSnapshotDto,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VpnStatusSnapshotDto {
+    pub state: String,
+    pub protocol: Option<String>,
+    pub server_id: Option<String>,
+    pub message: Option<String>,
+    pub connected_since_ms: Option<i64>,
+    pub stub: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DemoServersResponse {
+    pub servers: Vec<AndVpnServerInfo>,
+}
