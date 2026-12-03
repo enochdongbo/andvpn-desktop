@@ -13,7 +13,9 @@
     "start": "tauri dev",
     "start:vite": "vite",
     "check": "npm run typecheck && npm run build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:desktop-smoke": "powershell -NoProfile -ExecutionPolicy Bypass -File e2e/desktop-smoke.ps1"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
@@ -25,6 +27,7 @@
     "vue-i18n": "^11.1.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tauri-apps/cli": "^2",
     "@types/node": "^22.0.0",
     "@vitejs/plugin-vue": "^5.2.1",
