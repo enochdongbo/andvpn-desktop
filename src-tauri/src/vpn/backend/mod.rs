@@ -71,6 +71,8 @@ pub enum BackendError {
     InvalidWireGuardConfig,
     #[error("OpenVPN profile must contain a remote server.")]
     InvalidOpenVpnConfig,
+    #[error("Connection cancelled.")]
+    Cancelled,
 }
 
 impl BackendError {
@@ -110,6 +112,20 @@ pub struct TunnelSession {
 /// Shared contract for Windows helpers, macOS NE companions, and Linux process helpers.
 pub trait VpnBackend: Send + Sync {
     fn connect(&self, params: &ConnectParams) -> Result<TunnelSession, BackendError>;
+
+    /// Cancellable connect: backends with long wait loops override this and poll
+    /// `cancel` frequently (~200ms) so Disconnect aborts promptly.
+    fn connect_cancellable(
+        &self,
+        params: &ConnectParams,
+        cancel: &std::sync::atomic::AtomicBool,
+    ) -> Result<TunnelSession, BackendError> {
+        if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(BackendError::Cancelled);
+        }
+        self.connect(params)
+    }
+
     fn disconnect(&self, session: &TunnelSession) -> Result<(), BackendError>;
 }
 

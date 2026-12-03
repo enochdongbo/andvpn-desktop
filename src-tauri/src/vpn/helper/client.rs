@@ -8,8 +8,9 @@ use super::sanitize::{helper_permission_code, HELPER_PERMISSION_NEEDED_EN};
 use super::HelperStatus;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::net::TcpStream;
+use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -25,16 +26,21 @@ fn token_and_port() -> Result<(String, u16), String> {
     Ok((token, port))
 }
 
-fn request(req: HelperRequest) -> Result<HelperResponse, String> {
+fn request_with_timeout(
+    req: HelperRequest,
+    connect_timeout: Duration,
+    read_timeout: Duration,
+) -> Result<HelperResponse, String> {
     let (_token, port) = token_and_port()?;
-    let stream = TcpStream::connect(("127.0.0.1", port)).map_err(|_| {
+    let addr: SocketAddr = ([127, 0, 0, 1], port).into();
+    let stream = TcpStream::connect_timeout(&addr, connect_timeout).map_err(|_| {
         format!(
             "{}: AndVPN Helper is not running.",
             helper_permission_code()
         )
     })?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(120)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
+    let _ = stream.set_read_timeout(Some(read_timeout));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
     let mut stream = stream;
     let mut line = serde_json::to_string(&req).map_err(|e| e.to_string())?;
     line.push('\n');
@@ -50,12 +56,20 @@ fn request(req: HelperRequest) -> Result<HelperResponse, String> {
     serde_json::from_str(resp_line.trim()).map_err(|e| e.to_string())
 }
 
+fn request(req: HelperRequest) -> Result<HelperResponse, String> {
+    request_with_timeout(req, Duration::from_secs(5), Duration::from_secs(120))
+}
+
 fn ping_ok() -> bool {
     let Ok((token, _)) = token_and_port() else {
         return false;
     };
     matches!(
-        request(HelperRequest::Ping { token }),
+        request_with_timeout(
+            HelperRequest::Ping { token },
+            Duration::from_secs(1),
+            Duration::from_secs(2),
+        ),
         Ok(r) if r.ok
     )
 }
@@ -70,6 +84,14 @@ pub fn helper_status() -> HelperStatus {
 
 /// Ensure the elevated AndVPN Helper is listening. May show one AndVPN-branded UAC.
 pub fn ensure_helper() -> Result<(), String> {
+    ensure_helper_cancellable(None)
+}
+
+/// Cancellable variant of `ensure_helper` so Disconnect aborts UAC/startup waits promptly.
+pub fn ensure_helper_cancellable(cancel: Option<&AtomicBool>) -> Result<(), String> {
+    if cancel.is_some_and(|c| c.load(Ordering::SeqCst)) {
+        return Err("Connection cancelled.".into());
+    }
     if ping_ok() {
         return Ok(());
     }
@@ -99,10 +121,13 @@ pub fn ensure_helper() -> Result<(), String> {
 
     let deadline = Instant::now() + Duration::from_secs(90);
     while Instant::now() < deadline {
+        if cancel.is_some_and(|c| c.load(Ordering::SeqCst)) {
+            return Err("Connection cancelled.".into());
+        }
         if ping_ok() {
             return Ok(());
         }
-        thread::sleep(Duration::from_millis(400));
+        thread::sleep(Duration::from_millis(200));
     }
     Err(format!(
         "{}: AndVPN Helper did not become ready. Approve AndVPN when Windows asks, then try again.",
@@ -110,11 +135,17 @@ pub fn ensure_helper() -> Result<(), String> {
     ))
 }
 
-fn with_token<F>(f: F) -> Result<HelperResponse, String>
+fn with_token_cancellable<F>(
+    cancel: Option<&AtomicBool>,
+    f: F,
+) -> Result<HelperResponse, String>
 where
     F: FnOnce(String) -> HelperRequest,
 {
-    ensure_helper()?;
+    ensure_helper_cancellable(cancel)?;
+    if cancel.is_some_and(|c| c.load(Ordering::SeqCst)) {
+        return Err("Connection cancelled.".into());
+    }
     let (token, _) = token_and_port()?;
     let resp = request(f(token))?;
     if !resp.ok {
@@ -129,9 +160,17 @@ where
 
 /// Run an engine binary via the helper (already elevated; CREATE_NO_WINDOW).
 pub fn run_via_helper(exe: &PathBuf, args: &str) -> Result<(), String> {
+    run_via_helper_cancellable(exe, args, None)
+}
+
+pub fn run_via_helper_cancellable(
+    exe: &PathBuf,
+    args: &str,
+    cancel: Option<&AtomicBool>,
+) -> Result<(), String> {
     let exe_s = exe.display().to_string();
     let args_s = args.to_string();
-    let resp = with_token(|token| HelperRequest::Run {
+    let resp = with_token_cancellable(cancel, |token| HelperRequest::Run {
         token,
         exe: exe_s,
         args: args_s,
@@ -145,10 +184,19 @@ pub fn run_via_helper(exe: &PathBuf, args: &str) -> Result<(), String> {
 
 /// Start a long-running engine via the helper; returns PID.
 pub fn start_via_helper(exe: &PathBuf, args: &str, cwd: &PathBuf) -> Result<u32, String> {
+    start_via_helper_cancellable(exe, args, cwd, None)
+}
+
+pub fn start_via_helper_cancellable(
+    exe: &PathBuf,
+    args: &str,
+    cwd: &PathBuf,
+    cancel: Option<&AtomicBool>,
+) -> Result<u32, String> {
     let exe_s = exe.display().to_string();
     let args_s = args.to_string();
     let cwd_s = cwd.display().to_string();
-    let resp = with_token(|token| HelperRequest::Start {
+    let resp = with_token_cancellable(cancel, |token| HelperRequest::Start {
         token,
         exe: exe_s,
         args: args_s,
@@ -159,6 +207,6 @@ pub fn start_via_helper(exe: &PathBuf, args: &str, cwd: &PathBuf) -> Result<u32,
 }
 
 pub fn kill_via_helper(pid: u32) -> Result<(), String> {
-    let _ = with_token(|token| HelperRequest::Kill { token, pid })?;
+    let _ = with_token_cancellable(None, |token| HelperRequest::Kill { token, pid })?;
     Ok(())
 }

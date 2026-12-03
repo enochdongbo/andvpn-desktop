@@ -1,7 +1,7 @@
 //! Windows WireGuard tunnel via **AndVPN Helper** + bundled/app-data engine.
 //! Never elevates `wireguard.exe` directly (no WireGuard-branded UAC).
 
-use super::windows_common::run_elevated_wait;
+use super::windows_common::{run_elevated_wait, run_elevated_wait_cancellable};
 use super::{
     is_wireguard_config, BackendError, ConnectParams, TunnelSession, VpnBackend,
 };
@@ -10,6 +10,7 @@ use crate::vpn::helper::sanitize_user_error;
 use crate::vpn::win_process::silent_command;
 use std::fs;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -18,6 +19,18 @@ pub struct WindowsWireGuardBackend;
 
 impl VpnBackend for WindowsWireGuardBackend {
     fn connect(&self, params: &ConnectParams) -> Result<TunnelSession, BackendError> {
+        let cancel = AtomicBool::new(false);
+        self.connect_cancellable(params, &cancel)
+    }
+
+    fn connect_cancellable(
+        &self,
+        params: &ConnectParams,
+        cancel: &AtomicBool,
+    ) -> Result<TunnelSession, BackendError> {
+        if cancel.load(Ordering::SeqCst) {
+            return Err(BackendError::Cancelled);
+        }
         let trimmed = params.config.trim();
         if trimmed.is_empty() {
             return Err(BackendError::EmptyConfig);
@@ -29,6 +42,9 @@ impl VpnBackend for WindowsWireGuardBackend {
         let exe = engines::ensure_wireguard().map_err(|e| {
             BackendError::message(format!("{e} ({})", BackendError::WireGuardMissing))
         })?;
+        if cancel.load(Ordering::SeqCst) {
+            return Err(BackendError::Cancelled);
+        }
         let install_note = engines::take_install_note();
         let dir = std::env::temp_dir().join("AndVPN");
         fs::create_dir_all(&dir).map_err(|e| BackendError::message(e.to_string()))?;
@@ -38,37 +54,48 @@ impl VpnBackend for WindowsWireGuardBackend {
         fs::write(&path, trimmed).map_err(|e| BackendError::message(e.to_string()))?;
 
         let args = format!("/installtunnelservice \"{}\"", path.display());
-        match run_elevated_wait(&exe, &args) {
-                    Ok(()) => {
-                if wait_for_tunnel_service(&tunnel_name, Duration::from_secs(30)) {
-                    let mut message = "Tunnel is up.".to_string();
-                    if let Some(note) = install_note {
-                        message = format!("{note} {message}");
+        match run_elevated_wait_cancellable(&exe, &args, cancel) {
+            Ok(()) => {
+                match wait_for_tunnel_service(&tunnel_name, Duration::from_secs(30), cancel) {
+                    WaitOutcome::Ready => {
+                        let mut message = "Tunnel is up.".to_string();
+                        if let Some(note) = install_note {
+                            message = format!("{note} {message}");
+                        }
+                        Ok(TunnelSession {
+                            protocol: "WIREGUARD".into(),
+                            tunnel_name: Some(tunnel_name),
+                            config_path: Some(path.display().to_string()),
+                            log_path: None,
+                            process_id: None,
+                            message: if message.contains("WireGuard") {
+                                message.replace("WireGuard tunnel is up.", "Tunnel is up.")
+                            } else {
+                                message
+                            },
+                            live: true,
+                        })
                     }
-                    Ok(TunnelSession {
-                        protocol: "WIREGUARD".into(),
-                        tunnel_name: Some(tunnel_name),
-                        config_path: Some(path.display().to_string()),
-                        log_path: None,
-                        process_id: None,
-                        message: if message.contains("WireGuard") {
-                            message.replace("WireGuard tunnel is up.", "Tunnel is up.")
-                        } else {
-                            message
-                        },
-                        live: true,
-                    })
-                } else {
-                    let _ = try_uninstall(&exe, &tunnel_name);
-                    let _ = fs::remove_file(&path);
-                    Err(BackendError::message(
-                        "AndVPN started the tunnel engine, but the network adapter did not become ready. \
-                         Open Settings → AndVPN Helper, approve permission if needed, then try again.",
-                    ))
+                    WaitOutcome::Cancelled => {
+                        let _ = try_uninstall(&exe, &tunnel_name);
+                        let _ = fs::remove_file(&path);
+                        Err(BackendError::Cancelled)
+                    }
+                    WaitOutcome::TimedOut => {
+                        let _ = try_uninstall(&exe, &tunnel_name);
+                        let _ = fs::remove_file(&path);
+                        Err(BackendError::message(
+                            "AndVPN started the tunnel engine, but the network adapter did not become ready. \
+                             Open Settings → AndVPN Helper, approve permission if needed, then try again.",
+                        ))
+                    }
                 }
             }
             Err(err) => {
                 let _ = fs::remove_file(&path);
+                if cancel.load(Ordering::SeqCst) {
+                    return Err(BackendError::Cancelled);
+                }
                 Err(BackendError::message(sanitize_user_error(&err)))
             }
         }
@@ -104,15 +131,28 @@ fn unique_tunnel_name() -> String {
     format!("andvpn-wg-{nanos:x}")
 }
 
-fn wait_for_tunnel_service(tunnel_name: &str, timeout: Duration) -> bool {
+enum WaitOutcome {
+    Ready,
+    Cancelled,
+    TimedOut,
+}
+
+fn wait_for_tunnel_service(
+    tunnel_name: &str,
+    timeout: Duration,
+    cancel: &AtomicBool,
+) -> WaitOutcome {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
-        if service_list_contains(tunnel_name) {
-            return true;
+        if cancel.load(Ordering::SeqCst) {
+            return WaitOutcome::Cancelled;
         }
-        thread::sleep(Duration::from_millis(500));
+        if service_list_contains(tunnel_name) {
+            return WaitOutcome::Ready;
+        }
+        thread::sleep(Duration::from_millis(200));
     }
-    false
+    WaitOutcome::TimedOut
 }
 
 fn service_list_contains(tunnel_name: &str) -> bool {

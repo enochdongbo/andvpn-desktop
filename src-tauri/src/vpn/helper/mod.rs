@@ -16,7 +16,10 @@ mod sanitize;
 mod server;
 
 #[cfg(windows)]
-pub use client::{ensure_helper, helper_status, kill_via_helper, run_via_helper, start_via_helper};
+pub use client::{
+    ensure_helper, ensure_helper_cancellable, helper_status, kill_via_helper, run_via_helper,
+    run_via_helper_cancellable, start_via_helper, start_via_helper_cancellable,
+};
 #[cfg(windows)]
 pub use sanitize::sanitize_user_error;
 

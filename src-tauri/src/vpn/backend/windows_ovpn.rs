@@ -2,7 +2,7 @@
 //! Never elevates `openvpn.exe` directly (no OpenVPN-branded UAC).
 
 use super::windows_common::{
-    elevated_taskkill, path_from_env, process_alive, quote_arg, start_elevated_pid,
+    elevated_taskkill, path_from_env, process_alive, quote_arg, start_elevated_pid_cancellable,
 };
 use super::{BackendError, ConnectParams, TunnelSession, VpnBackend};
 use crate::vpn::cleanup::cleanup_owned_orphans;
@@ -10,12 +10,14 @@ use crate::vpn::engines;
 use crate::vpn::helper::sanitize_user_error;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(90);
+/// 4 remotes × 12s + restart pauses ≈ 50s for a full pass; 60s surfaces unreachable errors cleanly.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(60);
 const READY_MARKER: &str = "Initialization Sequence Completed";
-/// Fail over remotes (UDP → TCP) inside the overall 90s budget.
+/// Fail over remotes (UDP → TCP) inside the overall 60s budget.
 const REMOTE_CONNECT_TIMEOUT_SECS: u32 = 12;
 
 #[derive(Default)]
@@ -23,10 +25,25 @@ pub struct WindowsOpenVpnBackend;
 
 impl VpnBackend for WindowsOpenVpnBackend {
     fn connect(&self, params: &ConnectParams) -> Result<TunnelSession, BackendError> {
+        let cancel = AtomicBool::new(false);
+        self.connect_cancellable(params, &cancel)
+    }
+
+    fn connect_cancellable(
+        &self,
+        params: &ConnectParams,
+        cancel: &AtomicBool,
+    ) -> Result<TunnelSession, BackendError> {
+        if cancel.load(Ordering::SeqCst) {
+            return Err(BackendError::Cancelled);
+        }
         let exe = engines::ensure_openvpn().map_err(|e| {
             BackendError::message(format!("{e} ({})", BackendError::OpenVpnMissing))
         })?;
         let profile = prepare_openvpn_config(&params.config)?;
+        if cancel.load(Ordering::SeqCst) {
+            return Err(BackendError::Cancelled);
+        }
 
         let dir = openvpn_session_dir()?;
         let session_id = unique_session_id();
@@ -42,17 +59,20 @@ impl VpnBackend for WindowsOpenVpnBackend {
             .map(Path::to_path_buf)
             .unwrap_or_else(|| PathBuf::from("."));
         // Prefer TAP over ovpn-dco when DCO stalls ("dco connect timeout").
-        // Short per-remote connect timeout so TCP 9443 is reached inside 90s.
+        // Short per-remote connect timeout so TCP 9443 is reached inside 60s.
         let args = format!(
             "--config {} --log {} --verb 3 --disable-dco --connect-timeout {REMOTE_CONNECT_TIMEOUT_SECS} --server-poll-timeout {REMOTE_CONNECT_TIMEOUT_SECS}",
             quote_arg(&config_path.display().to_string()),
             quote_arg(&log_path.display().to_string())
         );
 
-        let pid = match start_elevated_pid(&exe, &args, &cwd) {
+        let pid = match start_elevated_pid_cancellable(&exe, &args, &cwd, cancel) {
             Ok(pid) => pid,
             Err(err) => {
                 cleanup_files(&config_path, &log_path);
+                if cancel.load(Ordering::SeqCst) {
+                    return Err(BackendError::Cancelled);
+                }
                 cleanup_owned_orphans();
                 return Err(BackendError::message(sanitize_user_error(&err)));
             }
@@ -60,6 +80,12 @@ impl VpnBackend for WindowsOpenVpnBackend {
 
         let deadline = Instant::now() + CONNECT_TIMEOUT;
         loop {
+            if cancel.load(Ordering::SeqCst) {
+                let _ = elevated_taskkill(pid);
+                cleanup_files(&config_path, &log_path);
+                return Err(BackendError::Cancelled);
+            }
+
             if Instant::now() >= deadline {
                 let _ = elevated_taskkill(pid);
                 let log = read_log(&log_path);
@@ -86,6 +112,11 @@ impl VpnBackend for WindowsOpenVpnBackend {
                 .to_ascii_lowercase()
                 .contains(&READY_MARKER.to_ascii_lowercase())
             {
+                if cancel.load(Ordering::SeqCst) {
+                    let _ = elevated_taskkill(pid);
+                    cleanup_files(&config_path, &log_path);
+                    return Err(BackendError::Cancelled);
+                }
                 return Ok(TunnelSession {
                     protocol: "OPENVPN".into(),
                     tunnel_name: Some(format!("andvpn-ovpn-{session_id}")),
@@ -103,7 +134,7 @@ impl VpnBackend for WindowsOpenVpnBackend {
                 return Err(BackendError::message(sanitize_user_error(&failure)));
             }
 
-            thread::sleep(Duration::from_millis(500));
+            thread::sleep(Duration::from_millis(200));
         }
     }
 

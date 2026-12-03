@@ -16,61 +16,103 @@ pub use vpn::helper::try_run_as_helper;
 const OPEN_FILE_EVENT: &str = "andvpn://open-file";
 
 #[tauri::command]
-fn vpn_status(state: tauri::State<'_, VpnManager>) -> VpnStatusSnapshotDto {
-    state.status()
+async fn vpn_status(state: tauri::State<'_, VpnManager>) -> Result<VpnStatusSnapshotDto, String> {
+    Ok(state.status())
 }
 
 #[tauri::command]
-fn vpn_list_servers(state: tauri::State<'_, VpnManager>) -> DemoServersResponse {
-    state.list_servers()
+async fn vpn_list_servers(
+    state: tauri::State<'_, VpnManager>,
+) -> Result<DemoServersResponse, String> {
+    let mgr = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || mgr.list_servers())
+        .await
+        .map_err(|e| format!("server list task failed: {e}"))
 }
 
 #[tauri::command]
-fn vpn_protocols(state: tauri::State<'_, VpnManager>) -> ProtocolsResponse {
-    state.protocols()
+async fn vpn_protocols(state: tauri::State<'_, VpnManager>) -> Result<ProtocolsResponse, String> {
+    Ok(state.protocols())
 }
 
 #[tauri::command]
-fn vpn_import_config(state: tauri::State<'_, VpnManager>, request: ImportRequest) -> ImportResult {
-    state.import_config(request)
+async fn vpn_import_config(
+    state: tauri::State<'_, VpnManager>,
+    request: ImportRequest,
+) -> Result<ImportResult, String> {
+    let mgr = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || mgr.import_config(request))
+        .await
+        .map_err(|e| format!("import task failed: {e}"))
 }
 
 #[tauri::command]
-fn vpn_connect(state: tauri::State<'_, VpnManager>, request: ConnectRequest) -> ConnectResult {
-    state.connect(request)
+async fn vpn_connect(
+    state: tauri::State<'_, VpnManager>,
+    request: ConnectRequest,
+) -> Result<ConnectResult, String> {
+    let mgr = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || mgr.connect(request))
+        .await
+        .map_err(|e| format!("connect task failed: {e}"))
 }
 
 #[tauri::command]
-fn vpn_disconnect(state: tauri::State<'_, VpnManager>) -> ConnectResult {
-    state.disconnect()
+async fn vpn_disconnect(state: tauri::State<'_, VpnManager>) -> Result<ConnectResult, String> {
+    let mgr = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || mgr.disconnect())
+        .await
+        .map_err(|e| format!("disconnect task failed: {e}"))
 }
 
 #[tauri::command]
-fn vpn_profiles(state: tauri::State<'_, VpnManager>) -> ProfilesState {
-    state.profiles()
+async fn vpn_profiles(state: tauri::State<'_, VpnManager>) -> Result<ProfilesState, String> {
+    Ok(state.profiles())
 }
 
 #[tauri::command]
-fn vpn_profile_add(state: tauri::State<'_, VpnManager>, config: AndVpnConfig) -> ProfilesResult {
-    state.add_profile(config)
+async fn vpn_profile_add(
+    state: tauri::State<'_, VpnManager>,
+    config: AndVpnConfig,
+) -> Result<ProfilesResult, String> {
+    let mgr = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || mgr.add_profile(config))
+        .await
+        .map_err(|e| format!("profile add task failed: {e}"))
 }
 
 #[tauri::command]
-fn vpn_profile_select(state: tauri::State<'_, VpnManager>, id: String) -> ProfilesResult {
-    state.select_profile(&id)
+async fn vpn_profile_select(
+    state: tauri::State<'_, VpnManager>,
+    id: String,
+) -> Result<ProfilesResult, String> {
+    let mgr = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || mgr.select_profile(&id))
+        .await
+        .map_err(|e| format!("profile select task failed: {e}"))
 }
 
 #[tauri::command]
-fn vpn_profile_remove(state: tauri::State<'_, VpnManager>, id: String) -> ProfilesResult {
-    state.remove_profile(&id)
+async fn vpn_profile_remove(
+    state: tauri::State<'_, VpnManager>,
+    id: String,
+) -> Result<ProfilesResult, String> {
+    let mgr = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || mgr.remove_profile(&id))
+        .await
+        .map_err(|e| format!("profile remove task failed: {e}"))
 }
 
 /// File this process was launched with (e.g. double-clicked `.andvpn`), if any.
 #[tauri::command]
-fn vpn_launch_file() -> Option<OpenFilePayload> {
-    let argv: Vec<String> = std::env::args().collect();
-    let path = launch::launch_file_arg(&argv)?;
-    launch::read_import_file(&path).ok()
+async fn vpn_launch_file() -> Result<Option<OpenFilePayload>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let argv: Vec<String> = std::env::args().collect();
+        let path = launch::launch_file_arg(&argv)?;
+        launch::read_import_file(&path).ok()
+    })
+    .await
+    .map_err(|e| format!("launch file task failed: {e}"))
 }
 
 #[derive(serde::Serialize)]
@@ -80,8 +122,7 @@ struct HelperStatusDto {
     label: String,
 }
 
-#[tauri::command]
-fn vpn_helper_status() -> HelperStatusDto {
+fn current_helper_status_dto() -> HelperStatusDto {
     let s = helper_status();
     HelperStatusDto {
         status: s.as_str().into(),
@@ -90,12 +131,23 @@ fn vpn_helper_status() -> HelperStatusDto {
 }
 
 #[tauri::command]
-fn vpn_helper_install() -> Result<HelperStatusDto, String> {
-    #[cfg(windows)]
-    {
-        vpn::helper::ensure_helper().map_err(|e| vpn::helper::sanitize_user_error(&e))?;
-    }
-    Ok(vpn_helper_status())
+async fn vpn_helper_status() -> Result<HelperStatusDto, String> {
+    tauri::async_runtime::spawn_blocking(current_helper_status_dto)
+        .await
+        .map_err(|e| format!("helper status task failed: {e}"))
+}
+
+#[tauri::command]
+async fn vpn_helper_install() -> Result<HelperStatusDto, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        #[cfg(windows)]
+        {
+            vpn::helper::ensure_helper().map_err(|e| vpn::helper::sanitize_user_error(&e))?;
+        }
+        Ok(current_helper_status_dto())
+    })
+    .await
+    .map_err(|e| format!("helper install task failed: {e}"))?
 }
 
 /// Bring the one-and-only main window to the front.

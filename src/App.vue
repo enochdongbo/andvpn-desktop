@@ -47,6 +47,8 @@ const protocolPickerOpen = ref(false);
 const pending = ref<{ kind: "switch" | "remove"; id: string; name: string } | null>(null);
 const now = ref(Date.now());
 let tick: number | undefined;
+let statusPollInFlight = false;
+let connectSeq = 0;
 let stopStartupCheck: (() => void) | undefined;
 let unlistenOpenFile: (() => void) | undefined;
 
@@ -196,6 +198,7 @@ async function onOpenedFile(file: OpenFilePayload) {
 }
 
 async function disconnectNow() {
+  connectSeq += 1;
   status.value = {
     ...status.value,
     state: "disconnecting",
@@ -301,6 +304,7 @@ async function toggleConnect() {
     protoEntry?.endpoint || server?.endpoint || "vs.andgroupco.com";
   const port = protoEntry?.port || 51820;
 
+  const attempt = ++connectSeq;
   status.value = {
     state: "connecting",
     protocol: selectedProtocol.value,
@@ -316,6 +320,8 @@ async function toggleConnect() {
     deviceToken: cfg?.connection?.fetchToken ?? null,
     config: blob,
   });
+  // Ignore stale results if the user clicked Disconnect while Connecting.
+  if (attempt !== connectSeq) return;
   const msg = vpnApi.sanitizeConnectMessage(result.status.message ?? result.message, t);
   status.value = { ...result.status, message: msg };
 }
@@ -380,6 +386,23 @@ onMounted(async () => {
   await refresh();
   tick = window.setInterval(() => {
     now.value = Date.now();
+    // Poll live traffic counters ONLY while Connected — never while Connecting.
+    if (status.value.state === "connected" && !statusPollInFlight) {
+      statusPollInFlight = true;
+      void vpnApi
+        .getStatus()
+        .then((snap) => {
+          if (status.value.state === "connected" && snap.state === "connected") {
+            status.value = snap;
+          }
+        })
+        .catch(() => {
+          /* ignore transient poll error */
+        })
+        .finally(() => {
+          statusPollInFlight = false;
+        });
+    }
   }, 1000);
   const launched = await vpnApi.getLaunchFile();
   if (launched) await onOpenedFile(launched);

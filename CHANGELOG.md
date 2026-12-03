@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.10
+
+- **Fix `AndVPN (Not Responding)` UI freeze (P0)** — converted all `#[tauri::command]` handlers (`vpn_connect`, `vpn_disconnect`, `vpn_status`, `vpn_list_servers`, `vpn_import_config`, `vpn_helper_*`, profile commands) to `async fn` and moved blocking I/O, helper IPC, and connect waits onto `tauri::async_runtime::spawn_blocking` so nothing ever blocks the main UI thread.
+- **Instant cancel on Disconnect while Connecting** — `VpnManager` tracks per-attempt `Arc<AtomicBool>` cancel flags and never holds its state `Mutex` across I/O or waits. Clicking **Disconnect** while Connecting signals the backend/helper immediately (200ms poll cadence), terminates any in-flight OpenVPN/WireGuard startup, and transitions back to Disconnected without waiting 60s+.
+- **OpenVPN & Helper IPC hardening** — tightened OpenVPN connect budget to 60s (covering all 4 TCP/UDP remotes cleanly), added fast connect/read timeouts on helper health pings, and prevented stale connect results from overwriting Disconnected UI state.
+- **Tests** — added Rust concurrency tests verifying `status()` returns in <100ms during slow connects, `disconnect()` cancels in-flight connects promptly, and all `#[tauri::command]` handlers remain `async fn`.
+
 ## 0.1.9
 
 - **Fix Terminal flash loop (P0)** — Connected-state traffic polling no longer shells `powershell` / `cmd` / visible consoles for **any** protocol (WireGuard, OpenVPN, V2Ray, IKEv2, SoftEther, OpenConnect). Adapter counters use Win32 `GetIfTable2`; WireGuard `wg.exe` (if used) runs with `CREATE_NO_WINDOW`. OpenVPN connect wait uses native `OpenProcess` instead of flashing `tasklist`.

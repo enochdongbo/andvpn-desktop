@@ -2,10 +2,13 @@
 //! (one AndVPN-branded UAC), never `Start-Process -Verb RunAs` on WireGuard/OpenVPN/PowerShell.
 
 use crate::vpn::helper::{
-    ensure_helper, kill_via_helper, run_via_helper, sanitize_user_error, start_via_helper,
+    ensure_helper, ensure_helper_cancellable, kill_via_helper, run_via_helper,
+    run_via_helper_cancellable, sanitize_user_error, start_via_helper,
+    start_via_helper_cancellable,
 };
 use crate::vpn::win_process::silent_command;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 /// Search PATH then Program Files roots for an engine binary.
 pub fn find_executable(names: &[&str], program_dirs: &[&str]) -> Option<PathBuf> {
@@ -139,10 +142,33 @@ pub fn run_elevated_wait(exe: &Path, args: &str) -> Result<(), String> {
     run_via_helper(&exe.to_path_buf(), args).map_err(|e| sanitize_user_error(&e))
 }
 
+/// Cancellable variant of `run_elevated_wait`.
+pub fn run_elevated_wait_cancellable(
+    exe: &Path,
+    args: &str,
+    cancel: &AtomicBool,
+) -> Result<(), String> {
+    ensure_helper_cancellable(Some(cancel)).map_err(|e| sanitize_user_error(&e))?;
+    run_via_helper_cancellable(&exe.to_path_buf(), args, Some(cancel))
+        .map_err(|e| sanitize_user_error(&e))
+}
+
 /// Start a long-running process via AndVPN Helper; returns PID (no per-connect UAC).
 pub fn start_elevated_pid(exe: &Path, args: &str, cwd: &Path) -> Result<u32, String> {
     ensure_helper().map_err(|e| sanitize_user_error(&e))?;
     start_via_helper(&exe.to_path_buf(), args, &cwd.to_path_buf())
+        .map_err(|e| sanitize_user_error(&e))
+}
+
+/// Cancellable variant of `start_elevated_pid`.
+pub fn start_elevated_pid_cancellable(
+    exe: &Path,
+    args: &str,
+    cwd: &Path,
+    cancel: &AtomicBool,
+) -> Result<u32, String> {
+    ensure_helper_cancellable(Some(cancel)).map_err(|e| sanitize_user_error(&e))?;
+    start_via_helper_cancellable(&exe.to_path_buf(), args, &cwd.to_path_buf(), Some(cancel))
         .map_err(|e| sanitize_user_error(&e))
 }
 

@@ -1,6 +1,6 @@
 //! In-process VPN status + meta-protocol orchestration.
 
-use super::backend::{select_backend, ConnectParams, TunnelSession};
+use super::backend::{select_backend, BackendError, ConnectParams, TunnelSession, VpnBackend};
 use super::config_import::parse_and_resolve;
 use super::models::{
     AndVpnConfig, AndVpnServerInfo, ProfilesResult, ProfilesState, ConnectRequest, ConnectResult, DemoServersResponse, ImportRequest,
@@ -115,10 +115,15 @@ struct ManagerInner {
     tunnel: Option<TunnelSession>,
     heartbeat_stop: Option<Arc<AtomicBool>>,
     stats_stop: Option<Arc<AtomicBool>>,
+    /// Cancel signal for an in-flight `connect()` so `disconnect()` aborts promptly.
+    connect_cancel: Option<Arc<AtomicBool>>,
+    /// Monotonically incremented on every connect/disconnect to prevent stale commits.
+    connect_attempt: u64,
     /// Every imported profile; the active one supplies servers (preferred over demo).
     profiles: ProfileStore,
 }
 
+#[derive(Clone)]
 pub struct VpnManager {
     inner: Arc<Mutex<ManagerInner>>,
     /// Where `profiles.json` lives; `None` keeps profiles in memory only.
@@ -211,6 +216,8 @@ impl VpnManager {
                 tunnel: None,
                 heartbeat_stop: None,
                 stats_stop: None,
+                connect_cancel: None,
+                connect_attempt: 0,
                 profiles,
             })),
             store_path,
@@ -363,7 +370,18 @@ impl VpnManager {
     }
 
     pub fn connect(&self, req: ConnectRequest) -> ConnectResult {
-        {
+        let backend = select_backend(&req.protocol);
+        self.connect_with_backend(req, backend)
+    }
+
+    /// Connect using an injected backend (production uses `select_backend`; tests inject fakes).
+    /// NEVER holds `self.inner` across network I/O, process spawns, sleeps, or helper IPC.
+    pub(crate) fn connect_with_backend(
+        &self,
+        req: ConnectRequest,
+        backend: Box<dyn VpnBackend>,
+    ) -> ConnectResult {
+        let (attempt, cancel) = {
             let mut guard = self.inner.lock();
             if guard.status.state == ConnState::Connected
                 || guard.status.state == ConnState::Connecting
@@ -374,39 +392,71 @@ impl VpnManager {
                     status: guard.status.to_dto(),
                 };
             }
+            // Stop any lingering background pollers while transitioning into Connecting.
+            stop_heartbeat(&guard.heartbeat_stop);
+            stop_flag(&guard.stats_stop);
+            guard.heartbeat_stop = None;
+            guard.stats_stop = None;
+
+            guard.connect_attempt = guard.connect_attempt.wrapping_add(1);
+            let attempt = guard.connect_attempt;
+            let cancel = Arc::new(AtomicBool::new(false));
+            guard.connect_cancel = Some(Arc::clone(&cancel));
             guard.status.state = ConnState::Connecting;
             guard.status.protocol = Some(req.protocol.clone());
             guard.status.message = Some(format!("Connecting via {}…", req.protocol));
             guard.status.connected_since_ms = None;
+            guard.status.clear_traffic();
             guard.status.stub = true;
-        }
+            (attempt, cancel)
+        };
 
         let mut session_token = None;
         let mut device_id = None;
         let mut session_note: Option<String> = None;
-        if let Some(id) = req.device_id.as_deref() {
-            if !id.is_empty() {
-                device_id = Some(id.to_string());
-                match SessionClient::new() {
-                    Ok(client) => match client.start(id, &req.protocol, req.device_token.as_deref())
-                    {
-                        Ok(token) => session_token = Some(token),
+        if !cancel.load(Ordering::SeqCst) {
+            if let Some(id) = req.device_id.as_deref() {
+                if !id.is_empty() {
+                    device_id = Some(id.to_string());
+                    match SessionClient::new() {
+                        Ok(client) => {
+                            match client.start(id, &req.protocol, req.device_token.as_deref()) {
+                                Ok(token) => session_token = Some(token),
+                                Err(err) => {
+                                    session_note =
+                                        Some(format!("Session start skipped ({err}). Continuing."));
+                                }
+                            }
+                        }
                         Err(err) => {
                             session_note =
-                                Some(format!("Session start skipped ({err}). Continuing."));
+                                Some(format!("Session client unavailable ({err}). Continuing."));
                         }
-                    },
-                    Err(err) => {
-                        session_note =
-                            Some(format!("Session client unavailable ({err}). Continuing."));
                     }
                 }
             }
         }
 
+        if cancel.load(Ordering::SeqCst) {
+            let guard = self.inner.lock();
+            return ConnectResult {
+                ok: false,
+                message: "Connection cancelled.".into(),
+                status: guard.status.to_dto(),
+            };
+        }
+
         let config = req.config.clone().unwrap_or_default();
         if config.trim().is_empty() {
             let mut guard = self.inner.lock();
+            if guard.connect_attempt != attempt || cancel.load(Ordering::SeqCst) {
+                return ConnectResult {
+                    ok: false,
+                    message: "Connection cancelled.".into(),
+                    status: guard.status.to_dto(),
+                };
+            }
+            guard.connect_cancel = None;
             let message = format!(
                 "No {} config blob — import a multi-protocol .andvpn (or protocol profile) first.",
                 req.protocol
@@ -425,7 +475,6 @@ impl VpnManager {
             };
         }
 
-        let backend = select_backend(&req.protocol);
         let params = ConnectParams {
             protocol: req.protocol.clone(),
             config,
@@ -433,62 +482,114 @@ impl VpnManager {
             port: req.port,
         };
 
-        match backend.connect(&params) {
+        match backend.connect_cancellable(&params, &cancel) {
             Ok(session) => {
-                let mut guard = self.inner.lock();
-                stop_heartbeat(&guard.heartbeat_stop);
-                stop_flag(&guard.stats_stop);
-                guard.heartbeat_stop = None;
-                guard.stats_stop = None;
-                let live = session.live;
-                let tunnel_name = session.tunnel_name.clone();
-                let mut message = session.message.clone();
-                if let Some(note) = session_note {
-                    message = format!("{message} ({note})");
-                }
-                if let Some(ref token) = session_token {
-                    guard.heartbeat_stop =
-                        Some(spawn_heartbeat(token.clone(), DEFAULT_HEARTBEAT_SECS));
-                }
-                if live {
-                    guard.stats_stop = Some(spawn_stats_poller(
-                        Arc::clone(&self.inner),
-                        req.protocol.clone(),
-                        tunnel_name,
-                    ));
-                }
-                guard.tunnel = Some(session);
-                guard.status = VpnStatusSnapshot {
-                    state: ConnState::Connected,
-                    protocol: Some(req.protocol),
-                    server_id: None,
-                    message: Some(message.clone()),
-                    connected_since_ms: Some(Utc::now().timestamp_millis()),
-                    session_token,
-                    device_id,
-                    stub: !live,
-                    bytes_rx: Some(0),
-                    bytes_tx: Some(0),
-                    rx_bps: Some(0),
-                    tx_bps: Some(0),
-                    packets_rx: None,
-                    packets_tx: None,
+                // Check if cancelled or superseded while connect was finishing.
+                let superseded = {
+                    let mut guard = self.inner.lock();
+                    if cancel.load(Ordering::SeqCst) || guard.connect_attempt != attempt {
+                        if guard.connect_attempt == attempt {
+                            guard.connect_cancel = None;
+                        }
+                        true
+                    } else {
+                        stop_heartbeat(&guard.heartbeat_stop);
+                        stop_flag(&guard.stats_stop);
+                        guard.heartbeat_stop = None;
+                        guard.stats_stop = None;
+                        guard.connect_cancel = None;
+                        let live = session.live;
+                        let tunnel_name = session.tunnel_name.clone();
+                        let mut message = session.message.clone();
+                        if let Some(note) = session_note {
+                            message = format!("{message} ({note})");
+                        }
+                        if let Some(ref token) = session_token {
+                            guard.heartbeat_stop =
+                                Some(spawn_heartbeat(token.clone(), DEFAULT_HEARTBEAT_SECS));
+                        }
+                        if live {
+                            guard.stats_stop = Some(spawn_stats_poller(
+                                Arc::clone(&self.inner),
+                                req.protocol.clone(),
+                                tunnel_name,
+                            ));
+                        }
+                        guard.tunnel = Some(session.clone());
+                        guard.status = VpnStatusSnapshot {
+                            state: ConnState::Connected,
+                            protocol: Some(req.protocol),
+                            server_id: None,
+                            message: Some(message.clone()),
+                            connected_since_ms: Some(Utc::now().timestamp_millis()),
+                            session_token,
+                            device_id,
+                            stub: !live,
+                            bytes_rx: Some(0),
+                            bytes_tx: Some(0),
+                            rx_bps: Some(0),
+                            tx_bps: Some(0),
+                            packets_rx: None,
+                            packets_tx: None,
+                        };
+                        return ConnectResult {
+                            ok: true,
+                            message,
+                            status: guard.status.to_dto(),
+                        };
+                    }
                 };
+
+                if superseded {
+                    let _ = backend.disconnect(&session);
+                    cleanup_owned_orphans();
+                }
+                let guard = self.inner.lock();
                 ConnectResult {
-                    ok: true,
-                    message,
+                    ok: false,
+                    message: "Connection cancelled.".into(),
+                    status: guard.status.to_dto(),
+                }
+            }
+            Err(BackendError::Cancelled) => {
+                let mut guard = self.inner.lock();
+                if guard.connect_attempt == attempt {
+                    guard.connect_cancel = None;
+                }
+                ConnectResult {
+                    ok: false,
+                    message: "Connection cancelled.".into(),
                     status: guard.status.to_dto(),
                 }
             }
             Err(err) => {
+                if cancel.load(Ordering::SeqCst) {
+                    let mut guard = self.inner.lock();
+                    if guard.connect_attempt == attempt {
+                        guard.connect_cancel = None;
+                    }
+                    return ConnectResult {
+                        ok: false,
+                        message: "Connection cancelled.".into(),
+                        status: guard.status.to_dto(),
+                    };
+                }
                 // Tear down any AndVPN Desktop orphans from the failed attempt;
                 // never touch Desktop\AndVPN strip.
                 cleanup_owned_orphans();
                 let mut guard = self.inner.lock();
+                if guard.connect_attempt != attempt {
+                    return ConnectResult {
+                        ok: false,
+                        message: "Connection cancelled.".into(),
+                        status: guard.status.to_dto(),
+                    };
+                }
                 stop_heartbeat(&guard.heartbeat_stop);
                 stop_flag(&guard.stats_stop);
                 guard.heartbeat_stop = None;
                 guard.stats_stop = None;
+                guard.connect_cancel = None;
                 guard.tunnel = None;
                 let message = super::helper::sanitize_user_error(&err.to_string());
                 guard.status = VpnStatusSnapshot {
@@ -512,14 +613,27 @@ impl VpnManager {
     }
 
     pub fn disconnect(&self) -> ConnectResult {
-        let (handle, session_token, device_id) = {
+        self.disconnect_with_cleanup(true)
+    }
+
+    fn disconnect_with_cleanup(&self, run_orphan_sweep: bool) -> ConnectResult {
+        let (attempt, handle, session_token, device_id) = {
             let mut guard = self.inner.lock();
-            if guard.status.state == ConnState::Disconnected && guard.tunnel.is_none() {
+            if guard.status.state == ConnState::Disconnected
+                && guard.tunnel.is_none()
+                && guard.connect_cancel.is_none()
+            {
                 return ConnectResult {
                     ok: true,
                     message: "Already disconnected.".into(),
                     status: guard.status.to_dto(),
                 };
+            }
+            // Abort any in-flight connect immediately without waiting 60s.
+            guard.connect_attempt = guard.connect_attempt.wrapping_add(1);
+            let attempt = guard.connect_attempt;
+            if let Some(cancel) = guard.connect_cancel.take() {
+                cancel.store(true, Ordering::SeqCst);
             }
             stop_heartbeat(&guard.heartbeat_stop);
             stop_flag(&guard.stats_stop);
@@ -529,6 +643,7 @@ impl VpnManager {
             guard.status.message = Some("Disconnecting…".into());
             guard.status.clear_traffic();
             (
+                attempt,
                 guard.tunnel.take(),
                 guard.status.session_token.clone(),
                 guard.status.device_id.clone(),
@@ -549,18 +664,22 @@ impl VpnManager {
             }
         }
         // Always sweep AndVPN Desktop orphans (never the Desktop\AndVPN strip).
-        cleanup_owned_orphans();
+        if run_orphan_sweep {
+            cleanup_owned_orphans();
+        }
 
         let mut guard = self.inner.lock();
-        guard.tunnel = None;
-        guard.status = VpnStatusSnapshot {
-            message: Some(if let Some(ref e) = disconnect_err {
-                format!("Disconnect incomplete: {e}")
-            } else {
-                "Disconnected".into()
-            }),
-            ..VpnStatusSnapshot::default()
-        };
+        if guard.connect_attempt == attempt {
+            guard.tunnel = None;
+            guard.status = VpnStatusSnapshot {
+                message: Some(if let Some(ref e) = disconnect_err {
+                    format!("Disconnect incomplete: {e}")
+                } else {
+                    "Disconnected".into()
+                }),
+                ..VpnStatusSnapshot::default()
+            };
+        }
 
         ConnectResult {
             ok: disconnect_err.is_none(),
@@ -791,5 +910,176 @@ mod tests {
         assert_eq!(st.profiles.len(), 2);
         assert_eq!(st.active_id.as_deref(), Some("a"));
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    struct SlowCancellableBackend {
+        started: Arc<AtomicBool>,
+        cancelled: Arc<AtomicBool>,
+        max_wait: Duration,
+    }
+
+    impl VpnBackend for SlowCancellableBackend {
+        fn connect(&self, _params: &ConnectParams) -> Result<TunnelSession, BackendError> {
+            self.connect_cancellable(_params, &AtomicBool::new(false))
+        }
+
+        fn connect_cancellable(
+            &self,
+            params: &ConnectParams,
+            cancel: &AtomicBool,
+        ) -> Result<TunnelSession, BackendError> {
+            self.started.store(true, Ordering::SeqCst);
+            let deadline = std::time::Instant::now() + self.max_wait;
+            while std::time::Instant::now() < deadline {
+                if cancel.load(Ordering::SeqCst) {
+                    self.cancelled.store(true, Ordering::SeqCst);
+                    return Err(BackendError::Cancelled);
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+            Ok(TunnelSession {
+                protocol: params.protocol.clone(),
+                tunnel_name: Some("test-tun".into()),
+                config_path: None,
+                log_path: None,
+                process_id: None,
+                message: "Connected".into(),
+                live: false,
+            })
+        }
+
+        fn disconnect(&self, _session: &TunnelSession) -> Result<(), BackendError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn status_returns_immediately_during_slow_connect() {
+        let mgr = VpnManager::default();
+        let started = Arc::new(AtomicBool::new(false));
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let backend = Box::new(SlowCancellableBackend {
+            started: Arc::clone(&started),
+            cancelled: Arc::clone(&cancelled),
+            max_wait: Duration::from_secs(5),
+        });
+
+        let mgr_c = mgr.clone();
+        let handle = thread::spawn(move || {
+            mgr_c.connect_with_backend(
+                ConnectRequest {
+                    protocol: "OPENVPN".into(),
+                    endpoint: "vs.andgroupco.com".into(),
+                    port: 9443,
+                    device_id: None,
+                    device_token: None,
+                    config: Some("client\nremote vs.andgroupco.com 9443 tcp-client\n".into()),
+                },
+                backend,
+            )
+        });
+
+        // Wait until the slow backend is actively running.
+        let wait_start = std::time::Instant::now();
+        while !started.load(Ordering::SeqCst) {
+            assert!(
+                wait_start.elapsed() < Duration::from_secs(2),
+                "backend never started"
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        // `status()` must NOT block behind the in-flight connect (<100ms).
+        let t0 = std::time::Instant::now();
+        let snap = mgr.status();
+        let elapsed = t0.elapsed();
+        assert_eq!(snap.state, "connecting");
+        assert!(
+            elapsed < Duration::from_millis(100),
+            "status() blocked for {elapsed:?} during slow connect"
+        );
+
+        // Clean up the background connect thread promptly.
+        let _ = mgr.disconnect_with_cleanup(false);
+        let _ = handle.join();
+    }
+
+    #[test]
+    fn disconnect_cancels_in_flight_connect_promptly() {
+        let mgr = VpnManager::default();
+        let started = Arc::new(AtomicBool::new(false));
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let backend = Box::new(SlowCancellableBackend {
+            started: Arc::clone(&started),
+            cancelled: Arc::clone(&cancelled),
+            max_wait: Duration::from_secs(10),
+        });
+
+        let mgr_c = mgr.clone();
+        let handle = thread::spawn(move || {
+            mgr_c.connect_with_backend(
+                ConnectRequest {
+                    protocol: "OPENVPN".into(),
+                    endpoint: "vs.andgroupco.com".into(),
+                    port: 9443,
+                    device_id: None,
+                    device_token: None,
+                    config: Some("client\nremote vs.andgroupco.com 9443 tcp-client\n".into()),
+                },
+                backend,
+            )
+        });
+
+        let wait_start = std::time::Instant::now();
+        while !started.load(Ordering::SeqCst) {
+            assert!(
+                wait_start.elapsed() < Duration::from_secs(2),
+                "backend never started"
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        let t0 = std::time::Instant::now();
+        let disc = mgr.disconnect_with_cleanup(false);
+        let disc_elapsed = t0.elapsed();
+        assert!(disc.ok);
+        assert_eq!(disc.status.state, "disconnected");
+        assert!(
+            disc_elapsed < Duration::from_millis(500),
+            "disconnect() took {disc_elapsed:?}"
+        );
+
+        let conn_res = handle.join().expect("connect thread panicked");
+        let total_elapsed = t0.elapsed();
+        assert!(!conn_res.ok);
+        assert!(
+            cancelled.load(Ordering::SeqCst),
+            "backend should have observed cancel flag"
+        );
+        assert!(
+            total_elapsed < Duration::from_millis(500),
+            "in-flight connect did not abort promptly ({total_elapsed:?})"
+        );
+        // Cancelled connect must never overwrite Disconnected back to Failed/Connected.
+        assert_eq!(mgr.status().state, "disconnected");
+    }
+
+    #[test]
+    fn all_tauri_commands_are_async() {
+        let lib_src = include_str!("../lib.rs");
+        let lines: Vec<&str> = lib_src.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            if line.trim() == "#[tauri::command]" {
+                let next = lines
+                    .get(i + 1)
+                    .map(|l| l.trim())
+                    .unwrap_or("");
+                assert!(
+                    next.starts_with("async fn "),
+                    "Tauri command at lib.rs:{} must be `async fn` to avoid freezing the UI thread; found: `{next}`",
+                    i + 2
+                );
+            }
+        }
     }
 }
