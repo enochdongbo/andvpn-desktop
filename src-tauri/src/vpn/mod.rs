@@ -7,6 +7,7 @@
 //! first-connect download keeps the base installer lean.
 
 mod backend;
+mod cleanup;
 mod config_import;
 pub mod engines;
 mod models;
@@ -17,5 +18,6 @@ mod session;
 mod state;
 mod traffic;
 
+pub use cleanup::cleanup_owned_orphans;
 pub use models::*;
 pub use state::VpnManager;

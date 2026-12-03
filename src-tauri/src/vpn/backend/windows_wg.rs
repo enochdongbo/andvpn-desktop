@@ -77,9 +77,10 @@ impl VpnBackend for WindowsWireGuardBackend {
         let name = session.tunnel_name.as_deref().ok_or_else(|| {
             BackendError::message("No active WireGuard tunnel is known in this session.")
         })?;
-        let exe = engines::ensure_wireguard().map_err(|e| {
-            BackendError::message(format!("{e} ({})", BackendError::WireGuardMissing))
-        })?;
+        // Prefer an already-present binary — never download during disconnect.
+        let exe = engines::find_wireguard_exe()
+            .or_else(|| engines::ensure_wireguard().ok())
+            .ok_or(BackendError::WireGuardMissing)?;
         try_uninstall(&exe, name)?;
         if let Some(path) = session.config_path.as_deref() {
             let _ = fs::remove_file(path);

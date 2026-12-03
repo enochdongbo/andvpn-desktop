@@ -2,7 +2,7 @@ mod launch;
 mod vpn;
 
 use tauri::webview::{PermissionKind, PermissionResponse};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use vpn::{
     AndVpnConfig, ConnectRequest, ConnectResult, DemoServersResponse, ImportRequest, ImportResult,
     OpenFilePayload, ProfilesResult, ProfilesState, ProtocolsResponse, VpnManager,
@@ -79,6 +79,14 @@ fn focus_main_window(app: &AppHandle) {
     }
 }
 
+fn shutdown_tunnels(app: &AppHandle) {
+    if let Some(mgr) = app.try_state::<VpnManager>() {
+        mgr.shutdown_cleanup();
+    } else {
+        vpn::cleanup_owned_orphans();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -124,6 +132,14 @@ pub fn run() {
             vpn_profile_remove,
             vpn_launch_file
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running AndVPN desktop");
+        .build(tauri::generate_context!())
+        .expect("error while building AndVPN desktop")
+        .run(|app, event| match event {
+            // Quit / window close: tear down AndVPN Desktop tunnels (never the
+            // Desktop\AndVPN SSH+OpenVPN strip).
+            RunEvent::ExitRequested { .. } | RunEvent::Exit => {
+                shutdown_tunnels(app);
+            }
+            _ => {}
+        });
 }

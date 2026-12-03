@@ -5,6 +5,7 @@
 - **Camera / QR** — WebView2 no longer shows `http://tauri.localhost` for camera permission. AndVPN auto-grants camera in Rust and shows a branded AndVPN consent screen before starting the webcam. Clearer EN+zh errors (denied / in-use / missing); **Upload a QR image** remains the solid fallback.
 - **Engine independence** — WireGuard / OpenVPN / Xray resolve **bundled → app-data sidecars → system PATH**. Missing engines can download into app data on first connect so users do not need a pre-installed client. Base NSIS stays lean (~8–25 MB per engine when fetched). Copy no longer tells users to “install WireGuard first” when AndVPN can provide it.
 - **Live traffic** — Connected screen shows Duration plus live ↓/↑ rates and session Received/Sent totals (WireGuard `wg` transfer / adapter stats; other backends via adapter heuristics). Compact strip above the subscription card — no scrollbar at the default window size.
+- **Tunnel hygiene** — Disconnect fully tears down the engine; app quit / Exit sweeps AndVPN Desktop orphans (`andvpn-wg-*` services, Temp\AndVPN session processes, AndVPN-IKEv2 RAS). Never touches the intentional `Desktop\AndVPN` / `andvpn-fix` SSH+OpenVPN strip. Smoke tests default to non-live; live smokes always disconnect in finally-style blocks.
 - i18n: EN + zh-CN parity for new QR consent, traffic, and engine settings copy.
 
 ## 0.1.5

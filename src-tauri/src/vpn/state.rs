@@ -9,6 +9,7 @@ use super::models::{
 use super::protocols::{all_capabilities, current_os};
 use super::profiles::ProfileStore;
 use super::session::SessionClient;
+use super::cleanup::cleanup_owned_orphans;
 use super::traffic::{read_traffic, TrafficTracker};
 use chrono::Utc;
 use parking_lot::Mutex;
@@ -544,6 +545,8 @@ impl VpnManager {
                 disconnect_err = Some(err.to_string());
             }
         }
+        // Always sweep AndVPN Desktop orphans (never the Desktop\AndVPN strip).
+        cleanup_owned_orphans();
 
         let mut guard = self.inner.lock();
         guard.tunnel = None;
@@ -561,6 +564,12 @@ impl VpnManager {
             message: guard.status.message.clone().unwrap_or_default(),
             status: guard.status.to_dto(),
         }
+    }
+
+    /// Best-effort teardown on app quit / crash path. Never blocks the UI long-term.
+    pub fn shutdown_cleanup(&self) {
+        let _ = self.disconnect();
+        cleanup_owned_orphans();
     }
 }
 

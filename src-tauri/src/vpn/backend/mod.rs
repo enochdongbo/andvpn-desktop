@@ -15,6 +15,8 @@ mod macos_ne;
 #[cfg(windows)]
 mod windows_common;
 #[cfg(windows)]
+pub use windows_common::run_elevated_wait;
+#[cfg(windows)]
 mod windows_ipsec;
 #[cfg(windows)]
 mod windows_openconnect;
