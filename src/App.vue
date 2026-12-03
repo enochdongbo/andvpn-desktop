@@ -1,30 +1,30 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import ConfirmSheet from "./components/ConfirmSheet.vue";
 import ConnectView from "./components/ConnectView.vue";
+import ProfilesView from "./components/ProfilesView.vue";
 import ProtocolPicker from "./components/ProtocolPicker.vue";
 import ServersView from "./components/ServersView.vue";
 import SettingsView from "./components/SettingsView.vue";
-import {
-  daysRemainingLabel,
-  isManifestV2,
-  parseImportInput,
-  protocolConfigBlob,
-} from "./services/configParse";
+import { isManifestV2, parseAndVpnJson, protocolConfigBlob } from "./services/configParse";
+import { activeProfile, configuredProtocols, EMPTY_PROFILES } from "./services/profiles";
 import * as vpnApi from "./services/vpnApi";
 import type {
   AndVpnConfig,
-  AndVpnManifest,
   AndVpnServerInfo,
+  OpenFilePayload,
+  ProfilesState,
   ProtocolCapability,
   VpnStatusSnapshot,
 } from "./types/andvpn";
-import { ALL_PROTOCOL_IDS } from "./types/andvpn";
+import { ALL_PROTOCOL_IDS, PRIVACY_POLICY_URL } from "./types/andvpn";
 import { APP_VERSION } from "./version";
 
-type Tab = "connect" | "servers" | "settings";
+type Tab = "connect" | "profiles" | "servers" | "settings";
 
-const STORAGE_KEY = "andvpn.importedConfig";
+/** Pre-0.1.4 single-profile storage; migrated into the profile store once. */
+const LEGACY_STORAGE_KEY = "andvpn.importedConfig";
 
 const { t } = useI18n();
 const tab = ref<Tab>("connect");
@@ -37,24 +37,25 @@ const demoServers = ref<AndVpnServerInfo[]>([]);
 const capabilities = ref<ProtocolCapability[]>([]);
 const selectedServerId = ref<string | null>(null);
 const selectedProtocol = ref("WIREGUARD");
-const imported = ref<AndVpnConfig | AndVpnManifest | null>(null);
+const profilesState = ref<ProfilesState>(EMPTY_PROFILES);
 const importError = ref<string | null>(null);
 const protocolPickerOpen = ref(false);
+const pending = ref<{ kind: "switch" | "remove"; id: string; name: string } | null>(null);
 const now = ref(Date.now());
 let tick: number | undefined;
+let unlistenOpenFile: (() => void) | undefined;
 
 const busy = computed(
   () => status.value.state === "connecting" || status.value.state === "disconnecting",
 );
+const tunnelUp = computed(
+  () => status.value.state === "connected" || status.value.state === "connecting",
+);
 
-const fullConfig = computed(() => {
-  const cfg = imported.value;
-  if (!cfg || isManifestV2(cfg)) return null;
-  return cfg as AndVpnConfig;
-});
+const fullConfig = computed<AndVpnConfig | null>(() => activeProfile(profilesState.value));
 
 const servers = computed(() => {
-  if (imported.value?.servers?.length) return imported.value.servers;
+  if (fullConfig.value?.servers?.length) return fullConfig.value.servers;
   return demoServers.value;
 });
 
@@ -66,14 +67,9 @@ const selectedServer = computed(
     null,
 );
 
-const deviceLabel = computed(() => {
-  if (!imported.value) return null;
-  return imported.value.deviceName || imported.value.deviceId;
-});
-
-const subscriptionLabel = computed(() => {
-  if (!imported.value) return t("connect.noConfig");
-  return `${imported.value.deviceName || imported.value.deviceId} · ${daysRemainingLabel(imported.value.expiresAt)}`;
+const profileName = computed(() => {
+  const cfg = fullConfig.value;
+  return cfg ? cfg.deviceName || cfg.deviceId : null;
 });
 
 /** Any protocol with a config blob can attempt connect; backend returns honest errors if not ready. */
@@ -89,13 +85,9 @@ const selectedCapability = computed(() =>
   ),
 );
 
-const configuredProtocolIds = computed(() => {
-  const cfg = fullConfig.value;
-  if (!cfg?.protocols?.length) return [] as string[];
-  return cfg.protocols
-    .filter((p) => Boolean(p.config?.trim()))
-    .map((p) => p.protocol.toUpperCase());
-});
+const configuredProtocolIds = computed(() =>
+  fullConfig.value ? configuredProtocols(fullConfig.value) : [],
+);
 
 const duration = computed(() => {
   const since = status.value.connectedSinceMs;
@@ -107,63 +99,135 @@ const duration = computed(() => {
   return [h, m, s].map((n) => String(n).padStart(2, "0")).join(":");
 });
 
-function applyImported(cfg: AndVpnConfig) {
-  imported.value = cfg;
-  importError.value = null;
-  if (cfg.servers?.length) {
-    selectedServerId.value = cfg.servers.find((s) => s.isCurrent)?.id ?? cfg.servers[0].id;
+const confirmCopy = computed(() => {
+  const p = pending.value;
+  if (!p) return { title: "", body: "", confirm: "", danger: false };
+  if (p.kind === "switch") {
+    return {
+      title: t("profiles.switchTitle"),
+      body: t("profiles.switchBody", { name: p.name }),
+      confirm: t("profiles.switchConfirm"),
+      danger: false,
+    };
   }
-  if (cfg.activeProtocol) {
-    selectedProtocol.value = cfg.activeProtocol;
+  const connectedActive = tunnelUp.value && p.id === profilesState.value.activeId;
+  return {
+    title: t("profiles.removeTitle"),
+    body: t(connectedActive ? "profiles.removeBodyConnected" : "profiles.removeBody", {
+      name: p.name,
+    }),
+    confirm: t("profiles.removeConfirm"),
+    danger: true,
+  };
+});
+
+/** Reset protocol + server choice to what the active profile offers. */
+function syncSelectionToActive() {
+  const cfg = fullConfig.value;
+  if (!cfg) {
+    selectedServerId.value = null;
+    return;
+  }
+  selectedServerId.value =
+    cfg.servers?.find((s) => s.isCurrent)?.id ?? cfg.servers?.[0]?.id ?? null;
+  const configured = configuredProtocols(cfg);
+  const preferred = cfg.activeProtocol?.toUpperCase();
+  if (preferred && configured.includes(preferred)) {
+    selectedProtocol.value = preferred;
+  } else if (configured[0]) {
+    selectedProtocol.value = configured[0];
   } else if (cfg.protocols[0]) {
-    selectedProtocol.value = cfg.protocols[0].protocol;
-  }
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
-  } catch {
-    /* ignore quota */
+    selectedProtocol.value = cfg.protocols[0].protocol.toUpperCase();
   }
 }
 
-function clearImported() {
-  imported.value = null;
-  importError.value = null;
-  localStorage.removeItem(STORAGE_KEY);
+function applyProfiles(next: ProfilesState, forceSync = false) {
+  const changed = next.activeId !== profilesState.value.activeId;
+  profilesState.value = next;
+  if (changed || forceSync) syncSelectionToActive();
+}
+
+async function refreshProfiles(forceSync = false) {
+  applyProfiles(await vpnApi.getProfiles(), forceSync);
 }
 
 async function onImportText(raw: string, fileName?: string) {
   importError.value = null;
   try {
-    const remote = await vpnApi.importConfig(raw);
-    if (remote.ok && remote.config) {
-      applyImported(remote.config);
-      tab.value = "connect";
+    const result = await vpnApi.importConfig(raw, fileName);
+    if (!result.ok) {
+      importError.value = result.message;
       return;
     }
-    if (remote.message && !remote.message.includes("Tauri")) {
-      const parsed = parseImportInput(raw, fileName);
-      if (isManifestV2(parsed)) {
-        importError.value =
-          remote.message ||
-          "Manifest v2 needs HTTPS hydration — run the desktop app or paste a full v1 .andvpn.";
-        return;
-      }
-      applyImported(parsed);
-      tab.value = "connect";
-      return;
-    }
-    const parsed = parseImportInput(raw, fileName);
-    if (isManifestV2(parsed)) {
-      importError.value =
-        remote.message ||
-        "Manifest v2 needs the Tauri app to hydrate from the API.";
-      return;
-    }
-    applyImported(parsed);
+    await refreshProfiles(true);
     tab.value = "connect";
   } catch (err) {
     importError.value = err instanceof Error ? err.message : String(err);
   }
+}
+
+async function onOpenedFile(file: OpenFilePayload) {
+  tab.value = "profiles";
+  await onImportText(file.raw, file.name);
+}
+
+async function disconnectNow() {
+  status.value = {
+    ...status.value,
+    state: "disconnecting",
+    message: "Disconnecting…",
+  };
+  const result = await vpnApi.disconnect();
+  status.value = result.status;
+}
+
+function profileNameOf(id: string): string {
+  const cfg = profilesState.value.profiles.find((p) => p.deviceId === id);
+  return cfg ? cfg.deviceName || cfg.deviceId : id;
+}
+
+async function runSwitch(id: string) {
+  const res = await vpnApi.selectProfileById(id);
+  applyProfiles(res.state);
+  if (!res.ok) importError.value = res.message || t("profiles.switchFailed");
+}
+
+function requestSwitch(id: string) {
+  if (id === profilesState.value.activeId) {
+    tab.value = "connect";
+    return;
+  }
+  importError.value = null;
+  if (tunnelUp.value || busy.value) {
+    pending.value = { kind: "switch", id, name: profileNameOf(id) };
+    return;
+  }
+  void runSwitch(id).then(() => {
+    tab.value = "connect";
+  });
+}
+
+function requestRemove(id: string) {
+  importError.value = null;
+  pending.value = { kind: "remove", id, name: profileNameOf(id) };
+}
+
+async function confirmPending() {
+  const p = pending.value;
+  if (!p) return;
+  pending.value = null;
+  const touchesTunnel =
+    (tunnelUp.value || busy.value) &&
+    (p.kind === "switch" || p.id === profilesState.value.activeId);
+  if (touchesTunnel) await disconnectNow();
+  if (p.kind === "switch") {
+    await runSwitch(p.id);
+    tab.value = "connect";
+    return;
+  }
+  const res = await vpnApi.removeProfileById(p.id);
+  applyProfiles(res.state);
+  if (!res.ok) importError.value = res.message;
 }
 
 async function refresh() {
@@ -189,13 +253,7 @@ async function refresh() {
 
 async function toggleConnect() {
   if (status.value.state === "connected" || status.value.state === "connecting") {
-    status.value = {
-      ...status.value,
-      state: "disconnecting",
-      message: "Disconnecting…",
-    };
-    const result = await vpnApi.disconnect();
-    status.value = result.status;
+    await disconnectNow();
     return;
   }
 
@@ -207,7 +265,7 @@ async function toggleConnect() {
       message: t("connect.needConfig"),
       stub: true,
     };
-    tab.value = "settings";
+    tab.value = "profiles";
     return;
   }
 
@@ -254,24 +312,43 @@ function selectProtocol(id: string) {
   protocolPickerOpen.value = false;
 }
 
-onMounted(async () => {
+function openPrivacy() {
+  void vpnApi.openExternal(PRIVACY_POLICY_URL);
+}
+
+/** One-time move of the old single `andvpn.importedConfig` into the profile store. */
+async function migrateLegacyConfig() {
+  const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
+  if (!raw) return;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as AndVpnConfig | AndVpnManifest;
-      if (!isManifestV2(parsed)) imported.value = parsed;
+    if (profilesState.value.profiles.length === 0) {
+      const parsed = parseAndVpnJson(raw);
+      if (!isManifestV2(parsed)) {
+        const res = await vpnApi.addProfile(parsed);
+        applyProfiles(res.state, true);
+      }
     }
   } catch {
-    localStorage.removeItem(STORAGE_KEY);
+    /* unreadable legacy blob — drop it */
   }
+  localStorage.removeItem(LEGACY_STORAGE_KEY);
+}
+
+onMounted(async () => {
+  unlistenOpenFile = await vpnApi.onOpenFile((file) => void onOpenedFile(file));
+  await refreshProfiles(true);
+  await migrateLegacyConfig();
   await refresh();
   tick = window.setInterval(() => {
     now.value = Date.now();
   }, 1000);
+  const launched = await vpnApi.getLaunchFile();
+  if (launched) await onOpenedFile(launched);
 });
 
 onUnmounted(() => {
   if (tick) window.clearInterval(tick);
+  unlistenOpenFile?.();
 });
 </script>
 
@@ -284,13 +361,28 @@ onUnmounted(() => {
       :server-name="selectedServer?.name ?? '—'"
       :busy="busy"
       :duration="duration"
-      :subscription-label="subscriptionLabel"
+      :profile-name="profileName"
+      :expires-at="fullConfig?.expiresAt"
+      :now="now"
       :can-connect="canConnect"
       :capability="selectedCapability ?? null"
       :app-version="APP_VERSION"
       @toggle="toggleConnect"
       @pick-protocol="protocolPickerOpen = true"
       @pick-server="tab = 'servers'"
+      @pick-profile="tab = 'profiles'"
+      @import-profile="tab = 'profiles'"
+      @open-privacy="openPrivacy"
+    />
+    <ProfilesView
+      v-else-if="tab === 'profiles'"
+      :profiles="profilesState.profiles"
+      :active-id="profilesState.activeId"
+      :import-error="importError"
+      :now="now"
+      @select="requestSwitch"
+      @remove="requestRemove"
+      @import-text="onImportText"
     />
     <ServersView
       v-else-if="tab === 'servers'"
@@ -300,13 +392,9 @@ onUnmounted(() => {
     />
     <SettingsView
       v-else
-      :has-config="Boolean(fullConfig)"
-      :device-label="deviceLabel"
-      :import-error="importError"
       :capabilities="capabilities"
       :app-version="APP_VERSION"
-      @import-text="onImportText"
-      @clear-config="clearImported"
+      @open-privacy="openPrivacy"
     />
 
     <ProtocolPicker
@@ -318,6 +406,16 @@ onUnmounted(() => {
       @select="selectProtocol"
     />
 
+    <ConfirmSheet
+      :open="pending !== null"
+      :title="confirmCopy.title"
+      :body="confirmCopy.body"
+      :confirm-label="confirmCopy.confirm"
+      :danger="confirmCopy.danger"
+      @confirm="confirmPending"
+      @cancel="pending = null"
+    />
+
     <nav class="bottom-nav" aria-label="Primary">
       <button
         type="button"
@@ -326,6 +424,14 @@ onUnmounted(() => {
         @click="tab = 'connect'"
       >
         {{ t("nav.connect") }}
+      </button>
+      <button
+        type="button"
+        class="nav-btn"
+        :class="{ active: tab === 'profiles' }"
+        @click="tab = 'profiles'"
+      >
+        {{ t("nav.profiles") }}
       </button>
       <button
         type="button"

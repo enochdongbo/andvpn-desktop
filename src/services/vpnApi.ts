@@ -4,10 +4,21 @@ import type {
   AndVpnServerInfo,
   ConnectRequest,
   ConnectResult,
+  OpenFilePayload,
+  ProfilesResult,
+  ProfilesState,
   ProtocolCapability,
   VpnStatusSnapshot,
 } from "../types/andvpn";
 import { ALL_PROTOCOL_IDS, PROTO_LABELS } from "../types/andvpn";
+import { isManifestV2, parseImportInput } from "./configParse";
+import {
+  EMPTY_PROFILES,
+  normalizeProfiles,
+  removeProfile,
+  selectProfile,
+  upsertProfile,
+} from "./profiles";
 
 const isTauri = () =>
   typeof window !== "undefined" &&
@@ -87,14 +98,76 @@ export async function listProtocols(): Promise<{
   return invoke("vpn_protocols");
 }
 
+const BROWSER_PROFILES_KEY = "andvpn.profiles.v1";
+
+function browserLoadProfiles(): ProfilesState {
+  try {
+    const raw = localStorage.getItem(BROWSER_PROFILES_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as ProfilesState;
+      if (Array.isArray(parsed.profiles)) {
+        return normalizeProfiles({
+          activeId: parsed.activeId ?? null,
+          profiles: parsed.profiles,
+        });
+      }
+    }
+  } catch {
+    /* corrupt preview data */
+  }
+  return EMPTY_PROFILES;
+}
+
+function browserSaveProfiles(state: ProfilesState): ProfilesResult["state"] {
+  try {
+    localStorage.setItem(BROWSER_PROFILES_KEY, JSON.stringify(state));
+  } catch {
+    /* ignore quota */
+  }
+  return state;
+}
+
+export async function getProfiles(): Promise<ProfilesState> {
+  if (!isTauri()) return browserLoadProfiles();
+  return invoke<ProfilesState>("vpn_profiles");
+}
+
+/** Add (or refresh) a parsed profile and make it active. */
+export async function addProfile(config: AndVpnConfig): Promise<ProfilesResult> {
+  if (!isTauri()) {
+    const state = browserSaveProfiles(upsertProfile(browserLoadProfiles(), config));
+    return { ok: true, message: "Profile saved.", state };
+  }
+  return invoke<ProfilesResult>("vpn_profile_add", { config });
+}
+
+export async function selectProfileById(id: string): Promise<ProfilesResult> {
+  if (!isTauri()) {
+    const state = browserSaveProfiles(selectProfile(browserLoadProfiles(), id));
+    return { ok: true, message: "Profile switched.", state };
+  }
+  return invoke<ProfilesResult>("vpn_profile_select", { id });
+}
+
+export async function removeProfileById(id: string): Promise<ProfilesResult> {
+  if (!isTauri()) {
+    const state = browserSaveProfiles(removeProfile(browserLoadProfiles(), id));
+    return { ok: true, message: "Profile removed.", state };
+  }
+  return invoke<ProfilesResult>("vpn_profile_remove", { id });
+}
+
+/**
+ * Parse + store a profile. Tauri: Rust parses (incl. v2 manifest hydration)
+ * and persists. Browser preview: local parse + localStorage.
+ */
 export async function importConfig(
   raw: string,
+  fileName?: string,
 ): Promise<{ ok: boolean; message: string; config?: AndVpnConfig | null }> {
   if (!isTauri()) {
-    // Browser: local v1 / WG / OVPN only — no HTTPS manifest hydrate.
     try {
-      const { parseImportInput, isManifestV2 } = await import("./configParse");
-      const parsed = parseImportInput(raw);
+      const parsed = parseImportInput(raw, fileName);
       if (isManifestV2(parsed)) {
         return {
           ok: false,
@@ -102,6 +175,7 @@ export async function importConfig(
             "Manifest v2 needs HTTPS hydration — use `npm run start` (Tauri) or paste a full v1 .andvpn.",
         };
       }
+      await addProfile(parsed);
       return {
         ok: true,
         message: `Browser-parsed ${parsed.protocols?.length ?? 0} protocol(s).`,
@@ -114,9 +188,33 @@ export async function importConfig(
       };
     }
   }
-  return invoke("vpn_import_config", { request: { raw } });
+  return invoke("vpn_import_config", { request: { raw, name: fileName ?? null } });
 }
 
+/** File this process was launched with (double-clicked `.andvpn`), if any. */
+export async function getLaunchFile(): Promise<OpenFilePayload | null> {
+  if (!isTauri()) return null;
+  return invoke<OpenFilePayload | null>("vpn_launch_file");
+}
+
+/** Files forwarded by a second launch (single-instance). Returns unlisten. */
+export async function onOpenFile(
+  handler: (file: OpenFilePayload) => void,
+): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<OpenFilePayload>("andvpn://open-file", (ev) => handler(ev.payload));
+}
+
+/** Open a URL in the system browser. */
+export async function openExternal(url: string): Promise<void> {
+  if (!isTauri()) {
+    window.open(url, "_blank", "noopener,noreferrer");
+    return;
+  }
+  const { openUrl } = await import("@tauri-apps/plugin-opener");
+  await openUrl(url);
+}
 export async function connect(request: ConnectRequest): Promise<ConnectResult> {
   if (!isTauri()) {
     browserStub = {

@@ -81,7 +81,7 @@ Windows-first slim client (orchestrator only). **VPN engines are not bundled** �
    - SoftEther VPN Client → \`vpncmd.exe\`
    - OpenConnect CLI → \`openconnect.exe\`
    - IKEv2 uses built-in Windows RAS (no extra install)
-4. Open the AndVPN dashboard, download your multi-protocol **\`.andvpn\`** config, and import it in **Settings**.
+4. Open the AndVPN dashboard, download your multi-protocol **\`.andvpn\`** config, and import it in **Profiles** (file, paste, QR scan, or QR image).
 5. Pick a protocol → Connect → approve UAC when prompted.
 
 ## Protocol matrix (Windows)
@@ -101,6 +101,8 @@ Windows-first slim client (orchestrator only). **VPN engines are not bundled** �
 - Session start/heartbeat/end talk to \`https://vpn.andgroupco.com\`.
 - macOS/Linux helpers exist but NE / privilege paths are not full ship claims yet.
 - Authenticode: ${process.env.INSTALLER_SIGNED === "true" ? "**signed** (publisher identity from Azure Trusted Signing or org PFX)." : "**unsigned** this build — SmartScreen may show Publisher: Unknown until `docs/CODE_SIGNING.md` secrets are set and the release is rebuilt."}
+- Multiple profiles: every import is saved; switch or remove them in **Profiles**. Subscription expiry / days remaining sit at the bottom of Connect.
+- Single instance: launching AndVPN again focuses the running window (double-clicking a `.andvpn` file imports it there).
 - Protocol switcher: Connect → Protocol chip (chevron) → choose WireGuard / OpenVPN / V2Ray / IKEv2 / SoftEther / OpenConnect.
 
 ## Verify

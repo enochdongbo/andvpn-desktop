@@ -13,7 +13,7 @@ Installers are published on GitHub Releases (NSIS):
 **https://github.com/enochdongbo/andvpn-desktop/releases**
 
 Asset name (AskOrAct-style): `AndVPN_<version>_x64-setup.exe`  
-Example: `AndVPN_0.1.3_x64-setup.exe`
+Example: `AndVPN_0.1.4_x64-setup.exe`
 
 Windows Authenticode signing is optional in CI (Azure Trusted Signing or org PFX). Without those secrets, SmartScreen shows **Publisher: Unknown** — see [`docs/CODE_SIGNING.md`](docs/CODE_SIGNING.md).
 
@@ -24,7 +24,7 @@ Windows Authenticode signing is optional in CI (Azure Trusted Signing or org PFX
 3. Install engines separately (slim client — **not** bundled):
    - [WireGuard for Windows](https://www.wireguard.com/install/)
    - and/or **[OpenVPN Community](https://openvpn.net/community-downloads/)** (not OpenVPN Connect)
-4. From the AndVPN dashboard, download your multi-protocol **`.andvpn`** and import it in **Settings**.
+4. From the AndVPN dashboard, download your multi-protocol **`.andvpn`** and import it in **Profiles** (file, paste / `andvpn://`, QR scan, or QR image upload).
 5. Pick **WireGuard** or **OpenVPN** → Connect → approve UAC.
 
 CI builds the NSIS installer on `v*` tags (or `workflow_dispatch` with a matching tag). Pushing `v0.1.0` publishes the release when Actions succeeds.
@@ -43,6 +43,14 @@ CI builds the NSIS installer on `v*` tags (or `workflow_dispatch` with a matchin
 On Connect, open the **Protocol** chip (chevron) to pick any of the six — same sheet pattern as Android / iOS / C# Windows.
 
 macOS Network Extension companion and Linux process helpers exist; **no macOS Release asset yet**.
+
+## Profiles, expiry, privacy (0.1.4)
+
+- **Multiple profiles** — every imported `.andvpn` is saved (`profiles.json` in the app data dir) and never overwrites another. Switch or remove them in **Profiles**; switching while connected asks to disconnect first.
+- **Subscription card** (bottom of Connect, like Android) — days remaining + expiration date, or a centered **No expiry / Lifetime** state.
+- **Import** — file, paste / `andvpn://`, webcam QR scan, or QR **image** upload (`jsqr`, lazy-loaded).
+- **Single instance** — a second launch focuses the running window; a double-clicked `.andvpn` is imported there.
+- **Privacy Policy** — `https://vpn.andgroupco.com/privacy` (Settings + Connect footer), opened in the system browser.
 
 ## Demo list vs live API
 
@@ -76,7 +84,7 @@ npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis
 ### Quick test (Windows WireGuard)
 
 1. Install [WireGuard for Windows](https://www.wireguard.com/install/).
-2. Settings → import multi-protocol `.andvpn` **or** a WG `.conf`.
+2. Profiles → import multi-protocol `.andvpn` **or** a WG `.conf`.
 3. Connect → approve UAC → status shows live tunnel (`stub: false`).
 
 ### Quick test (Windows OpenVPN)

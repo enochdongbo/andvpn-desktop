@@ -1,20 +1,15 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
-import { BASE_URL, type ProtocolCapability } from "../types/andvpn";
+import { BASE_URL, PRIVACY_POLICY_URL, type ProtocolCapability } from "../types/andvpn";
 import { setLocale, type AppLocale } from "../i18n";
-import ImportConfigView from "./ImportConfigView.vue";
 
 defineProps<{
-  hasConfig: boolean;
-  deviceLabel: string | null;
-  importError: string | null;
   capabilities: ProtocolCapability[];
   appVersion: string;
 }>();
 
 const emit = defineEmits<{
-  importText: [raw: string, fileName?: string];
-  clearConfig: [];
+  openPrivacy: [];
 }>();
 
 const { t, locale } = useI18n();
@@ -27,14 +22,6 @@ function choose(next: AppLocale) {
 <template>
   <section class="view">
     <h2 class="section-title">{{ t("settings.title") }}</h2>
-
-    <ImportConfigView
-      :has-config="hasConfig"
-      :device-label="deviceLabel"
-      :error="importError"
-      @import-text="(raw, name) => emit('importText', raw, name)"
-      @clear="emit('clearConfig')"
-    />
 
     <div class="settings-block">
       <h3>{{ t("settings.protocols") }}</h3>
@@ -74,6 +61,15 @@ function choose(next: AppLocale) {
     <div class="settings-block">
       <h3>{{ t("settings.about") }}</h3>
       <p>{{ t("settings.aboutBody") }}</p>
+    </div>
+
+    <div class="settings-block">
+      <h3>{{ t("settings.privacy") }}</h3>
+      <p>{{ t("settings.privacyHint") }}</p>
+      <button type="button" class="link-row" @click="emit('openPrivacy')">
+        <span class="link-row__url">{{ PRIVACY_POLICY_URL }}</span>
+        <span class="link-row__cta">{{ t("settings.privacyOpen") }} ↗</span>
+      </button>
     </div>
 
     <div class="settings-block">

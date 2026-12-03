@@ -1,9 +1,15 @@
+mod launch;
 mod vpn;
 
+use tauri::{AppHandle, Emitter, Manager};
 use vpn::{
-    ConnectRequest, ConnectResult, DemoServersResponse, ImportRequest, ImportResult,
-    ProtocolsResponse, VpnManager, VpnStatusSnapshotDto,
+    AndVpnConfig, ConnectRequest, ConnectResult, DemoServersResponse, ImportRequest, ImportResult,
+    OpenFilePayload, ProfilesResult, ProfilesState, ProtocolsResponse, VpnManager,
+    VpnStatusSnapshotDto,
 };
+
+/// Event the UI listens to for files opened via a (second) launch.
+const OPEN_FILE_EVENT: &str = "andvpn://open-file";
 
 #[tauri::command]
 fn vpn_status(state: tauri::State<'_, VpnManager>) -> VpnStatusSnapshotDto {
@@ -35,17 +41,77 @@ fn vpn_disconnect(state: tauri::State<'_, VpnManager>) -> ConnectResult {
     state.disconnect()
 }
 
+#[tauri::command]
+fn vpn_profiles(state: tauri::State<'_, VpnManager>) -> ProfilesState {
+    state.profiles()
+}
+
+#[tauri::command]
+fn vpn_profile_add(state: tauri::State<'_, VpnManager>, config: AndVpnConfig) -> ProfilesResult {
+    state.add_profile(config)
+}
+
+#[tauri::command]
+fn vpn_profile_select(state: tauri::State<'_, VpnManager>, id: String) -> ProfilesResult {
+    state.select_profile(&id)
+}
+
+#[tauri::command]
+fn vpn_profile_remove(state: tauri::State<'_, VpnManager>, id: String) -> ProfilesResult {
+    state.remove_profile(&id)
+}
+
+/// File this process was launched with (e.g. double-clicked `.andvpn`), if any.
+#[tauri::command]
+fn vpn_launch_file() -> Option<OpenFilePayload> {
+    let argv: Vec<String> = std::env::args().collect();
+    let path = launch::launch_file_arg(&argv)?;
+    launch::read_import_file(&path).ok()
+}
+
+/// Bring the one-and-only main window to the front.
+fn focus_main_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .manage(VpnManager::default())
+        // MUST be registered first: a second launch forwards its argv here and
+        // exits before any window is created.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            focus_main_window(app);
+            if let Some(path) = launch::launch_file_arg(&argv) {
+                if let Ok(payload) = launch::read_import_file(&path) {
+                    let _ = app.emit(OPEN_FILE_EVENT, payload);
+                }
+            }
+        }))
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let dir = app
+                .path()
+                .app_data_dir()
+                .map_err(|e| format!("app data dir unavailable: {e}"))?;
+            app.manage(VpnManager::with_store(dir.join("profiles.json")));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             vpn_status,
             vpn_list_servers,
             vpn_protocols,
             vpn_import_config,
             vpn_connect,
-            vpn_disconnect
+            vpn_disconnect,
+            vpn_profiles,
+            vpn_profile_add,
+            vpn_profile_select,
+            vpn_profile_remove,
+            vpn_launch_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running AndVPN desktop");

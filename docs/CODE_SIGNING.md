@@ -62,7 +62,7 @@ Local helper (matches C# packaging):
 
 ```powershell
 .\scripts\Sign-WindowsInstaller.ps1 `
-  -Path .\AndVPN_0.1.3_x64-setup.exe `
+  -Path .\AndVPN_0.1.4_x64-setup.exe `
   -CertificatePath $env:ANDVPN_PFX `
   -CertificatePassword $env:ANDVPN_PFX_PASSWORD
 ```

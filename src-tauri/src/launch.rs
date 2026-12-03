@@ -1,0 +1,78 @@
+//! Launch-argument handling: double-clicking a `.andvpn` file (first launch or
+//! a second launch forwarded by the single-instance plugin).
+
+use crate::vpn::OpenFilePayload;
+use std::path::Path;
+
+/// Import files are small JSON / conf blobs; refuse anything absurd.
+const MAX_IMPORT_BYTES: u64 = 2 * 1024 * 1024;
+
+const IMPORT_EXTENSIONS: &[&str] = &["andvpn", "conf", "ovpn", "json", "txt"];
+
+/// First CLI argument (after argv[0]) that looks like an importable file.
+pub fn launch_file_arg(argv: &[String]) -> Option<String> {
+    argv.iter()
+        .skip(1)
+        .filter(|a| !a.starts_with('-'))
+        .find(|a| {
+            Path::new(a)
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| IMPORT_EXTENSIONS.iter().any(|x| x.eq_ignore_ascii_case(e)))
+                .unwrap_or(false)
+        })
+        .cloned()
+}
+
+pub fn read_import_file(path: &str) -> Result<OpenFilePayload, String> {
+    let p = Path::new(path);
+    let meta = std::fs::metadata(p).map_err(|e| format!("Cannot open {path}: {e}"))?;
+    if !meta.is_file() {
+        return Err(format!("{path} is not a file."));
+    }
+    if meta.len() > MAX_IMPORT_BYTES {
+        return Err("Config file is too large.".into());
+    }
+    let raw = std::fs::read_to_string(p).map_err(|e| format!("Cannot read {path}: {e}"))?;
+    let name = p
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("import.andvpn")
+        .to_string();
+    Ok(OpenFilePayload { name, raw })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn picks_andvpn_file_and_skips_exe_and_flags() {
+        let a = args(&["C:\\AndVPN.exe", "--flag", "D:\\x\\My Profile.ANDVPN"]);
+        assert_eq!(launch_file_arg(&a).as_deref(), Some("D:\\x\\My Profile.ANDVPN"));
+    }
+
+    #[test]
+    fn ignores_launch_without_file() {
+        assert_eq!(launch_file_arg(&args(&["AndVPN.exe"])), None);
+        assert_eq!(launch_file_arg(&args(&["AndVPN.exe", "notes.pdf"])), None);
+        // argv[0] is never treated as a file even if it has a matching extension.
+        assert_eq!(launch_file_arg(&args(&["profile.andvpn"])), None);
+    }
+
+    #[test]
+    fn reads_file_and_rejects_missing() {
+        let mut p = std::env::temp_dir();
+        p.push(format!("andvpn-launch-{}.andvpn", std::process::id()));
+        std::fs::write(&p, "{\"version\":1}").unwrap();
+        let payload = read_import_file(p.to_str().unwrap()).unwrap();
+        assert_eq!(payload.raw, "{\"version\":1}");
+        assert!(payload.name.ends_with(".andvpn"));
+        let _ = std::fs::remove_file(&p);
+        assert!(read_import_file(p.to_str().unwrap()).is_err());
+    }
+}

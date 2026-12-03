@@ -118,8 +118,27 @@ export interface ProtocolCapability {
   systemEngine: string;
 }
 
+export interface ProfilesState {
+  activeId: string | null;
+  profiles: AndVpnConfig[];
+}
+
+export interface ProfilesResult {
+  ok: boolean;
+  message: string;
+  state: ProfilesState;
+}
+
+/** File delivered by a (second) launch, e.g. double-clicked `.andvpn`. */
+export interface OpenFilePayload {
+  name: string;
+  raw: string;
+}
+
 export const BASE_URL = "https://vpn.andgroupco.com";
-export const USER_AGENT = "AndVPN-Desktop/0.1.3";
+/** Same URL as Android `AndVPN.PRIVACY_POLICY_URL` / iOS `privacyPolicyURL`. */
+export const PRIVACY_POLICY_URL = `${BASE_URL}/privacy`;
+export const USER_AGENT = "AndVPN-Desktop/0.1.4";
 export const URI_SCHEME = "andvpn";
 export const CONFIG_VERSION = 1;
 

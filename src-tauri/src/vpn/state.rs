@@ -3,13 +3,15 @@
 use super::backend::{select_backend, ConnectParams, TunnelSession};
 use super::config_import::parse_and_resolve;
 use super::models::{
-    AndVpnServerInfo, ConnectRequest, ConnectResult, DemoServersResponse, ImportRequest,
+    AndVpnConfig, AndVpnServerInfo, ProfilesResult, ProfilesState, ConnectRequest, ConnectResult, DemoServersResponse, ImportRequest,
     ImportResult, ProtocolsResponse, VpnStatusSnapshotDto,
 };
 use super::protocols::{all_capabilities, current_os};
+use super::profiles::ProfileStore;
 use super::session::SessionClient;
 use chrono::Utc;
 use parking_lot::Mutex;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
@@ -83,24 +85,19 @@ struct ManagerInner {
     status: VpnStatusSnapshot,
     tunnel: Option<TunnelSession>,
     heartbeat_stop: Option<Arc<AtomicBool>>,
-    /// Servers from the last successful `.andvpn` import (preferred over demo).
-    imported_servers: Vec<AndVpnServerInfo>,
+    /// Every imported profile; the active one supplies servers (preferred over demo).
+    profiles: ProfileStore,
 }
 
 pub struct VpnManager {
     inner: Mutex<ManagerInner>,
+    /// Where `profiles.json` lives; `None` keeps profiles in memory only.
+    store_path: Option<PathBuf>,
 }
 
 impl Default for VpnManager {
     fn default() -> Self {
-        Self {
-            inner: Mutex::new(ManagerInner {
-                status: VpnStatusSnapshot::default(),
-                tunnel: None,
-                heartbeat_stop: None,
-                imported_servers: Vec::new(),
-            }),
-        }
+        Self::build(None)
     }
 }
 
@@ -134,6 +131,103 @@ fn spawn_heartbeat(session_token: String, interval_secs: u64) -> Arc<AtomicBool>
 }
 
 impl VpnManager {
+    fn build(store_path: Option<PathBuf>) -> Self {
+        let profiles = store_path
+            .as_deref()
+            .map(ProfileStore::load)
+            .unwrap_or_default();
+        Self {
+            inner: Mutex::new(ManagerInner {
+                status: VpnStatusSnapshot::default(),
+                tunnel: None,
+                heartbeat_stop: None,
+                profiles,
+            }),
+            store_path,
+        }
+    }
+
+    /// Manager that persists profiles to `store_path` (loaded immediately).
+    pub fn with_store(store_path: PathBuf) -> Self {
+        Self::build(Some(store_path))
+    }
+
+    fn persist(&self, store: &ProfileStore) -> Result<(), String> {
+        match &self.store_path {
+            Some(path) => store
+                .save(path)
+                .map_err(|e| format!("Could not save profiles: {e}")),
+            None => Ok(()),
+        }
+    }
+
+    fn profiles_result(&self, ok: bool, message: String, store: &ProfileStore) -> ProfilesResult {
+        ProfilesResult {
+            ok,
+            message,
+            state: ProfilesState::from_store(store),
+        }
+    }
+
+    pub fn profiles(&self) -> ProfilesState {
+        ProfilesState::from_store(&self.inner.lock().profiles)
+    }
+
+    /// Add (or refresh) a profile and make it active.
+    pub fn add_profile(&self, cfg: AndVpnConfig) -> ProfilesResult {
+        let mut guard = self.inner.lock();
+        let name = cfg.device_name.clone();
+        let replaced = guard.profiles.upsert(cfg);
+        let saved = self.persist(&guard.profiles);
+        let message = match (&saved, replaced) {
+            (Err(e), _) => e.clone(),
+            (Ok(()), true) => format!("Updated profile “{name}”."),
+            (Ok(()), false) => format!("Added profile “{name}”."),
+        };
+        self.profiles_result(saved.is_ok(), message, &guard.profiles)
+    }
+
+    fn tunnel_busy(guard: &ManagerInner) -> bool {
+        matches!(
+            guard.status.state,
+            ConnState::Connected | ConnState::Connecting | ConnState::Disconnecting
+        )
+    }
+
+    /// Switch the active profile. Refused while a tunnel is up so the UI must
+    /// disconnect first (the tunnel was built from the previous profile).
+    pub fn select_profile(&self, id: &str) -> ProfilesResult {
+        let mut guard = self.inner.lock();
+        if Self::tunnel_busy(&guard) && guard.profiles.active_id.as_deref() != Some(id) {
+            let msg = "Disconnect before switching profiles.".to_string();
+            return self.profiles_result(false, msg, &guard.profiles);
+        }
+        match guard.profiles.select(id) {
+            Ok(()) => {
+                let saved = self.persist(&guard.profiles);
+                let msg = saved.clone().err().unwrap_or_else(|| "Profile switched.".into());
+                self.profiles_result(saved.is_ok(), msg, &guard.profiles)
+            }
+            Err(e) => self.profiles_result(false, e.to_string(), &guard.profiles),
+        }
+    }
+
+    pub fn remove_profile(&self, id: &str) -> ProfilesResult {
+        let mut guard = self.inner.lock();
+        if Self::tunnel_busy(&guard) && guard.profiles.active_id.as_deref() == Some(id) {
+            let msg = "Disconnect before removing the active profile.".to_string();
+            return self.profiles_result(false, msg, &guard.profiles);
+        }
+        match guard.profiles.remove(id) {
+            Ok(()) => {
+                let saved = self.persist(&guard.profiles);
+                let msg = saved.clone().err().unwrap_or_else(|| "Profile removed.".into());
+                self.profiles_result(saved.is_ok(), msg, &guard.profiles)
+            }
+            Err(e) => self.profiles_result(false, e.to_string(), &guard.profiles),
+        }
+    }
+
     pub fn status(&self) -> VpnStatusSnapshotDto {
         self.inner.lock().status.to_dto()
     }
@@ -151,10 +245,12 @@ impl VpnManager {
         // redirects unauthenticated callers, so failure falls through.
         {
             let guard = self.inner.lock();
-            if !guard.imported_servers.is_empty() {
-                return DemoServersResponse {
-                    servers: guard.imported_servers.clone(),
-                };
+            if let Some(active) = guard.profiles.active() {
+                if !active.servers.is_empty() {
+                    return DemoServersResponse {
+                        servers: active.servers.clone(),
+                    };
+                }
             }
         }
 
@@ -170,18 +266,21 @@ impl VpnManager {
 
     pub fn import_config(&self, req: ImportRequest) -> ImportResult {
         match parse_and_resolve(&req.raw) {
-            Ok(parsed) => {
-                {
-                    let mut guard = self.inner.lock();
-                    guard.imported_servers = parsed.config.servers.clone();
-                }
+            Ok(mut parsed) => {
+                name_bare_profile(&mut parsed.config, req.name.as_deref());
+                let saved = self.add_profile(parsed.config.clone());
                 ImportResult {
-                    ok: true,
-                    message: format!(
-                        "Imported ({}) with {} protocol(s).",
-                        parsed.source,
-                        parsed.config.protocols.len()
-                    ),
+                    ok: saved.ok,
+                    message: if saved.ok {
+                        format!(
+                            "Imported ({}) with {} protocol(s). {}",
+                            parsed.source,
+                            parsed.config.protocols.len(),
+                            saved.message
+                        )
+                    } else {
+                        saved.message
+                    },
                     config: Some(parsed.config),
                 }
             }
@@ -374,6 +473,25 @@ impl VpnManager {
     }
 }
 
+/// Bare `.conf` / `.ovpn` imports get the generic "Imported X" name; use the
+/// file stem instead so several of them are distinguishable as profiles.
+fn name_bare_profile(cfg: &mut AndVpnConfig, file_name: Option<&str>) {
+    if !cfg.device_name.starts_with("Imported ") {
+        return;
+    }
+    let stem = file_name
+        .and_then(|n| std::path::Path::new(n).file_stem())
+        .and_then(|s| s.to_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "qr-code");
+    if let Some(stem) = stem {
+        cfg.device_name = stem.to_string();
+        for server in &mut cfg.servers {
+            server.name = stem.to_string();
+        }
+    }
+}
+
 fn demo_placeholder_servers() -> Vec<AndVpnServerInfo> {
     vec![
         AndVpnServerInfo {
@@ -480,3 +598,95 @@ fn fetch_client_servers() -> Option<Vec<AndVpnServerInfo>> {
     )
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vpn::config_import::parse_and_resolve;
+
+    fn wg_conf(host: &str) -> String {
+        format!("[Interface]\nPrivateKey=abc\n[Peer]\nPublicKey=def\nEndpoint={host}:51820\n")
+    }
+
+    fn profile(id: &str) -> AndVpnConfig {
+        let mut cfg = parse_and_resolve(&wg_conf("1.2.3.4")).unwrap().config;
+        cfg.device_id = id.into();
+        cfg.device_name = id.into();
+        cfg
+    }
+
+    #[test]
+    fn importing_twice_keeps_both_profiles() {
+        let m = VpnManager::default();
+        assert!(m.import_config(ImportRequest { raw: wg_conf("1.1.1.1"), name: None }).ok);
+        std::thread::sleep(std::time::Duration::from_millis(1100)); // unique local-* id
+        assert!(m.import_config(ImportRequest { raw: wg_conf("2.2.2.2"), name: None }).ok);
+        let state = m.profiles();
+        assert_eq!(state.profiles.len(), 2);
+        assert_eq!(state.active_id.as_deref(), Some(state.profiles[1].device_id.as_str()));
+    }
+
+    #[test]
+    fn bare_conf_import_is_named_after_the_file() {
+        let m = VpnManager::default();
+        let res = m.import_config(ImportRequest {
+            raw: wg_conf("9.9.9.9"),
+            name: Some("Office VPN.conf".into()),
+        });
+        assert!(res.ok);
+        let cfg = res.config.unwrap();
+        assert_eq!(cfg.device_name, "Office VPN");
+        assert_eq!(m.profiles().profiles[0].servers[0].name, "Office VPN");
+    }
+
+    #[test]
+    fn switching_profile_changes_server_list() {
+        let m = VpnManager::default();
+        let mut a = profile("a");
+        a.servers[0].name = "Server A".into();
+        let mut b = profile("b");
+        b.servers[0].name = "Server B".into();
+        m.add_profile(a);
+        m.add_profile(b);
+        assert_eq!(m.list_servers().servers[0].name, "Server B");
+        assert!(m.select_profile("a").ok);
+        assert_eq!(m.list_servers().servers[0].name, "Server A");
+    }
+
+    #[test]
+    fn switch_and_remove_active_are_refused_while_connected() {
+        let m = VpnManager::default();
+        m.add_profile(profile("a"));
+        m.add_profile(profile("b"));
+        m.inner.lock().status.state = ConnState::Connected;
+
+        let denied = m.select_profile("a");
+        assert!(!denied.ok);
+        assert_eq!(denied.state.active_id.as_deref(), Some("b"));
+        assert!(!m.remove_profile("b").ok);
+        // Removing a non-active profile is fine while connected.
+        assert!(m.remove_profile("a").ok);
+
+        m.inner.lock().status.state = ConnState::Disconnected;
+        assert!(m.remove_profile("b").ok);
+        assert!(m.profiles().profiles.is_empty());
+    }
+
+    #[test]
+    fn profiles_survive_restart_via_store_file() {
+        let mut path = std::env::temp_dir();
+        path.push(format!("andvpn-state-test-{}", std::process::id()));
+        path.push("profiles.json");
+        {
+            let m = VpnManager::with_store(path.clone());
+            m.add_profile(profile("a"));
+            m.add_profile(profile("b"));
+            m.select_profile("a");
+        }
+        let reopened = VpnManager::with_store(path.clone());
+        let st = reopened.profiles();
+        assert_eq!(st.profiles.len(), 2);
+        assert_eq!(st.active_id.as_deref(), Some("a"));
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+}

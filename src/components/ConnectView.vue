@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import type { ProtocolCapability, VpnStatusSnapshot } from "../types/andvpn";
 import { protoLabel } from "../types/andvpn";
+import SubscriptionCard from "./SubscriptionCard.vue";
 
 const props = defineProps<{
   status: VpnStatusSnapshot;
@@ -10,7 +11,9 @@ const props = defineProps<{
   serverName: string;
   busy: boolean;
   duration: string | null;
-  subscriptionLabel: string;
+  profileName: string | null;
+  expiresAt?: string | null;
+  now: number;
   canConnect: boolean;
   capability: ProtocolCapability | null;
   appVersion: string;
@@ -20,6 +23,9 @@ const emit = defineEmits<{
   toggle: [];
   pickProtocol: [];
   pickServer: [];
+  pickProfile: [];
+  importProfile: [];
+  openPrivacy: [];
 }>();
 
 const { t } = useI18n();
@@ -100,6 +106,16 @@ const readinessText = computed(() => {
   <section class="view connect-view">
     <div class="brand-row">
       <h1 class="brand">{{ t("brand") }}</h1>
+      <button
+        v-if="profileName"
+        type="button"
+        class="profile-pill"
+        :aria-label="t('connect.switchProfile')"
+        @click="emit('pickProfile')"
+      >
+        <span class="profile-pill__name">{{ profileName }}</span>
+        <span class="selector-chip__chevron" aria-hidden="true">▾</span>
+      </button>
     </div>
     <p class="tagline">{{ t("tagline") }}</p>
 
@@ -160,17 +176,24 @@ const readinessText = computed(() => {
       </button>
     </div>
 
-    <div class="meta-grid">
+    <div v-if="duration" class="meta-grid">
       <div class="meta-item">
-        <span>{{ t("connect.subscription") }}</span>
-        <span>{{ subscriptionLabel }}</span>
-      </div>
-      <div v-if="duration" class="meta-item">
         <span>{{ t("connect.duration") }}</span>
         <span>{{ duration }}</span>
       </div>
     </div>
 
-    <p class="version-foot">AndVPN Desktop v{{ appVersion }}</p>
+    <div class="connect-foot">
+      <SubscriptionCard
+        :profile-name="profileName"
+        :expires-at="expiresAt"
+        :now="now"
+        @import="emit('importProfile')"
+      />
+      <button type="button" class="privacy-link" @click="emit('openPrivacy')">
+        {{ t("connect.privacy") }}
+      </button>
+      <p class="version-foot">AndVPN Desktop v{{ appVersion }}</p>
+    </div>
   </section>
 </template>

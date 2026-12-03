@@ -9,6 +9,7 @@ mod backend;
 mod config_import;
 mod models;
 mod platform;
+mod profiles;
 mod protocols;
 mod session;
 mod state;

@@ -49,9 +49,10 @@ button {
 }
 
 .app-shell {
+  height: 100%;
   min-height: 100%;
   display: grid;
-  grid-template-rows: 1fr auto;
+  grid-template-rows: minmax(0, 1fr) auto;
   background:
     radial-gradient(ellipse 70% 50% at 100% 0%, rgba(37, 99, 235, 0.25), transparent 60%),
     radial-gradient(ellipse 55% 45% at 0% 100%, rgba(34, 197, 94, 0.18), transparent 55%),
@@ -61,11 +62,13 @@ button {
 .view {
   padding: 28px 22px 12px;
   overflow: auto;
+  min-height: 0;
 }
 
 .brand-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
   margin-bottom: 8px;
 }
@@ -679,7 +682,7 @@ button {
 
 .bottom-nav {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 4px;
   padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid rgba(71, 85, 105, 0.45);
@@ -698,4 +701,475 @@ button {
 .nav-btn.active {
   color: var(--andvpn-fg);
   background: rgba(37, 99, 235, 0.18);
+}
+
+/* ── Connect layout: subscription card pinned to the bottom ───────────── */
+.connect-view {
+  display: flex;
+  flex-direction: column;
+}
+
+.connect-view > * {
+  flex-shrink: 0;
+}
+
+.connect-foot {
+  margin-top: auto;
+  padding-top: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.profile-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 55%;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(71, 85, 105, 0.75);
+  background: rgba(19, 35, 58, 0.95);
+  font-size: 0.8rem;
+  font-weight: 600;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.profile-pill:hover {
+  border-color: var(--andvpn-primary);
+  background: rgba(37, 99, 235, 0.16);
+}
+
+.profile-pill__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Subscription card — everything centered, same for expiry and no-expiry. */
+.sub-card {
+  --tone: var(--andvpn-muted);
+  width: min(100%, 28rem);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  text-align: center;
+  background: color-mix(in srgb, var(--tone) 10%, rgba(30, 41, 59, 0.75));
+  border: 1px solid color-mix(in srgb, var(--tone) 35%, rgba(71, 85, 105, 0.45));
+}
+
+.sub-card[data-tone="ok"] {
+  --tone: var(--andvpn-success);
+}
+
+.sub-card[data-tone="warn"] {
+  --tone: var(--andvpn-warning);
+}
+
+.sub-card[data-tone="bad"] {
+  --tone: var(--andvpn-destructive);
+}
+
+.sub-card__label {
+  color: var(--andvpn-muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sub-card__headline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--tone);
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.sub-card__glyph {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.35em;
+  height: 1.35em;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone) 18%, transparent);
+  font-size: 0.85em;
+  line-height: 1;
+}
+
+.sub-card__detail {
+  color: var(--andvpn-muted);
+  font-size: 0.82rem;
+}
+
+.sub-card__profile {
+  margin-top: 2px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--andvpn-fg);
+  font-size: 0.78rem;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.sub-card__cta {
+  margin-top: 8px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: var(--andvpn-primary);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.privacy-link {
+  padding: 4px 10px;
+  color: var(--andvpn-muted);
+  font-size: 0.8rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.privacy-link:hover {
+  color: var(--andvpn-fg);
+}
+
+.connect-foot .version-foot {
+  margin: 0;
+}
+
+/* ── Settings: privacy row ────────────────────────────────────────────── */
+.link-row {
+  width: 100%;
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(71, 85, 105, 0.7);
+  background: rgba(15, 23, 42, 0.5);
+  text-align: left;
+  transition: border-color 150ms ease;
+}
+
+.link-row:hover {
+  border-color: var(--andvpn-primary);
+}
+
+.link-row__url {
+  color: var(--andvpn-muted);
+  font-size: 0.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.link-row__cta {
+  color: #93c5fd;
+  font-size: 0.82rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+/* ── Profiles ─────────────────────────────────────────────────────────── */
+.profile-list {
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.profile-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 14px;
+  background: rgba(30, 41, 59, 0.75);
+  border: 1px solid rgba(71, 85, 105, 0.5);
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.profile-card:hover {
+  border-color: rgba(37, 99, 235, 0.6);
+}
+
+.profile-card.active {
+  border-color: var(--andvpn-primary);
+  background: rgba(37, 99, 235, 0.12);
+}
+
+.profile-main {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 12px;
+  text-align: left;
+  min-width: 0;
+}
+
+.profile-radio {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 2px solid rgba(148, 163, 184, 0.7);
+}
+
+.profile-card.active .profile-radio {
+  border-color: var(--andvpn-primary);
+  background: radial-gradient(circle, var(--andvpn-primary) 45%, transparent 50%);
+}
+
+.profile-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.profile-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.profile-name {
+  font-weight: 650;
+  font-size: 0.92rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-expiry {
+  font-size: 0.78rem;
+  color: var(--andvpn-muted);
+}
+
+.profile-expiry[data-tone="ok"] {
+  color: #86efac;
+}
+
+.profile-expiry[data-tone="warn"] {
+  color: #fcd34d;
+}
+
+.profile-expiry[data-tone="bad"] {
+  color: #fca5a5;
+}
+
+.profile-protos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.profile-remove {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.profile-remove:hover {
+  background: rgba(239, 68, 68, 0.14);
+}
+
+/* ── Import: stacked options ──────────────────────────────────────────── */
+.import-stack {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 4px;
+}
+
+.import-option {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(71, 85, 105, 0.7);
+  background: rgba(15, 23, 42, 0.5);
+  text-align: left;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.import-option:hover {
+  border-color: var(--andvpn-primary);
+  background: rgba(37, 99, 235, 0.14);
+}
+
+.import-option__icon {
+  width: 40px;
+  height: 40px;
+  padding: 9px;
+  border-radius: 12px;
+  background: rgba(37, 99, 235, 0.18);
+  fill: none;
+  stroke: #93c5fd;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.import-option__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.import-option__text strong {
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.import-option__text small {
+  color: var(--andvpn-muted);
+  font-size: 0.76rem;
+  line-height: 1.35;
+}
+
+.import-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 4px;
+  color: var(--andvpn-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.import-divider::before,
+.import-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: rgba(71, 85, 105, 0.5);
+}
+
+.primary-btn {
+  width: 100%;
+  padding: 11px 16px;
+  border-radius: 12px;
+  background: var(--andvpn-primary);
+  color: #fff;
+  font-weight: 650;
+  font-size: 0.88rem;
+}
+
+.primary-btn:hover:not(:disabled) {
+  background: var(--andvpn-primary-dark);
+}
+
+.primary-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.primary-btn--inline {
+  width: auto;
+  padding: 8px 16px;
+  border-radius: 999px;
+}
+
+.primary-btn.danger {
+  background: var(--andvpn-destructive);
+}
+
+/* ── QR scanner + confirm sheets ──────────────────────────────────────── */
+.qr-sheet,
+.confirm-sheet {
+  grid-template-rows: auto auto;
+  max-height: min(80vh, 560px);
+}
+
+.qr-body,
+.confirm-body {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px 16px;
+}
+
+.qr-viewport {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #020617;
+}
+
+.qr-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.qr-frame {
+  position: absolute;
+  inset: 18%;
+  border-radius: 14px;
+  border: 2px solid rgba(147, 197, 253, 0.85);
+  box-shadow: 0 0 0 999px rgba(2, 6, 23, 0.35);
+  pointer-events: none;
+}
+
+.qr-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--andvpn-muted);
+  font-size: 0.85rem;
+}
+
+.qr-hint {
+  margin: 0;
+  text-align: center;
+  color: var(--andvpn-muted);
+  font-size: 0.82rem;
+}
+
+.confirm-body p {
+  margin: 0;
+  color: var(--andvpn-muted);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-pill,
+  .profile-card,
+  .import-option,
+  .link-row {
+    transition: none;
+  }
 }

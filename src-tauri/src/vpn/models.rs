@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::protocols::ProtocolCapability;
 
 pub const BASE_URL: &str = "https://vpn.andgroupco.com";
-pub const USER_AGENT: &str = "AndVPN-Desktop/0.1.1";
+pub const USER_AGENT: &str = "AndVPN-Desktop/0.1.4";
 pub const CONFIG_VERSION: i32 = 1;
 pub const MANIFEST_VERSION: i32 = 2;
 
@@ -164,6 +164,9 @@ pub struct ProtocolsResponse {
 #[serde(rename_all = "camelCase")]
 pub struct ImportRequest {
     pub raw: String,
+    /// Original file name (without path); names bare `.conf` / `.ovpn` profiles.
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -173,4 +176,38 @@ pub struct ImportResult {
     pub message: String,
     #[serde(default)]
     pub config: Option<AndVpnConfig>,
+}
+
+/// Snapshot of every saved profile + which one is active.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfilesState {
+    pub active_id: Option<String>,
+    pub profiles: Vec<AndVpnConfig>,
+}
+
+impl ProfilesState {
+    pub(crate) fn from_store(store: &super::profiles::ProfileStore) -> Self {
+        Self {
+            active_id: store.active_id.clone(),
+            profiles: store.profiles.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfilesResult {
+    pub ok: bool,
+    pub message: String,
+    pub state: ProfilesState,
+}
+
+/// File handed to the UI when AndVPN is launched / re-launched with a path
+/// (e.g. double-clicking a `.andvpn` file).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenFilePayload {
+    pub name: String,
+    pub raw: String,
 }

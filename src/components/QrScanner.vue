@@ -1,0 +1,125 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
+import { decodeImageData } from "../services/qr";
+
+const emit = defineEmits<{
+  result: [text: string];
+  close: [];
+}>();
+
+const { t } = useI18n();
+const video = ref<HTMLVideoElement | null>(null);
+const error = ref<string | null>(null);
+const starting = ref(true);
+
+/** Decode at a modest size — plenty for QR and keeps CPU low. */
+const SCAN_SIDE = 720;
+const SCAN_INTERVAL_MS = 140;
+
+let stream: MediaStream | null = null;
+let timer: number | undefined;
+let stopped = false;
+const work = document.createElement("canvas");
+
+function stop() {
+  stopped = true;
+  if (timer) window.clearTimeout(timer);
+  stream?.getTracks().forEach((track) => track.stop());
+  stream = null;
+}
+
+function cameraError(err: unknown): string {
+  const name = (err as { name?: string })?.name ?? "";
+  if (name === "NotAllowedError" || name === "SecurityError") return t("qr.denied");
+  if (name === "NotFoundError" || name === "OverconstrainedError" || name === "DevicesNotFoundError") {
+    return t("qr.noCamera");
+  }
+  return t("qr.cameraError");
+}
+
+async function scanOnce(): Promise<void> {
+  if (stopped) return;
+  const el = video.value;
+  if (el && el.readyState >= 2 && el.videoWidth > 0) {
+    const scale = Math.min(1, SCAN_SIDE / Math.max(el.videoWidth, el.videoHeight));
+    const w = Math.round(el.videoWidth * scale);
+    const h = Math.round(el.videoHeight * scale);
+    work.width = w;
+    work.height = h;
+    const ctx = work.getContext("2d", { willReadFrequently: true });
+    if (ctx) {
+      ctx.drawImage(el, 0, 0, w, h);
+      const text = await decodeImageData(ctx.getImageData(0, 0, w, h));
+      if (text && !stopped) {
+        stop();
+        emit("result", text);
+        return;
+      }
+    }
+  }
+  if (!stopped) timer = window.setTimeout(scanOnce, SCAN_INTERVAL_MS);
+}
+
+onMounted(async () => {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    error.value = t("qr.noCamera");
+    starting.value = false;
+    return;
+  }
+  try {
+    const media = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } },
+      audio: false,
+    });
+    if (stopped) {
+      media.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    stream = media;
+    const el = video.value;
+    if (!el) return;
+    el.srcObject = media;
+    await el.play();
+    starting.value = false;
+    void scanOnce();
+  } catch (err) {
+    error.value = cameraError(err);
+    starting.value = false;
+  }
+});
+
+onBeforeUnmount(stop);
+
+function close() {
+  stop();
+  emit("close");
+}
+</script>
+
+<template>
+  <div
+    class="picker-backdrop"
+    role="presentation"
+    @click.self="close"
+    @keydown.esc="close"
+  >
+    <div class="picker-sheet qr-sheet" role="dialog" :aria-label="t('qr.title')">
+      <header class="picker-head">
+        <h2>{{ t("qr.title") }}</h2>
+        <button type="button" class="picker-done" @click="close">
+          {{ t("qr.close") }}
+        </button>
+      </header>
+      <div class="qr-body">
+        <div v-if="!error" class="qr-viewport">
+          <video ref="video" class="qr-video" muted playsinline />
+          <span class="qr-frame" aria-hidden="true" />
+          <p v-if="starting" class="qr-overlay">{{ t("qr.starting") }}</p>
+        </div>
+        <p v-if="error" class="import-error">{{ error }}</p>
+        <p v-else class="qr-hint">{{ t("qr.hint") }}</p>
+      </div>
+    </div>
+  </div>
+</template>
