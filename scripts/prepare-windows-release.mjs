@@ -68,24 +68,38 @@ await writeFile(
 
 const notes = `# AndVPN Desktop ${tag}
 
-Windows-first slim client (orchestrator only). **VPN engines are not bundled.**
+Windows-first slim client (orchestrator only). **VPN engines are not bundled** — install the system/optional binary for each protocol you use.
 
 ## Install
 
 1. Download **\`${installerName}\`** from this release.
 2. Run the installer (Windows x64). WebView2 Runtime is required (usually already present on Windows 10/11).
-3. Install at least one system engine:
+3. Install engines as needed (honest error if missing):
    - [WireGuard for Windows](https://www.wireguard.com/install/)
-   - and/or **[OpenVPN Community](https://openvpn.net/community-downloads/)** (not OpenVPN Connect) so \`C:\\Program Files\\OpenVPN\\bin\\openvpn.exe\` exists
+   - **[OpenVPN Community](https://openvpn.net/community-downloads/)** (not OpenVPN Connect) → \`openvpn.exe\`
+   - [Xray-core](https://github.com/XTLS/Xray-core/releases) → \`xray.exe\` on PATH / Program Files\\\\Xray
+   - SoftEther VPN Client → \`vpncmd.exe\`
+   - OpenConnect CLI → \`openconnect.exe\`
+   - IKEv2 uses built-in Windows RAS (no extra install)
 4. Open the AndVPN dashboard, download your multi-protocol **\`.andvpn\`** config, and import it in **Settings**.
-5. Pick **WireGuard** or **OpenVPN** → Connect → approve UAC.
+5. Pick a protocol → Connect → approve UAC when prompted.
+
+## Protocol matrix (Windows)
+
+| Protocol | Backend | Engine |
+|---|---|---|
+| WireGuard | Ready | \`wireguard.exe\` (system) |
+| OpenVPN | Ready | OpenVPN Community \`openvpn.exe\` |
+| V2Ray/Xray | Ready | optional \`xray.exe\` / \`v2ray.exe\` (JSON or \`vmess://\`) |
+| IKEv2/IPSec | Ready | Windows RAS (\`Add-VpnConnection\` + \`rasdial\`) |
+| SoftEther | Ready | SoftEther Client \`vpncmd.exe\` |
+| OpenConnect | Ready | optional \`openconnect.exe\` + non-interactive password |
 
 ## Notes
 
-- The in-app **Locations** list without an import is a **demo placeholder**. Real endpoints/protocols come from your imported \`.andvpn\` / live API hydrate.
-- **Ready now (Windows):** WireGuard + OpenVPN Community backends.
-- **Not ready / do not claim:** macOS installer, IKEv2/IPSec, V2Ray/Xray, SoftEther, OpenConnect live tunnels.
+- Locations come from your imported \`.andvpn\` (same as Windows/Android). Without import: live \`/api/client/servers\` if public, else a primary-host placeholder.
 - Session start/heartbeat/end talk to \`https://vpn.andgroupco.com\`.
+- macOS/Linux helpers exist but NE / privilege paths are not full ship claims yet.
 
 ## Verify
 
