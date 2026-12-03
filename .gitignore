@@ -29,6 +29,10 @@ test-configs/
 # Tauri / Rust
 src-tauri/target/
 src-tauri/gen/schemas/
+# Bundled sidecar binaries populated by release CI (never commit binaries)
+src-tauri/engines/xray/
+src-tauri/engines/openvpn/
+src-tauri/engines/wireguard/
 # tauri icon extras (Windows NSIS uses icons/*.ico + pngs only)
 src-tauri/icons/android/
 src-tauri/icons/ios/

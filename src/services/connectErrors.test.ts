@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeConnectMessage } from "./vpnApi";
+import { sanitizeConnectMessage, shouldOfferV2RayFallback } from "./vpnApi";
 
 const t = (key: string) =>
   key === "connect.helperNeeded"
@@ -30,5 +30,46 @@ describe("sanitizeConnectMessage", () => {
     expect(sanitizeConnectMessage("Import a profile first.", t)).toBe(
       "Import a profile first.",
     );
+  });
+});
+
+describe("shouldOfferV2RayFallback", () => {
+  it("offers one-click switch when OpenVPN fails on blocked network and V2Ray exists", () => {
+    expect(
+      shouldOfferV2RayFallback(
+        "failed",
+        "OPENVPN",
+        "AndVPN did not establish a tunnel within 60 seconds. Could not reach the VPN server (network or protocol blocked).",
+        ["WIREGUARD", "OPENVPN", "V2RAY"],
+      ),
+    ).toBe(true);
+  });
+
+  it("hides fallback when already on V2Ray, not failed, missing V2Ray, or helper/auth error", () => {
+    expect(
+      shouldOfferV2RayFallback("failed", "V2RAY", "timeout", ["OPENVPN", "V2RAY"]),
+    ).toBe(false);
+    expect(
+      shouldOfferV2RayFallback("disconnected", "OPENVPN", "timeout", ["OPENVPN", "V2RAY"]),
+    ).toBe(false);
+    expect(
+      shouldOfferV2RayFallback("failed", "OPENVPN", "timeout", ["OPENVPN"]),
+    ).toBe(false);
+    expect(
+      shouldOfferV2RayFallback(
+        "failed",
+        "OPENVPN",
+        "AndVPN needs one-time permission to install its network helper.",
+        ["OPENVPN", "V2RAY"],
+      ),
+    ).toBe(false);
+    expect(
+      shouldOfferV2RayFallback(
+        "failed",
+        "OPENVPN",
+        "Authentication failed — re-import the device profile.",
+        ["OPENVPN", "V2RAY"],
+      ),
+    ).toBe(false);
   });
 });

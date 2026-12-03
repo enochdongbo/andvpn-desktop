@@ -288,3 +288,35 @@ export function sanitizeConnectMessage(
   }
   return raw.length > 220 ? `${raw.slice(0, 220)}…` : raw;
 }
+
+/**
+ * True when a failed non-V2Ray connection looks network/protocol-blocked and
+ * the active profile already has a configured V2Ray transport to switch to.
+ */
+export function shouldOfferV2RayFallback(
+  state: string | null | undefined,
+  protocol: string | null | undefined,
+  message: string | null | undefined,
+  configuredProtocols: readonly string[],
+): boolean {
+  if (state !== "failed") return false;
+  const active = (protocol ?? "").trim().toUpperCase();
+  if (!active || active === "V2RAY") return false;
+  if (!configuredProtocols.some((p) => p.trim().toUpperCase() === "V2RAY")) {
+    return false;
+  }
+  const msg = (message ?? "").toLowerCase();
+  if (
+    msg.includes("one-time permission") ||
+    msg.includes("network helper") ||
+    msg.includes("一次性权限") ||
+    msg.includes("网络助手") ||
+    msg.includes("auth_failed") ||
+    msg.includes("authentication failed") ||
+    msg.includes("placeholder certificates") ||
+    msg.includes("import a ")
+  ) {
+    return false;
+  }
+  return true;
+}

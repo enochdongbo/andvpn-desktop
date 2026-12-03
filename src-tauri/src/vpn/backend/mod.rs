@@ -23,6 +23,10 @@ mod windows_openconnect;
 #[cfg(windows)]
 mod windows_ovpn;
 #[cfg(windows)]
+mod windows_proxy;
+#[cfg(windows)]
+pub use windows_proxy::restore_owned_proxy_best_effort;
+#[cfg(windows)]
 mod windows_softether;
 #[cfg(windows)]
 mod windows_v2ray;

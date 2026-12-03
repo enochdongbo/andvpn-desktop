@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import { formatDataBytes, formatRate } from "../services/trafficFormat";
+import { shouldOfferV2RayFallback } from "../services/vpnApi";
 import type { ProtocolCapability, VpnStatusSnapshot } from "../types/andvpn";
 import { protoLabel } from "../types/andvpn";
 import SubscriptionCard from "./SubscriptionCard.vue";
@@ -17,6 +18,7 @@ const props = defineProps<{
   now: number;
   canConnect: boolean;
   capability: ProtocolCapability | null;
+  configuredProtocolIds?: readonly string[];
   appVersion: string;
 }>();
 
@@ -29,6 +31,7 @@ const emit = defineEmits<{
   scanQr: [];
   addProfile: [];
   openPrivacy: [];
+  fallbackV2ray: [];
 }>();
 
 const { t } = useI18n();
@@ -132,6 +135,15 @@ const rxTotal = computed(() =>
 );
 const txTotal = computed(() =>
   props.status.bytesTx != null ? formatDataBytes(props.status.bytesTx) : null,
+);
+
+const showV2RayFallback = computed(() =>
+  shouldOfferV2RayFallback(
+    props.status.state,
+    props.protocol,
+    props.status.message,
+    props.configuredProtocolIds ?? [],
+  ),
 );
 </script>
 
@@ -249,6 +261,17 @@ const txTotal = computed(() =>
         <span class="selector-chip__label">{{ t("connect.server") }}</span>
         <span class="selector-chip__value">{{ serverName }}</span>
         <span class="selector-chip__chevron" aria-hidden="true">▾</span>
+      </button>
+    </div>
+
+    <div v-if="showV2RayFallback" class="fallback-wrap" data-testid="v2ray-fallback">
+      <button
+        type="button"
+        class="fallback-btn"
+        :disabled="busy"
+        @click="emit('fallbackV2ray')"
+      >
+        {{ t("connect.switchToV2Ray") }}
       </button>
     </div>
 

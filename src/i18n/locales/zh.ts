@@ -17,6 +17,7 @@ export default {
       "AndVPN 需要一次性权限以安装网络助手。请在 Windows 提示时批准 AndVPN，然后再次点击连接。",
     actionConnect: "连接",
     actionDisconnect: "断开",
+    switchToV2Ray: "切换到 V2Ray 并连接",
     stubBanner:
       "AndVPN 是元客户端：导入多协议 .andvpn，再选择 WireGuard / OpenVPN / V2Ray / IKEv2 / SoftEther / OpenConnect。",
     plannedBanner:

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.11
+
+- **V2Ray Windows System Proxy & Bundled Xray** — connecting V2Ray now bundles `xray.exe` in Windows releases (no runtime GitHub download needed behind restricted networks), configures Xray cleanly (supporting `vmess://`, `vless://`, and full Xray JSON with SNI, `http/1.1` ALPN for WebSocket+TLS, automatic HTTP inbound injection, dynamic free ports, and private CIDR direct bypass rules), verifies tunnel reachability before enabling WinINET (`HKCU\...\Internet Settings`) + `InternetSetOptionW` refresh (zero PowerShell/console flashes), and **always snapshots and restores** original proxy settings on disconnect, cancel, failure, quit, or crash recovery.
+- **OpenVPN Root-Cause Fixes** — stopped blindly injecting non-OpenVPN port `443` (nginx V2Ray WSS) into `.ovpn` profiles, preserved `127.0.0.1`/`localhost` SSH-tunneled profiles, preferred native `ovpn-dco` first with automatic `--disable-dco` fallback on DCO driver failure (eliminating TAP DHCP stalls after `PUSH_REPLY`), and fixed `summarize_timeout()` so `PUSH_REPLY`/adapter stalls are diagnosed accurately instead of misreporting network blocking.
+- **One-Click V2Ray Fallback** — when a direct tunnel (e.g. OpenVPN) fails due to network/protocol blocking and V2Ray is configured in the active profile, the Connect card offers a one-click **Switch to V2Ray & Connect** action.
+- **Traffic Poller Hygiene** — prevented V2Ray from falling back to fuzzy NIC matching in `GetIfTable2` (avoiding counters from unrelated adapters).
+
 ## 0.1.10
 
 - **Fix `AndVPN (Not Responding)` UI freeze (P0)** — converted all `#[tauri::command]` handlers (`vpn_connect`, `vpn_disconnect`, `vpn_status`, `vpn_list_servers`, `vpn_import_config`, `vpn_helper_*`, profile commands) to `async fn` and moved blocking I/O, helper IPC, and connect waits onto `tauri::async_runtime::spawn_blocking` so nothing ever blocks the main UI thread.

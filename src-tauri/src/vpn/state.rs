@@ -508,7 +508,8 @@ impl VpnManager {
                             guard.heartbeat_stop =
                                 Some(spawn_heartbeat(token.clone(), DEFAULT_HEARTBEAT_SECS));
                         }
-                        if live {
+                        let is_proxy_only = req.protocol.eq_ignore_ascii_case("V2RAY");
+                        if live && !is_proxy_only {
                             guard.stats_stop = Some(spawn_stats_poller(
                                 Arc::clone(&self.inner),
                                 req.protocol.clone(),
@@ -525,10 +526,10 @@ impl VpnManager {
                             session_token,
                             device_id,
                             stub: !live,
-                            bytes_rx: Some(0),
-                            bytes_tx: Some(0),
-                            rx_bps: Some(0),
-                            tx_bps: Some(0),
+                            bytes_rx: if is_proxy_only { None } else { Some(0) },
+                            bytes_tx: if is_proxy_only { None } else { Some(0) },
+                            rx_bps: if is_proxy_only { None } else { Some(0) },
+                            tx_bps: if is_proxy_only { None } else { Some(0) },
                             packets_rx: None,
                             packets_tx: None,
                         };

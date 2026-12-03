@@ -17,6 +17,7 @@ export default {
       "AndVPN needs one-time permission to install its network helper. Approve AndVPN when Windows asks, then tap Connect again.",
     actionConnect: "Connect",
     actionDisconnect: "Disconnect",
+    switchToV2Ray: "Switch to V2Ray & Connect",
     stubBanner:
       "AndVPN is a meta-client: import a multi-protocol .andvpn, then pick WireGuard / OpenVPN / V2Ray / IKEv2 / SoftEther / OpenConnect.",
     plannedBanner:

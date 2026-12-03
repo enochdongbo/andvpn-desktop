@@ -36,8 +36,50 @@ pub fn cleanup_owned_orphans() {
     {
         uninstall_owned_wireguard_services();
         kill_owned_engine_processes();
+        crate::vpn::backend::restore_owned_proxy_best_effort();
         disconnect_owned_ikev2();
     }
+}
+
+/// Heal any Windows system proxy state left behind by an ungraceful V2Ray exit.
+pub fn recover_stale_v2ray_proxy() {
+    #[cfg(windows)]
+    {
+        kill_owned_xray_processes();
+        crate::vpn::backend::restore_owned_proxy_best_effort();
+    }
+}
+
+#[cfg(windows)]
+fn kill_owned_xray_processes() {
+    let script = r#"
+$ErrorActionPreference='SilentlyContinue'
+$markers = @('\Temp\AndVPN\', '\AndVPN\Xray\andvpn-', 'andvpn-xray-')
+Get-CimInstance Win32_Process | Where-Object {
+  $n = $_.Name
+  if (-not $n) { return $false }
+  $base = ($n -replace '\.exe$','').ToLowerInvariant()
+  if (@('xray','v2ray') -notcontains $base) { return $false }
+  $cmd = [string]$_.CommandLine
+  if ([string]::IsNullOrWhiteSpace($cmd)) { return $false }
+  foreach ($m in $markers) {
+    if ($cmd -like ('*' + $m + '*')) { return $true }
+  }
+  return $false
+} | ForEach-Object {
+  try { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } catch {}
+}
+"#;
+    let _ = silent_command("powershell")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            script,
+        ])
+        .output();
 }
 
 #[cfg(windows)]

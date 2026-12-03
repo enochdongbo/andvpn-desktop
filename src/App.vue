@@ -343,6 +343,12 @@ function selectProtocol(id: string) {
   protocolPickerOpen.value = false;
 }
 
+async function switchToV2RayAndConnect() {
+  if (busy.value || status.value.state === "connected") return;
+  selectedProtocol.value = "V2RAY";
+  await toggleConnect();
+}
+
 function openPrivacy() {
   void vpnApi.openExternal(PRIVACY_POLICY_URL);
 }
@@ -429,6 +435,7 @@ onUnmounted(() => {
       :now="now"
       :can-connect="canConnect"
       :capability="selectedCapability ?? null"
+      :configured-protocol-ids="configuredProtocolIds"
       :app-version="APP_VERSION"
       @toggle="toggleConnect"
       @pick-protocol="protocolPickerOpen = true"
@@ -438,6 +445,7 @@ onUnmounted(() => {
       @scan-qr="openQrSheet"
       @add-profile="openAddSheet"
       @open-privacy="openPrivacy"
+      @fallback-v2ray="switchToV2RayAndConnect"
     />
     <ProfilesView
       v-else-if="tab === 'profiles'"

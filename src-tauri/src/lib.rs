@@ -218,6 +218,7 @@ pub fn run() {
                 .map_err(|e| format!("app data dir unavailable: {e}"))?;
             let resource = app.path().resource_dir().ok();
             vpn::engines::init(dir.clone(), resource);
+            std::thread::spawn(vpn::recover_stale_v2ray_proxy);
             app.manage(VpnManager::with_store(dir.join("profiles.json")));
             Ok(())
         })

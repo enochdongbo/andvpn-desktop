@@ -62,6 +62,11 @@ pub fn read_traffic(
     tunnel_name: Option<&str>,
 ) -> Option<(u64, u64, Option<u64>, Option<u64>)> {
     let proto = protocol.trim().to_ascii_uppercase();
+    // V2Ray uses a local SOCKS/HTTP proxy rather than a virtual NIC; never
+    // fall back to fuzzy VPN adapter matching (could read an unrelated tunnel).
+    if proto == "V2RAY" {
+        return None;
+    }
     if proto == "WIREGUARD" {
         if let Some(name) = tunnel_name {
             if let Some(v) = read_wg_transfer(name) {
@@ -281,6 +286,11 @@ mod tests {
         let second = t.update(3000, 4000, (None, None));
         assert!(second.rx_bps > 0);
         assert!(second.tx_bps > 0);
+    }
+
+    #[test]
+    fn v2ray_skips_nic_fuzzy_stats() {
+        assert!(read_traffic("V2RAY", Some("127.0.0.1:10809")).is_none());
     }
 
     #[test]

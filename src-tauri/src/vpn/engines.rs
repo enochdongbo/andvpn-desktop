@@ -246,8 +246,9 @@ fn download_file(url: &str, dest: &Path) -> Result<(), String> {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let client = reqwest::blocking::Client::builder()
-        .user_agent("AndVPN-Desktop/0.1.7")
-        .timeout(std::time::Duration::from_secs(180))
+        .user_agent(concat!("AndVPN-Desktop/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(std::time::Duration::from_secs(12))
+        .timeout(std::time::Duration::from_secs(90))
         .build()
         .map_err(|e| e.to_string())?;
     let mut response = client
@@ -260,8 +261,19 @@ fn download_file(url: &str, dest: &Path) -> Result<(), String> {
             response.status()
         ));
     }
-    let mut file = fs::File::create(dest).map_err(|e| e.to_string())?;
-    std::io::copy(&mut response, &mut file).map_err(|e| e.to_string())?;
+    let part = dest.with_extension("part");
+    let mut file = fs::File::create(&part).map_err(|e| e.to_string())?;
+    if let Err(e) = std::io::copy(&mut response, &mut file) {
+        drop(file);
+        let _ = fs::remove_file(&part);
+        return Err(e.to_string());
+    }
+    drop(file);
+    let _ = fs::remove_file(dest);
+    fs::rename(&part, dest).map_err(|e| {
+        let _ = fs::remove_file(&part);
+        e.to_string()
+    })?;
     Ok(())
 }
 
@@ -367,6 +379,7 @@ fn download_and_extract_zip(
             dest_dir.display()
         ));
     }
+    let _ = fs::remove_file(&zip_path);
     set_install_note("AndVPN network engine ready.");
     let _ = kind;
     Ok(())

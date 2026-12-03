@@ -112,6 +112,22 @@ jobs:
 
       - run: npm ci
 
+      - name: Bundle Xray engine for offline/GFW-ready V2Ray
+        shell: pwsh
+        run: |
+          $url = "https://github.com/XTLS/Xray-core/releases/download/v25.3.6/Xray-windows-64.zip"
+          $zip = Join-Path $env:RUNNER_TEMP "xray-windows-64.zip"
+          $ext = Join-Path $env:RUNNER_TEMP "xray-extract"
+          $dst = "src-tauri/engines/xray"
+          New-Item -ItemType Directory -Force -Path $ext, $dst | Out-Null
+          Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
+          Expand-Archive -LiteralPath $zip -DestinationPath $ext -Force
+          $xray = Get-ChildItem -Path $ext -Filter "xray.exe" -Recurse | Select-Object -First 1
+          if (-not $xray) { throw "xray.exe not found inside Xray-windows-64.zip" }
+          Copy-Item $xray.FullName (Join-Path $dst "xray.exe") -Force
+          Remove-Item $zip, $ext -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Host "Bundled xray.exe ($((Get-Item (Join-Path $dst 'xray.exe')).Length) bytes)"
+
       - name: Build NSIS installer
         run: npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis
 
