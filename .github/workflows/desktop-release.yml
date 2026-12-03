@@ -70,6 +70,21 @@ jobs:
     name: Build Windows x64 NSIS
     needs: validate
     runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+      AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+      AZURE_TRUSTED_SIGNING_ACCOUNT: ${{ secrets.AZURE_TRUSTED_SIGNING_ACCOUNT }}
+      AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE: ${{ secrets.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE }}
+      WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
     steps:
       - uses: actions/checkout@v4
 
@@ -87,6 +102,106 @@ jobs:
 
       - name: Build NSIS installer
         run: npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis
+
+      - name: Locate installer
+        id: nsis
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe" |
+            Select-Object -First 1
+          if (-not $exe) { throw "NSIS installer not found" }
+          "path=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Installer: $($exe.FullName)"
+
+      - name: Detect signing mode
+        id: mode
+        shell: pwsh
+        run: |
+          $requiredAzure = @(
+            $env:AZURE_CLIENT_ID,
+            $env:AZURE_TENANT_ID,
+            $env:AZURE_SUBSCRIPTION_ID,
+            $env:AZURE_TRUSTED_SIGNING_ENDPOINT,
+            $env:AZURE_TRUSTED_SIGNING_ACCOUNT,
+            $env:AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE
+          )
+          $useAzure = ($requiredAzure | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -eq 0
+          $usePfx = -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_BASE64) -and
+                    -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PASSWORD)
+          $useSecret = -not [string]::IsNullOrWhiteSpace($env:AZURE_CLIENT_SECRET)
+          "azure=$($useAzure.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "pfx=$($usePfx.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "azure_secret=$($useSecret.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Signing mode azure=$useAzure pfx=$usePfx azure_secret=$useSecret"
+
+      - name: Azure login (OIDC)
+        if: steps.mode.outputs.azure == 'true' && steps.mode.outputs.azure_secret != 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Azure login (client secret)
+        if: steps.mode.outputs.azure == 'true' && steps.mode.outputs.azure_secret == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+          client-secret: ${{ env.AZURE_CLIENT_SECRET }}
+
+      - name: Sign with Azure Trusted Signing
+        if: steps.mode.outputs.azure == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ env.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ env.AZURE_TRUSTED_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ env.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE }}
+          files: ${{ steps.nsis.outputs.path }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Sign with organization PFX
+        if: steps.mode.outputs.azure != 'true' && steps.mode.outputs.pfx == 'true'
+        shell: pwsh
+        env:
+          INSTALLER_PATH: ${{ steps.nsis.outputs.path }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'andvpn-codesign.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_BASE64))
+          try {
+            & .\scripts\Sign-WindowsInstaller.ps1 `
+              -Path $env:INSTALLER_PATH `
+              -CertificatePath $pfx `
+              -CertificatePassword $env:WINDOWS_CERTIFICATE_PASSWORD
+          } finally {
+            Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Record signing status
+        id: sign
+        shell: pwsh
+        env:
+          INSTALLER_PATH: ${{ steps.nsis.outputs.path }}
+          USED_AZURE: ${{ steps.mode.outputs.azure }}
+          USED_PFX: ${{ steps.mode.outputs.pfx }}
+        run: |
+          $signed = 'false'
+          if ($env:USED_AZURE -eq 'true' -or $env:USED_PFX -eq 'true') {
+            $sig = Get-AuthenticodeSignature $env:INSTALLER_PATH
+            Write-Host "Authenticode: $($sig.Status) — $($sig.SignerCertificate.Subject)"
+            if ($sig.Status -eq 'Valid') { $signed = 'true' }
+            else { throw "Signing was attempted but Authenticode status is $($sig.Status)" }
+          } else {
+            Write-Warning @"
+          Installer is UNSIGNED. SmartScreen will show Publisher: Unknown.
+          Add Azure Trusted Signing secrets (see docs/CODE_SIGNING.md) or
+          WINDOWS_CERTIFICATE_BASE64 + WINDOWS_CERTIFICATE_PASSWORD, then rebuild.
+          "@
+          }
+          "signed=$signed" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - uses: actions/upload-artifact@v4
         with:
@@ -116,6 +231,7 @@ jobs:
       - name: Prepare release assets
         env:
           GITHUB_REF_NAME: ${{ needs.validate.outputs.tag }}
+          INSTALLER_SIGNED: ${{ needs.build.outputs.signed }}
         run: node scripts/prepare-windows-release.mjs release-artifacts release-assets
 
       - uses: softprops/action-gh-release@v2

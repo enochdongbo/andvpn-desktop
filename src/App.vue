@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import ConnectView from "./components/ConnectView.vue";
+import ProtocolPicker from "./components/ProtocolPicker.vue";
 import ServersView from "./components/ServersView.vue";
 import SettingsView from "./components/SettingsView.vue";
 import {
@@ -18,6 +19,8 @@ import type {
   ProtocolCapability,
   VpnStatusSnapshot,
 } from "./types/andvpn";
+import { ALL_PROTOCOL_IDS } from "./types/andvpn";
+import { APP_VERSION } from "./version";
 
 type Tab = "connect" | "servers" | "settings";
 
@@ -27,7 +30,7 @@ const { t } = useI18n();
 const tab = ref<Tab>("connect");
 const status = ref<VpnStatusSnapshot>({
   state: "disconnected",
-  message: "Ready to connect",
+  message: "",
   stub: true,
 });
 const demoServers = ref<AndVpnServerInfo[]>([]);
@@ -36,6 +39,7 @@ const selectedServerId = ref<string | null>(null);
 const selectedProtocol = ref("WIREGUARD");
 const imported = ref<AndVpnConfig | AndVpnManifest | null>(null);
 const importError = ref<string | null>(null);
+const protocolPickerOpen = ref(false);
 const now = ref(Date.now());
 let tick: number | undefined;
 
@@ -85,6 +89,14 @@ const selectedCapability = computed(() =>
   ),
 );
 
+const configuredProtocolIds = computed(() => {
+  const cfg = fullConfig.value;
+  if (!cfg?.protocols?.length) return [] as string[];
+  return cfg.protocols
+    .filter((p) => Boolean(p.config?.trim()))
+    .map((p) => p.protocol.toUpperCase());
+});
+
 const duration = computed(() => {
   const since = status.value.connectedSinceMs;
   if (!since || status.value.state !== "connected") return null;
@@ -122,7 +134,6 @@ function clearImported() {
 async function onImportText(raw: string, fileName?: string) {
   importError.value = null;
   try {
-    // Prefer Rust import (v2 hydrate + multi-protocol v1). Fall back to local parse.
     const remote = await vpnApi.importConfig(raw);
     if (remote.ok && remote.config) {
       applyImported(remote.config);
@@ -130,7 +141,6 @@ async function onImportText(raw: string, fileName?: string) {
       return;
     }
     if (remote.message && !remote.message.includes("Tauri")) {
-      // Local fallback for browser / if Rust rejected only hydrate
       const parsed = parseImportInput(raw, fileName);
       if (isManifestV2(parsed)) {
         importError.value =
@@ -160,16 +170,20 @@ async function refresh() {
   status.value = await vpnApi.getStatus();
   demoServers.value = await vpnApi.listServers();
   const protoRes = await vpnApi.listProtocols();
-  capabilities.value = protoRes.protocols;
+  capabilities.value =
+    protoRes.protocols.length > 0
+      ? protoRes.protocols
+      : ALL_PROTOCOL_IDS.map((id) => ({
+          id,
+          displayName: id,
+          readiness: "ready",
+          helper: "",
+          configShape: "",
+          systemEngine: "",
+        }));
   if (!selectedServerId.value && servers.value.length) {
     selectedServerId.value =
       servers.value.find((s) => s.isCurrent)?.id ?? servers.value[0].id;
-  }
-  const server = selectedServer.value;
-  if (server?.protocols?.length) {
-    if (!server.protocols.includes(selectedProtocol.value)) {
-      selectedProtocol.value = server.protocols[0];
-    }
   }
 }
 
@@ -227,26 +241,17 @@ function selectServer(id: string) {
   selectedServerId.value = id;
   const server = servers.value.find((s) => s.id === id);
   if (server?.protocols?.length) {
-    selectedProtocol.value = server.protocols[0];
+    const preferred = server.protocols.find((p) =>
+      configuredProtocolIds.value.includes(p.toUpperCase()),
+    );
+    selectedProtocol.value = preferred ?? server.protocols[0];
   }
   tab.value = "connect";
 }
 
-function cycleProtocol() {
-  const fromConfig = fullConfig.value?.protocols.map((p) => p.protocol);
-  const list =
-    fromConfig?.length
-      ? fromConfig
-      : selectedServer.value?.protocols ?? [
-          "WIREGUARD",
-          "OPENVPN",
-          "V2RAY",
-          "IPSEC",
-          "SOFTETHER",
-          "OPENCONNECT",
-        ];
-  const idx = list.indexOf(selectedProtocol.value);
-  selectedProtocol.value = list[(idx + 1) % list.length];
+function selectProtocol(id: string) {
+  selectedProtocol.value = id.toUpperCase();
+  protocolPickerOpen.value = false;
 }
 
 onMounted(async () => {
@@ -282,8 +287,10 @@ onUnmounted(() => {
       :subscription-label="subscriptionLabel"
       :can-connect="canConnect"
       :capability="selectedCapability ?? null"
+      :app-version="APP_VERSION"
       @toggle="toggleConnect"
-      @pick-protocol="cycleProtocol"
+      @pick-protocol="protocolPickerOpen = true"
+      @pick-server="tab = 'servers'"
     />
     <ServersView
       v-else-if="tab === 'servers'"
@@ -297,8 +304,18 @@ onUnmounted(() => {
       :device-label="deviceLabel"
       :import-error="importError"
       :capabilities="capabilities"
+      :app-version="APP_VERSION"
       @import-text="onImportText"
       @clear-config="clearImported"
+    />
+
+    <ProtocolPicker
+      :open="protocolPickerOpen"
+      :selected="selectedProtocol"
+      :capabilities="capabilities"
+      :configured-ids="configuredProtocolIds"
+      @close="protocolPickerOpen = false"
+      @select="selectProtocol"
     />
 
     <nav class="bottom-nav" aria-label="Primary">

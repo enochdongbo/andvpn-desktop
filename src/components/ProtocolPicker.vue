@@ -1,0 +1,142 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import { useI18n } from "vue-i18n";
+import {
+  ALL_PROTOCOL_IDS,
+  PROTO_LABELS,
+  protoLabel,
+  type ProtocolCapability,
+} from "../types/andvpn";
+
+const props = defineProps<{
+  open: boolean;
+  selected: string;
+  capabilities: ProtocolCapability[];
+  /** Protocol IDs that have an imported config blob (empty = none imported). */
+  configuredIds: string[];
+}>();
+
+const emit = defineEmits<{
+  close: [];
+  select: [id: string];
+}>();
+
+const { t } = useI18n();
+
+const rows = computed(() => {
+  const capsById = new Map(
+    props.capabilities.map((c) => [c.id.toUpperCase(), c]),
+  );
+  return ALL_PROTOCOL_IDS.map((id) => {
+    const cap = capsById.get(id);
+    const configured =
+      props.configuredIds.length === 0
+        ? false
+        : props.configuredIds.some((c) => c.toUpperCase() === id);
+    return {
+      id,
+      label: PROTO_LABELS[id] ?? protoLabel(id),
+      readiness: cap?.readiness ?? "unavailable",
+      engine: cap?.systemEngine ?? "",
+      configured,
+      accent: protocolAccent(id),
+    };
+  });
+});
+
+function protocolAccent(id: string): string {
+  switch (id.toUpperCase()) {
+    case "WIREGUARD":
+      return "#2563eb";
+    case "OPENVPN":
+      return "#f97316";
+    case "IPSEC":
+      return "#8b5cf6";
+    case "OPENCONNECT":
+      return "#06b6d4";
+    case "SOFTETHER":
+      return "#10b981";
+    case "V2RAY":
+      return "#ec4899";
+    default:
+      return "#2563eb";
+  }
+}
+
+function readinessLabel(readiness: string): string {
+  switch (readiness) {
+    case "ready":
+      return t("protocol.ready");
+    case "planned":
+      return t("protocol.planned");
+    default:
+      return t("protocol.unavailable");
+  }
+}
+
+function onSelect(id: string) {
+  emit("select", id);
+  emit("close");
+}
+</script>
+
+<template>
+  <div
+    v-if="open"
+    class="picker-backdrop"
+    role="presentation"
+    @click.self="emit('close')"
+  >
+    <div
+      class="picker-sheet"
+      role="dialog"
+      :aria-label="t('protocol.choose')"
+      @keydown.esc="emit('close')"
+    >
+      <header class="picker-head">
+        <h2>{{ t("protocol.choose") }}</h2>
+        <button type="button" class="picker-done" @click="emit('close')">
+          {{ t("protocol.done") }}
+        </button>
+      </header>
+
+      <ul class="picker-list">
+        <li v-for="row in rows" :key="row.id">
+          <button
+            type="button"
+            class="proto-card"
+            :class="{ selected: selected.toUpperCase() === row.id }"
+            :style="{ '--proto-accent': row.accent }"
+            @click="onSelect(row.id)"
+          >
+            <span class="proto-swatch" aria-hidden="true" />
+            <span class="proto-body">
+              <span class="proto-title-row">
+                <span class="proto-name">{{ row.label }}</span>
+                <span
+                  class="proto-badge"
+                  :data-readiness="row.readiness"
+                >{{ readinessLabel(row.readiness) }}</span>
+                <span
+                  v-if="configuredIds.length > 0"
+                  class="proto-badge"
+                  :data-config="row.configured ? 'yes' : 'no'"
+                >{{
+                  row.configured
+                    ? t("protocol.inConfig")
+                    : t("protocol.missingConfig")
+                }}</span>
+              </span>
+              <span class="proto-engine">{{ row.engine }}</span>
+            </span>
+            <span
+              v-if="selected.toUpperCase() === row.id"
+              class="proto-check"
+              aria-hidden="true"
+            >✓</span>
+          </button>
+        </li>
+      </ul>
+    </div>
+  </div>
+</template>

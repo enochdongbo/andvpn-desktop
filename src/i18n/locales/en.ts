@@ -15,7 +15,7 @@ export default {
     actionConnect: "Connect",
     actionDisconnect: "Disconnect",
     stubBanner:
-      "AndVPN is a meta-client: import a multi-protocol .andvpn, pick WireGuard / OpenVPN / V2Ray / IKEv2 / SoftEther / OpenConnect.",
+      "AndVPN is a meta-client: import a multi-protocol .andvpn, then pick WireGuard / OpenVPN / V2Ray / IKEv2 / SoftEther / OpenConnect.",
     plannedBanner:
       "{protocol} helper is planned on this OS — connect will explain what’s missing (system engine / NE companion).",
     engineMissingBanner:
@@ -23,9 +23,19 @@ export default {
     liveBanner: "Live OS tunnel is up.",
     needConfig: "Import a .andvpn config first (Settings) so the selected protocol has a profile.",
     protocol: "Protocol",
+    server: "Server",
     subscription: "Subscription",
     noConfig: "Import a .andvpn or protocol profile to unlock connect.",
     duration: "Duration",
+  },
+  protocol: {
+    choose: "Choose protocol",
+    done: "Done",
+    ready: "Ready",
+    planned: "Planned",
+    unavailable: "Unavailable",
+    inConfig: "In config",
+    missingConfig: "No profile",
   },
   servers: {
     title: "Locations",

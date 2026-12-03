@@ -13,7 +13,9 @@ Installers are published on GitHub Releases (NSIS):
 **https://github.com/enochdongbo/andvpn-desktop/releases**
 
 Asset name (AskOrAct-style): `AndVPN_<version>_x64-setup.exe`  
-Example: `AndVPN_0.1.0_x64-setup.exe`
+Example: `AndVPN_0.1.3_x64-setup.exe`
+
+Windows Authenticode signing is optional in CI (Azure Trusted Signing or org PFX). Without those secrets, SmartScreen shows **Publisher: Unknown** — see [`docs/CODE_SIGNING.md`](docs/CODE_SIGNING.md).
 
 ### End-user install
 
@@ -33,12 +35,14 @@ CI builds the NSIS installer on `v*` tags (or `workflow_dispatch` with a matchin
 |---|---|---|
 | **WIREGUARD** | **Ready** | Elevate `wireguard.exe /installtunnelservice` |
 | **OPENVPN** | **Ready** | Elevate Community `openvpn.exe` + log wait |
-| **IPSEC / IKEv2** | Planned | Not ready — do not claim |
-| **V2RAY** | Planned | Not ready — do not claim |
-| **SOFTETHER** | Planned | Not ready |
-| **OPENCONNECT** | Planned | Not ready |
+| **IPSEC / IKEv2** | **Ready** | Windows RAS (`Add-VpnConnection` + `rasdial`) |
+| **V2RAY** | **Ready** | Optional `xray.exe` / `v2ray.exe` |
+| **SOFTETHER** | **Ready** | SoftEther Client `vpncmd.exe` |
+| **OPENCONNECT** | **Ready** | Optional `openconnect.exe` |
 
-macOS Network Extension companion and Linux process helpers exist as stubs/helpers only — **no macOS Release asset yet**.
+On Connect, open the **Protocol** chip (chevron) to pick any of the six — same sheet pattern as Android / iOS / C# Windows.
+
+macOS Network Extension companion and Linux process helpers exist; **no macOS Release asset yet**.
 
 ## Demo list vs live API
 

@@ -119,7 +119,7 @@ export interface ProtocolCapability {
 }
 
 export const BASE_URL = "https://vpn.andgroupco.com";
-export const USER_AGENT = "AndVPN-Desktop/0.1.0";
+export const USER_AGENT = "AndVPN-Desktop/0.1.3";
 export const URI_SCHEME = "andvpn";
 export const CONFIG_VERSION = 1;
 

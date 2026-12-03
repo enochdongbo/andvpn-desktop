@@ -9,6 +9,7 @@ defineProps<{
   deviceLabel: string | null;
   importError: string | null;
   capabilities: ProtocolCapability[];
+  appVersion: string;
 }>();
 
 const emit = defineEmits<{
@@ -87,7 +88,7 @@ function choose(next: AppLocale) {
 
     <div class="settings-block">
       <h3>{{ t("settings.version") }}</h3>
-      <p>0.1.0</p>
+      <p>AndVPN Desktop v{{ appVersion }}</p>
     </div>
   </section>
 </template>

@@ -100,6 +100,8 @@ Windows-first slim client (orchestrator only). **VPN engines are not bundled** �
 - Locations come from your imported \`.andvpn\` (same as Windows/Android). Without import: live \`/api/client/servers\` if public, else a primary-host placeholder.
 - Session start/heartbeat/end talk to \`https://vpn.andgroupco.com\`.
 - macOS/Linux helpers exist but NE / privilege paths are not full ship claims yet.
+- Authenticode: ${process.env.INSTALLER_SIGNED === "true" ? "**signed** (publisher identity from Azure Trusted Signing or org PFX)." : "**unsigned** this build — SmartScreen may show Publisher: Unknown until `docs/CODE_SIGNING.md` secrets are set and the release is rebuilt."}
+- Protocol switcher: Connect → Protocol chip (chevron) → choose WireGuard / OpenVPN / V2Ray / IKEv2 / SoftEther / OpenConnect.
 
 ## Verify
 

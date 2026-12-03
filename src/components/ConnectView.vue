@@ -13,11 +13,13 @@ const props = defineProps<{
   subscriptionLabel: string;
   canConnect: boolean;
   capability: ProtocolCapability | null;
+  appVersion: string;
 }>();
 
 const emit = defineEmits<{
   toggle: [];
   pickProtocol: [];
+  pickServer: [];
 }>();
 
 const { t } = useI18n();
@@ -44,6 +46,19 @@ const actionLabel = computed(() =>
     : t("connect.actionConnect"),
 );
 
+/** Hide backend echo that duplicates the headline (e.g. both say "Ready to connect"). */
+const statusDetail = computed(() => {
+  const msg = (props.status.message || "").trim();
+  if (!msg) return null;
+  const normalized = msg.toLowerCase().replace(/…/g, "...");
+  const headline = label.value.toLowerCase().replace(/…/g, "...");
+  if (normalized === headline) return null;
+  if (normalized === "ready to connect" && props.status.state === "disconnected") {
+    return null;
+  }
+  return msg;
+});
+
 const banner = computed(() => {
   if (props.status.state === "connected" && !props.status.stub) {
     return t("connect.liveBanner");
@@ -59,38 +74,57 @@ const banner = computed(() => {
   if (
     props.capability?.readiness === "ready" &&
     props.status.stub &&
-    props.status.state !== "failed"
+    props.status.state !== "failed" &&
+    props.canConnect
   ) {
     return t("connect.engineMissingBanner", {
       protocol: protoLabel(props.protocol),
     });
   }
-  if (props.status.stub) {
+  if (props.status.stub && props.canConnect && props.status.state === "disconnected") {
     return t("connect.stubBanner");
   }
+  return null;
+});
+
+const readinessText = computed(() => {
+  const r = props.capability?.readiness;
+  if (r === "ready") return t("protocol.ready");
+  if (r === "planned") return t("protocol.planned");
+  if (r) return t("protocol.unavailable");
   return null;
 });
 </script>
 
 <template>
-  <section class="view">
+  <section class="view connect-view">
     <div class="brand-row">
       <h1 class="brand">{{ t("brand") }}</h1>
     </div>
     <p class="tagline">{{ t("tagline") }}</p>
 
-    <p v-if="banner" class="banner" :class="{ live: status.state === 'connected' && !status.stub }">
+    <p
+      v-if="banner"
+      class="banner"
+      :class="{ live: status.state === 'connected' && !status.stub }"
+    >
       {{ banner }}
     </p>
 
-    <p class="status-label" :class="{ failed: status.state === 'failed' }">{{ label }}</p>
-    <p class="status-sub">{{ status.message || "&nbsp;" }}</p>
+    <p class="status-label" :class="{ failed: status.state === 'failed' }">
+      {{ label }}
+    </p>
+    <p v-if="statusDetail" class="status-sub">{{ statusDetail }}</p>
+    <p v-else class="status-sub status-sub--spacer" aria-hidden="true">&nbsp;</p>
 
     <div class="connect-wrap">
       <button
         class="connect-btn"
         :class="{ on: isOn, busy, failed: status.state === 'failed' }"
-        :disabled="(busy && status.state === 'disconnecting') || (!canConnect && !isOn && status.state !== 'connecting')"
+        :disabled="
+          (busy && status.state === 'disconnecting') ||
+          (!canConnect && !isOn && status.state !== 'connecting')
+        "
         type="button"
         @click="emit('toggle')"
       >
@@ -99,11 +133,31 @@ const banner = computed(() => {
     </div>
 
     <div class="chip-row">
-      <button class="chip active" type="button" @click="emit('pickProtocol')">
-        {{ t("connect.protocol") }} · {{ protoLabel(protocol) }}
-        <template v-if="capability"> · {{ capability.readiness }}</template>
+      <button
+        class="selector-chip"
+        type="button"
+        :aria-label="t('protocol.choose')"
+        @click="emit('pickProtocol')"
+      >
+        <span class="selector-chip__label">{{ t("connect.protocol") }}</span>
+        <span class="selector-chip__value">{{ protoLabel(protocol) }}</span>
+        <span
+          v-if="readinessText"
+          class="selector-chip__state"
+          :data-readiness="capability?.readiness"
+        >{{ readinessText }}</span>
+        <span class="selector-chip__chevron" aria-hidden="true">▾</span>
       </button>
-      <span class="chip">{{ serverName }}</span>
+      <button
+        class="selector-chip selector-chip--server"
+        type="button"
+        :aria-label="t('nav.servers')"
+        @click="emit('pickServer')"
+      >
+        <span class="selector-chip__label">{{ t("connect.server") }}</span>
+        <span class="selector-chip__value">{{ serverName }}</span>
+        <span class="selector-chip__chevron" aria-hidden="true">▾</span>
+      </button>
     </div>
 
     <div class="meta-grid">
@@ -116,5 +170,7 @@ const banner = computed(() => {
         <span>{{ duration }}</span>
       </div>
     </div>
+
+    <p class="version-foot">AndVPN Desktop v{{ appVersion }}</p>
   </section>
 </template>
