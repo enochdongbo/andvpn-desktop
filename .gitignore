@@ -29,6 +29,10 @@ test-configs/
 # Tauri / Rust
 src-tauri/target/
 src-tauri/gen/schemas/
+# tauri icon extras (Windows NSIS uses icons/*.ico + pngs only)
+src-tauri/icons/android/
+src-tauri/icons/ios/
+branding-tmp/
 
 # Test / coverage
 coverage/
