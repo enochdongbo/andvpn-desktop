@@ -275,36 +275,213 @@ impl VpnBackend for LinuxOpenVpnBackend {
     }
 }
 
-// ── OpenConnect (detect + honest stub unless root) ───────────────────
+// ── OpenConnect (argv + passwd-on-stdin; no interactive hang) ────────
 
 pub struct LinuxOpenConnectBackend;
 
 impl VpnBackend for LinuxOpenConnectBackend {
     fn connect(&self, params: &ConnectParams) -> Result<TunnelSession, BackendError> {
         let engines = detect_engines();
-        match engines.openconnect {
-            None => Err(BackendError::not_ready(
-                "OPENCONNECT",
+        let exe = engines.openconnect.ok_or_else(|| {
+            BackendError::message(
                 "openconnect binary not found on PATH. Install openconnect (system); not bundled.",
-            )),
-            Some(exe) => {
-                if params.config.trim().is_empty() {
-                    return Err(BackendError::EmptyConfig);
-                }
-                // Full AnyConnect XML → argv mapping is planned; refuse hang-prone auth.
-                Err(BackendError::not_ready(
-                    "OPENCONNECT",
-                    format!(
-                        "Detected {} — process helper argv/auth mapping is planned. \
-                         Will not spawn interactive openconnect (password hang risk).",
-                        exe.display()
-                    ),
-                ))
+            )
+        })?;
+        if params.config.trim().is_empty() {
+            return Err(BackendError::EmptyConfig);
+        }
+        privilege_gate("OpenConnect")?;
+
+        let profile = parse_openconnect_profile(&params.config, &params.endpoint, params.port)?;
+        if profile.server.is_empty() {
+            return Err(BackendError::message(
+                "OpenConnect profile has no server= host.",
+            ));
+        }
+        if profile.password.is_empty() {
+            return Err(BackendError::message(
+                "OpenConnect needs `password = …` (or JSON password) for non-interactive connect. \
+                 Refusing to spawn interactive openconnect (TTY password hang risk).",
+            ));
+        }
+
+        let target = if profile.port > 0 {
+            format!("{}:{}", profile.server, profile.port)
+        } else {
+            profile.server.clone()
+        };
+
+        let dir = session_dir()?;
+        let id = unique_id();
+        let conf_path = dir.join(format!("andvpn-oc-{id}.conf"));
+        fs::write(
+            &conf_path,
+            format!(
+                "server = {}\nuser = {}\nprotocol = {}\n",
+                profile.server, profile.user, profile.protocol
+            ),
+        )
+        .map_err(|e| BackendError::message(e.to_string()))?;
+
+        let mut cmd = Command::new(&exe);
+        cmd.arg(format!("--protocol={}", profile.protocol))
+            .arg(format!("--user={}", profile.user))
+            .arg("--passwd-on-stdin")
+            .arg("--non-inter")
+            .arg(&target)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        if let Some(ref g) = profile.authgroup {
+            if !g.is_empty() {
+                cmd.arg(format!("--authgroup={g}"));
             }
         }
+
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| BackendError::message(format!("Could not start openconnect: {e}")))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            use std::io::Write;
+            let _ = writeln!(stdin, "{}", profile.password);
+        }
+        let pid = child.id();
+        std::mem::forget(child); // keep process running; disconnect kills by pid
+
+        Ok(TunnelSession {
+            protocol: "OPENCONNECT".into(),
+            tunnel_name: Some(format!("andvpn-oc-{id}")),
+            config_path: Some(conf_path.display().to_string()),
+            log_path: None,
+            process_id: Some(pid),
+            message: "OpenConnect tunnel process started (linux).".into(),
+            live: true,
+        })
     }
 
-    fn disconnect(&self, _session: &TunnelSession) -> Result<(), BackendError> {
+    fn disconnect(&self, session: &TunnelSession) -> Result<(), BackendError> {
+        if let Some(pid) = session.process_id {
+            let _ = Command::new("kill").args(["-TERM", &pid.to_string()]).output();
+        }
+        if let Some(path) = session.config_path.as_deref() {
+            let _ = fs::remove_file(path);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone)]
+struct OcProfile {
+    server: String,
+    port: i32,
+    user: String,
+    password: String,
+    protocol: String,
+    authgroup: Option<String>,
+}
+
+fn parse_openconnect_profile(
+    raw: &str,
+    endpoint_fallback: &str,
+    port_fallback: i32,
+) -> Result<OcProfile, BackendError> {
+    let normalized = if raw.contains('\n') {
+        raw.to_string()
+    } else {
+        raw.replace("\\n", "\n")
+    };
+    let kv = |key: &str| -> Option<String> {
+        for line in normalized.lines() {
+            let t = line.trim();
+            if t.starts_with('#') {
+                continue;
+            }
+            if let Some((k, v)) = t.split_once('=') {
+                if k.trim().eq_ignore_ascii_case(key) {
+                    let val = v.trim().trim_matches('"').to_string();
+                    if !val.is_empty() {
+                        return Some(val);
+                    }
+                }
+            }
+        }
+        None
+    };
+    Ok(OcProfile {
+        server: kv("server").unwrap_or_else(|| endpoint_fallback.to_string()),
+        port: kv("port")
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(port_fallback),
+        user: kv("user").unwrap_or_default(),
+        password: kv("password").unwrap_or_default(),
+        protocol: kv("protocol").unwrap_or_else(|| "anyconnect".into()),
+        authgroup: kv("authgroup"),
+    })
+}
+
+// ── V2Ray / Xray (optional local proxy process) ──────────────────────
+
+pub struct LinuxV2RayBackend;
+
+impl VpnBackend for LinuxV2RayBackend {
+    fn connect(&self, params: &ConnectParams) -> Result<TunnelSession, BackendError> {
+        let engines = detect_engines();
+        let exe = engines.xray.ok_or_else(|| {
+            BackendError::message(
+                "xray/v2ray binary not found on PATH. Install Xray-core (optional); not bundled.",
+            )
+        })?;
+        if params.config.trim().is_empty() {
+            return Err(BackendError::EmptyConfig);
+        }
+
+        let dir = session_dir()?;
+        let id = unique_id();
+        let config_path = dir.join(format!("andvpn-xray-{id}.json"));
+        let body = params.config.trim();
+        // Prefer raw JSON; if the blob is only a share link, refuse on Linux
+        // (Windows converts vmess:// — keep Linux path simple).
+        if body.contains("vmess://") && !body.trim_start().starts_with('{') {
+            return Err(BackendError::message(
+                "Linux V2Ray helper expects full Xray JSON. Convert vmess:// with v2rayN \
+                 or import a .andvpn that embeds JSON for V2RAY.",
+            ));
+        }
+        let json_body = if let Some(idx) = body.rfind('}') {
+            &body[..=idx]
+        } else {
+            body
+        };
+        fs::write(&config_path, json_body).map_err(|e| BackendError::message(e.to_string()))?;
+
+        let mut child = Command::new(&exe)
+            .args(["run", "-c", &config_path.display().to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| BackendError::message(format!("Could not start xray: {e}")))?;
+        let pid = child.id();
+        std::mem::forget(child);
+
+        Ok(TunnelSession {
+            protocol: "V2RAY".into(),
+            tunnel_name: Some(format!("andvpn-xray-{id}")),
+            config_path: Some(config_path.display().to_string()),
+            log_path: None,
+            process_id: Some(pid),
+            message: "Xray process started (linux local proxy).".into(),
+            live: true,
+        })
+    }
+
+    fn disconnect(&self, session: &TunnelSession) -> Result<(), BackendError> {
+        if let Some(pid) = session.process_id {
+            let _ = Command::new("kill").args(["-TERM", &pid.to_string()]).output();
+        }
+        if let Some(path) = session.config_path.as_deref() {
+            let _ = fs::remove_file(path);
+        }
         Ok(())
     }
 }

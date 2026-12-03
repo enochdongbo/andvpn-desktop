@@ -18,6 +18,8 @@ export default {
       "AndVPN is a meta-client: import a multi-protocol .andvpn, pick WireGuard / OpenVPN / V2Ray / IKEv2 / SoftEther / OpenConnect.",
     plannedBanner:
       "{protocol} helper is planned on this OS — connect will explain what’s missing (system engine / NE companion).",
+    engineMissingBanner:
+      "{protocol} is wired — install the system engine (or optional sidecar) if connect reports it missing.",
     liveBanner: "Live OS tunnel is up.",
     needConfig: "Import a .andvpn config first (Settings) so the selected protocol has a profile.",
     protocol: "Protocol",
@@ -28,7 +30,7 @@ export default {
   servers: {
     title: "Locations",
     subtitle:
-      "Demo list until you import a .andvpn — live servers come from your dashboard config / API.",
+      "Servers come from your imported .andvpn (dashboard bundle). Until then: live API if public, else a primary-host placeholder.",
     load: "Load",
     current: "Current",
     empty: "No servers yet — import a config in Settings.",

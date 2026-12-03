@@ -5,6 +5,8 @@
 //! base installer. UI + .andvpn + session API are shared across OSes.
 
 mod pending;
+#[cfg(all(test, windows))]
+mod smoke_report;
 #[cfg(target_os = "linux")]
 mod linux_process;
 #[cfg(target_os = "macos")]
@@ -12,7 +14,15 @@ mod macos_ne;
 #[cfg(windows)]
 mod windows_common;
 #[cfg(windows)]
+mod windows_ipsec;
+#[cfg(windows)]
+mod windows_openconnect;
+#[cfg(windows)]
 mod windows_ovpn;
+#[cfg(windows)]
+mod windows_softether;
+#[cfg(windows)]
+mod windows_v2ray;
 #[cfg(windows)]
 mod windows_wg;
 
@@ -35,6 +45,21 @@ pub enum BackendError {
          https://openvpn.net/community-downloads/"
     )]
     OpenVpnMissing,
+    #[error(
+        "Xray/V2Ray (xray.exe) was not found. Install Xray-core (or v2ray.exe) and ensure it is \
+         on PATH or under Program Files\\Xray, then retry."
+    )]
+    XrayMissing,
+    #[error(
+        "SoftEther VPN Client (vpncmd.exe) was not found. Install SoftEther VPN Client for \
+         Windows, then retry."
+    )]
+    SoftEtherMissing,
+    #[error(
+        "OpenConnect (openconnect.exe) was not found. Install openconnect for Windows \
+         (CLI, not only the GUI), then retry."
+    )]
+    OpenConnectMissing,
     #[error("Config payload is empty.")]
     EmptyConfig,
     #[error("WireGuard config must contain [Interface] and [Peer] sections.")]
@@ -92,11 +117,16 @@ pub fn select_backend(protocol: &str) -> Box<dyn VpnBackend> {
     if cap.readiness == BackendReadiness::Ready.as_str() {
         #[cfg(windows)]
         {
-            if proto == "WIREGUARD" {
-                return Box::new(windows_wg::WindowsWireGuardBackend::default());
-            }
-            if proto == "OPENVPN" {
-                return Box::new(windows_ovpn::WindowsOpenVpnBackend::default());
+            match proto.as_str() {
+                "WIREGUARD" => return Box::new(windows_wg::WindowsWireGuardBackend::default()),
+                "OPENVPN" => return Box::new(windows_ovpn::WindowsOpenVpnBackend::default()),
+                "V2RAY" => return Box::new(windows_v2ray::WindowsV2RayBackend::default()),
+                "IPSEC" => return Box::new(windows_ipsec::WindowsIkev2Backend::default()),
+                "SOFTETHER" => return Box::new(windows_softether::WindowsSoftEtherBackend::default()),
+                "OPENCONNECT" => {
+                    return Box::new(windows_openconnect::WindowsOpenConnectBackend::default())
+                }
+                _ => {}
             }
         }
         #[cfg(target_os = "macos")]
@@ -110,6 +140,7 @@ pub fn select_backend(protocol: &str) -> Box<dyn VpnBackend> {
                 "WIREGUARD" => return Box::new(linux_process::LinuxWireGuardBackend),
                 "OPENVPN" => return Box::new(linux_process::LinuxOpenVpnBackend),
                 "OPENCONNECT" => return Box::new(linux_process::LinuxOpenConnectBackend),
+                "V2RAY" => return Box::new(linux_process::LinuxV2RayBackend),
                 _ => {}
             }
         }
@@ -125,6 +156,9 @@ pub fn select_backend(protocol: &str) -> Box<dyn VpnBackend> {
     {
         if proto == "OPENCONNECT" {
             return Box::new(linux_process::LinuxOpenConnectBackend);
+        }
+        if proto == "V2RAY" {
+            return Box::new(linux_process::LinuxV2RayBackend);
         }
     }
 
@@ -161,13 +195,29 @@ mod tests {
                 port: 1194,
             })
             .unwrap_err();
-        match err {
-            BackendError::NotReady { .. } => panic!("OpenVPN should be Ready on Windows"),
-            BackendError::OpenVpnMissing
-            | BackendError::Message(_)
-            | BackendError::EmptyConfig
-            | BackendError::InvalidOpenVpnConfig => {}
-            other => panic!("unexpected {other}"),
+        assert!(
+            !matches!(err, BackendError::NotReady { .. }),
+            "OpenVPN should be Ready on Windows, got {err}"
+        );
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn windows_all_six_are_ready_backends() {
+        for p in ["WIREGUARD", "OPENVPN", "V2RAY", "IPSEC", "SOFTETHER", "OPENCONNECT"] {
+            let backend = select_backend(p);
+            let err = backend
+                .connect(&ConnectParams {
+                    protocol: p.into(),
+                    config: " ".into(),
+                    endpoint: "x".into(),
+                    port: 443,
+                })
+                .unwrap_err();
+            assert!(
+                !matches!(err, BackendError::NotReady { .. }),
+                "{p} should not be NotReady on Windows, got {err}"
+            );
         }
     }
 

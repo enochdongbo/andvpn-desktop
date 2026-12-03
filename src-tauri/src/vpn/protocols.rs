@@ -107,23 +107,23 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             "OpenVPN Community (system)",
         ),
         ("windows", "IPSEC") => (
-            BackendReadiness::Planned,
-            "PowerShell Add-VpnConnection + rasdial (RAS/IKEv2)",
+            BackendReadiness::Ready,
+            "PowerShell Add-VpnConnection + rasdial (RAS/IKEv2); JSON or mobileconfig",
             "Windows RAS (built-in)",
         ),
         ("windows", "V2RAY") => (
-            BackendReadiness::Planned,
-            "spawn xray.exe run -c (optional sidecar)",
+            BackendReadiness::Ready,
+            "spawn xray.exe run -c (JSON or vmess://); optional system/sidecar binary",
             "Xray/V2Ray binary (optional download)",
         ),
         ("windows", "SOFTETHER") => (
-            BackendReadiness::Planned,
-            "vpncmd.exe SoftEther client account",
+            BackendReadiness::Ready,
+            "vpncmd.exe AccountCreate/AccountConnect (JSON or SoftEther .vpn text)",
             "SoftEther VPN Client (system)",
         ),
         ("windows", "OPENCONNECT") => (
-            BackendReadiness::Planned,
-            "openconnect.exe / optional sidecar",
+            BackendReadiness::Ready,
+            "openconnect.exe --passwd-on-stdin (profile server=/user=/password=); optional binary",
             "OpenConnect (optional)",
         ),
         // ── macOS (IPC stubs → Packet Tunnel companion; not live until appex linked) ──
@@ -164,13 +164,13 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             "strongswan or NM (system)",
         ),
         ("linux", "V2RAY") => (
-            BackendReadiness::Planned,
-            "xray run -c (optional sidecar)",
+            BackendReadiness::Ready,
+            "xray/v2ray run -c when binary present (JSON config; no sudo required for local proxy)",
             "Xray binary (optional)",
         ),
         ("linux", "OPENCONNECT") => (
-            BackendReadiness::Planned,
-            "detect openconnect; argv/auth mapping planned (no password hang)",
+            BackendReadiness::Ready,
+            "openconnect --passwd-on-stdin when password present; refuses interactive hang",
             "openconnect (system)",
         ),
         ("linux", "SOFTETHER") => (
@@ -215,17 +215,17 @@ mod tests {
         assert_eq!(caps.len(), 6);
         #[cfg(windows)]
         {
-            let wg = caps.iter().find(|c| c.id == "WIREGUARD").unwrap();
-            assert_eq!(wg.readiness, "ready");
-            let ovpn = caps.iter().find(|c| c.id == "OPENVPN").unwrap();
-            assert_eq!(ovpn.readiness, "ready");
+            for id in ALL_PROTOCOLS {
+                let c = caps.iter().find(|c| c.id == *id).unwrap();
+                assert_eq!(c.readiness, "ready", "{id}");
+            }
         }
         #[cfg(target_os = "linux")]
         {
-            let wg = caps.iter().find(|c| c.id == "WIREGUARD").unwrap();
-            assert_eq!(wg.readiness, "ready");
-            let ovpn = caps.iter().find(|c| c.id == "OPENVPN").unwrap();
-            assert_eq!(ovpn.readiness, "ready");
+            for id in ["WIREGUARD", "OPENVPN", "OPENCONNECT", "V2RAY"] {
+                let c = caps.iter().find(|c| c.id == id).unwrap();
+                assert_eq!(c.readiness, "ready", "{id}");
+            }
         }
     }
 }

@@ -83,6 +83,8 @@ struct ManagerInner {
     status: VpnStatusSnapshot,
     tunnel: Option<TunnelSession>,
     heartbeat_stop: Option<Arc<AtomicBool>>,
+    /// Servers from the last successful `.andvpn` import (preferred over demo).
+    imported_servers: Vec<AndVpnServerInfo>,
 }
 
 pub struct VpnManager {
@@ -96,6 +98,7 @@ impl Default for VpnManager {
                 status: VpnStatusSnapshot::default(),
                 tunnel: None,
                 heartbeat_stop: None,
+                imported_servers: Vec::new(),
             }),
         }
     }
@@ -143,75 +146,45 @@ impl VpnManager {
     }
 
     pub fn list_servers(&self) -> DemoServersResponse {
-        // Demo placeholder only — real locations come from an imported `.andvpn`
-        // (or v2 API hydrate). Do not treat these as live dashboard inventory.
+        // Prefer servers embedded in the last imported `.andvpn` (same as
+        // Windows/Android). Optionally try the public client API; Clerk often
+        // redirects unauthenticated callers, so failure falls through.
+        {
+            let guard = self.inner.lock();
+            if !guard.imported_servers.is_empty() {
+                return DemoServersResponse {
+                    servers: guard.imported_servers.clone(),
+                };
+            }
+        }
+
+        if let Some(live) = fetch_client_servers() {
+            return DemoServersResponse { servers: live };
+        }
+
+        // Demo placeholder only — real locations come from an imported `.andvpn`.
         DemoServersResponse {
-            servers: vec![
-                AndVpnServerInfo {
-                    id: "sg-1".into(),
-                    name: "Singapore".into(),
-                    location: "Singapore".into(),
-                    region: "apac".into(),
-                    flag: "sg".into(),
-                    endpoint: Some("vs.andgroupco.com".into()),
-                    load: 22,
-                    protocols: vec![
-                        "WIREGUARD".into(),
-                        "OPENVPN".into(),
-                        "V2RAY".into(),
-                        "IPSEC".into(),
-                        "SOFTETHER".into(),
-                        "OPENCONNECT".into(),
-                    ],
-                    is_current: true,
-                },
-                AndVpnServerInfo {
-                    id: "us-east-1".into(),
-                    name: "US East".into(),
-                    location: "New York".into(),
-                    region: "americas".into(),
-                    flag: "us".into(),
-                    endpoint: Some("us-east.andgroupco.com".into()),
-                    load: 48,
-                    protocols: vec![
-                        "WIREGUARD".into(),
-                        "OPENVPN".into(),
-                        "IPSEC".into(),
-                        "V2RAY".into(),
-                    ],
-                    is_current: false,
-                },
-                AndVpnServerInfo {
-                    id: "de-1".into(),
-                    name: "Frankfurt".into(),
-                    location: "Germany".into(),
-                    region: "eu".into(),
-                    flag: "de".into(),
-                    endpoint: Some("de.andgroupco.com".into()),
-                    load: 35,
-                    protocols: vec![
-                        "WIREGUARD".into(),
-                        "OPENVPN".into(),
-                        "IPSEC".into(),
-                        "OPENCONNECT".into(),
-                    ],
-                    is_current: false,
-                },
-            ],
+            servers: demo_placeholder_servers(),
         }
     }
 
     pub fn import_config(&self, req: ImportRequest) -> ImportResult {
         match parse_and_resolve(&req.raw) {
-            Ok(parsed) => ImportResult {
-                ok: true,
-                message: format!(
-                    "Imported ({}) with {} protocol(s).",
-                    parsed.source,
-                    parsed.config.protocols.len()
-                ),
-                config: Some(parsed.config),
-            },
+            Ok(parsed) => {
+                {
+                    let mut guard = self.inner.lock();
+                    guard.imported_servers = parsed.config.servers.clone();
+                }
+                ImportResult {
+                    ok: true,
+                    message: format!(
+                        "Imported ({}) with {} protocol(s).",
+                        parsed.source,
+                        parsed.config.protocols.len()
+                    ),
+                    config: Some(parsed.config),
+                }
+            }
             Err(err) => ImportResult {
                 ok: false,
                 message: err.to_string(),
@@ -399,5 +372,111 @@ impl VpnManager {
             status: guard.status.to_dto(),
         }
     }
+}
+
+fn demo_placeholder_servers() -> Vec<AndVpnServerInfo> {
+    vec![
+        AndVpnServerInfo {
+            id: "vs.andgroupco.com".into(),
+            name: "Primary Server".into(),
+            location: "vs.andgroupco.com".into(),
+            region: "global".into(),
+            flag: "sg".into(),
+            endpoint: Some("vs.andgroupco.com".into()),
+            load: 0,
+            protocols: vec![
+                "WIREGUARD".into(),
+                "OPENVPN".into(),
+                "V2RAY".into(),
+                "IPSEC".into(),
+                "SOFTETHER".into(),
+                "OPENCONNECT".into(),
+            ],
+            is_current: true,
+        },
+    ]
+}
+
+/// Best-effort live list. Returns None when Clerk redirects / auth is required.
+fn fetch_client_servers() -> Option<Vec<AndVpnServerInfo>> {
+    use super::models::{BASE_URL, USER_AGENT};
+    let client = reqwest::blocking::Client::builder()
+        .user_agent(USER_AGENT)
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(8))
+        .build()
+        .ok()?;
+    let url = format!("{BASE_URL}/api/client/servers");
+    let res = client.get(&url).header("Accept", "application/json").send().ok()?;
+    let status = res.status().as_u16();
+    if !(200..300).contains(&status) {
+        return None;
+    }
+    let body = res.text().ok()?;
+    #[derive(serde::Deserialize)]
+    struct ApiServer {
+        id: String,
+        name: String,
+        #[serde(default)]
+        location: String,
+        #[serde(default)]
+        region: String,
+        #[serde(default)]
+        endpoint: Option<String>,
+        #[serde(default)]
+        load: i32,
+        #[serde(default)]
+        flag: Option<String>,
+        #[serde(default)]
+        protocols: serde_json::Value,
+    }
+    #[derive(serde::Deserialize)]
+    struct Envelope {
+        #[serde(default)]
+        servers: Vec<ApiServer>,
+    }
+    let env: Envelope = serde_json::from_str(&body).ok()?;
+    if env.servers.is_empty() {
+        return None;
+    }
+    Some(
+        env.servers
+            .into_iter()
+            .enumerate()
+            .map(|(i, s)| {
+                let protocols = match s.protocols {
+                    serde_json::Value::Array(arr) => arr
+                        .iter()
+                        .filter_map(|v| v.as_str().map(|s| s.to_ascii_uppercase()))
+                        .collect(),
+                    serde_json::Value::Object(map) => map
+                        .iter()
+                        .filter(|(_, v)| !v.is_null())
+                        .map(|(k, _)| match k.to_ascii_lowercase().as_str() {
+                            "wireguard" => "WIREGUARD".into(),
+                            "openvpn" => "OPENVPN".into(),
+                            "ipsec" => "IPSEC".into(),
+                            "softether" => "SOFTETHER".into(),
+                            "openconnect" => "OPENCONNECT".into(),
+                            "v2ray" => "V2RAY".into(),
+                            other => other.to_ascii_uppercase(),
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                AndVpnServerInfo {
+                    id: s.id,
+                    name: s.name,
+                    location: s.location,
+                    region: s.region,
+                    flag: s.flag.unwrap_or_else(|| "un".into()),
+                    endpoint: s.endpoint,
+                    load: s.load,
+                    protocols,
+                    is_current: i == 0,
+                }
+            })
+            .collect(),
+    )
 }
 

@@ -21,6 +21,11 @@ Thumbs.db
 .env.*
 !.env.example
 
+# Local VPN test configs pulled from hostingervps / API (may contain secrets)
+test-configs/
+*.andvpn
+!fixtures/**/*.andvpn
+
 # Tauri / Rust
 src-tauri/target/
 src-tauri/gen/schemas/

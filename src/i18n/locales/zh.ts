@@ -18,6 +18,8 @@ export default {
       "AndVPN 是元客户端：导入多协议 .andvpn，再选择 WireGuard / OpenVPN / V2Ray / IKEv2 / SoftEther / OpenConnect。",
     plannedBanner:
       "本系统上 {protocol} 辅助尚未完成 — 连接时会说明缺少的系统引擎 / Network Extension。",
+    engineMissingBanner:
+      "{protocol} 已接入 — 若连接提示缺少引擎，请安装系统客户端或可选 sidecar。",
     liveBanner: "系统隧道已建立。",
     needConfig: "请先在设置中导入 .andvpn，确保所选协议有配置。",
     protocol: "协议",
@@ -27,7 +29,8 @@ export default {
   },
   servers: {
     title: "节点",
-    subtitle: "未导入前为演示列表；真实节点来自仪表盘 .andvpn / API。",
+    subtitle:
+      "节点来自已导入的 .andvpn（仪表盘打包）。未导入时尝试公开 API，否则显示主节点占位。",
     load: "负载",
     current: "当前",
     empty: "暂无服务器 — 请在设置中导入配置。",

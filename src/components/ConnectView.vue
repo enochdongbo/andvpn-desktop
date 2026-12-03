@@ -56,6 +56,15 @@ const banner = computed(() => {
       protocol: protoLabel(props.protocol),
     });
   }
+  if (
+    props.capability?.readiness === "ready" &&
+    props.status.stub &&
+    props.status.state !== "failed"
+  ) {
+    return t("connect.engineMissingBanner", {
+      protocol: protoLabel(props.protocol),
+    });
+  }
   if (props.status.stub) {
     return t("connect.stubBanner");
   }
