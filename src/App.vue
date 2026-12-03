@@ -316,7 +316,8 @@ async function toggleConnect() {
     deviceToken: cfg?.connection?.fetchToken ?? null,
     config: blob,
   });
-  status.value = result.status;
+  const msg = vpnApi.sanitizeConnectMessage(result.status.message ?? result.message, t);
+  status.value = { ...result.status, message: msg };
 }
 
 function selectServer(id: string) {

@@ -98,32 +98,32 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
         // ── Windows ──────────────────────────────────────────────
         ("windows", "WIREGUARD") => (
             BackendReadiness::Ready,
-            "elevate wireguard.exe /installtunnelservice (Wintun); bundled/app-data first",
-            "WireGuard (bundled / app-data / system / first-connect download)",
+            "AndVPN Helper installs the tunnel service (one AndVPN UAC); bundled/app-data engine",
+            "AndVPN WireGuard engine (bundled / app-data / first-connect download)",
         ),
         ("windows", "OPENVPN") => (
             BackendReadiness::Ready,
-            "elevate openvpn.exe --config --log (TAP/Wintun); wait for Initialization Sequence Completed",
-            "OpenVPN Community (bundled / app-data / system / first-connect download)",
+            "AndVPN Helper starts the tunnel engine (one AndVPN UAC); no OpenVPN app prompt",
+            "AndVPN OpenVPN engine (bundled / app-data / first-connect download)",
         ),
         ("windows", "IPSEC") => (
             BackendReadiness::Ready,
-            "PowerShell Add-VpnConnection + rasdial (RAS/IKEv2); JSON or mobileconfig",
+            "AndVPN Helper configures Windows RAS/IKEv2; JSON or mobileconfig",
             "Windows RAS (built-in)",
         ),
         ("windows", "V2RAY") => (
             BackendReadiness::Ready,
-            "spawn xray.exe run -c (JSON or vmess://); bundled/app-data first",
-            "Xray/V2Ray (bundled / app-data / system / first-connect download)",
+            "AndVPN starts bundled Xray (JSON or vmess://); app-data first",
+            "AndVPN Xray engine (bundled / app-data / first-connect download)",
         ),
         ("windows", "SOFTETHER") => (
             BackendReadiness::Ready,
-            "vpncmd.exe AccountCreate/AccountConnect (JSON or SoftEther .vpn text)",
+            "AndVPN Helper drives SoftEther client commands",
             "SoftEther VPN Client (system)",
         ),
         ("windows", "OPENCONNECT") => (
             BackendReadiness::Ready,
-            "openconnect.exe --passwd-on-stdin (profile server=/user=/password=); optional binary",
+            "AndVPN Helper starts OpenConnect (hidden); optional binary",
             "OpenConnect (optional)",
         ),
         // ── macOS (IPC stubs → Packet Tunnel companion; not live until appex linked) ──

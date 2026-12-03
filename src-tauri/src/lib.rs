@@ -4,10 +4,13 @@ mod vpn;
 use tauri::webview::{PermissionKind, PermissionResponse};
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use vpn::{
-    AndVpnConfig, ConnectRequest, ConnectResult, DemoServersResponse, ImportRequest, ImportResult,
-    OpenFilePayload, ProfilesResult, ProfilesState, ProtocolsResponse, VpnManager,
+    helper_status, AndVpnConfig, ConnectRequest, ConnectResult, DemoServersResponse, ImportRequest,
+    ImportResult, OpenFilePayload, ProfilesResult, ProfilesState, ProtocolsResponse, VpnManager,
     VpnStatusSnapshotDto,
 };
+
+/// Re-export so `main` can start the elevated helper before the UI.
+pub use vpn::helper::try_run_as_helper;
 
 /// Event the UI listens to for files opened via a (second) launch.
 const OPEN_FILE_EVENT: &str = "andvpn://open-file";
@@ -70,6 +73,31 @@ fn vpn_launch_file() -> Option<OpenFilePayload> {
     launch::read_import_file(&path).ok()
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct HelperStatusDto {
+    status: String,
+    label: String,
+}
+
+#[tauri::command]
+fn vpn_helper_status() -> HelperStatusDto {
+    let s = helper_status();
+    HelperStatusDto {
+        status: s.as_str().into(),
+        label: s.label_en().into(),
+    }
+}
+
+#[tauri::command]
+fn vpn_helper_install() -> Result<HelperStatusDto, String> {
+    #[cfg(windows)]
+    {
+        vpn::helper::ensure_helper().map_err(|e| vpn::helper::sanitize_user_error(&e))?;
+    }
+    Ok(vpn_helper_status())
+}
+
 /// Bring the one-and-only main window to the front.
 fn focus_main_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
@@ -130,7 +158,9 @@ pub fn run() {
             vpn_profile_add,
             vpn_profile_select,
             vpn_profile_remove,
-            vpn_launch_file
+            vpn_launch_file,
+            vpn_helper_status,
+            vpn_helper_install
         ])
         .build(tauri::generate_context!())
         .expect("error while building AndVPN desktop")

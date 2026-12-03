@@ -1,17 +1,22 @@
-//! Windows WireGuard via elevated `wireguard.exe /installtunnelservice`.
-//! Mirrors `andvpn-windows` `WireGuardTunnelStub`.
-//! Prefers bundled / app-data engines, then system PATH; may download on first connect.
+//! Windows WireGuard tunnel via **AndVPN Helper** + bundled/app-data engine.
+//! Never elevates `wireguard.exe` directly (no WireGuard-branded UAC).
 
 use super::windows_common::run_elevated_wait;
 use super::{
     is_wireguard_config, BackendError, ConnectParams, TunnelSession, VpnBackend,
 };
 use crate::vpn::engines;
+use crate::vpn::helper::sanitize_user_error;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Default)]
 pub struct WindowsWireGuardBackend;
@@ -39,9 +44,9 @@ impl VpnBackend for WindowsWireGuardBackend {
 
         let args = format!("/installtunnelservice \"{}\"", path.display());
         match run_elevated_wait(&exe, &args) {
-            Ok(()) => {
+                    Ok(()) => {
                 if wait_for_tunnel_service(&tunnel_name, Duration::from_secs(30)) {
-                    let mut message = "WireGuard tunnel is up.".to_string();
+                    let mut message = "Tunnel is up.".to_string();
                     if let Some(note) = install_note {
                         message = format!("{note} {message}");
                     }
@@ -51,25 +56,26 @@ impl VpnBackend for WindowsWireGuardBackend {
                         config_path: Some(path.display().to_string()),
                         log_path: None,
                         process_id: None,
-                        message,
+                        message: if message.contains("WireGuard") {
+                            message.replace("WireGuard tunnel is up.", "Tunnel is up.")
+                        } else {
+                            message
+                        },
                         live: true,
                     })
                 } else {
                     let _ = try_uninstall(&exe, &tunnel_name);
                     let _ = fs::remove_file(&path);
-                    Err(BackendError::message(format!(
-                        "WireGuard was started, but its tunnel service did not become ready. \
-                         Check that elevation was approved. Config: {}",
-                        path.display()
-                    )))
+                    Err(BackendError::message(
+                        "AndVPN started the tunnel engine, but the network adapter did not become ready. \
+                         Open Settings → AndVPN Helper, approve permission if needed, then try again.",
+                    ))
                 }
             }
-            Err(err) => Err(BackendError::message(format!(
-                "Could not start elevated WireGuard ({err}).\n\nConfig saved at:\n{}\n\nRun manually:\n  \"{}\" {}",
-                path.display(),
-                exe.display(),
-                args
-            ))),
+            Err(err) => {
+                let _ = fs::remove_file(&path);
+                Err(BackendError::message(sanitize_user_error(&err)))
+            }
         }
     }
 
@@ -92,7 +98,7 @@ impl VpnBackend for WindowsWireGuardBackend {
 fn try_uninstall(exe: &Path, tunnel_name: &str) -> Result<(), BackendError> {
     let args = format!("/uninstalltunnelservice \"{tunnel_name}\"");
     run_elevated_wait(exe, &args)
-        .map_err(|e| BackendError::message(format!("Could not uninstall WireGuard tunnel: {e}")))
+        .map_err(|e| BackendError::message(sanitize_user_error(&e)))
 }
 
 fn unique_tunnel_name() -> String {
@@ -115,10 +121,13 @@ fn wait_for_tunnel_service(tunnel_name: &str, timeout: Duration) -> bool {
 }
 
 fn service_list_contains(tunnel_name: &str) -> bool {
-    let output = Command::new("sc.exe")
-        .args(["query", "type=", "service", "state=", "all"])
-        .output();
-    match output {
+    let mut cmd = Command::new("sc.exe");
+    cmd.args(["query", "type=", "service", "state=", "all"]);
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    match cmd.output() {
         Ok(out) => {
             let text = String::from_utf8_lossy(&out.stdout);
             text.to_ascii_lowercase()

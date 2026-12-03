@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::protocols::ProtocolCapability;
 
 pub const BASE_URL: &str = "https://vpn.andgroupco.com";
-pub const USER_AGENT: &str = "AndVPN-Desktop/0.1.6";
+pub const USER_AGENT: &str = "AndVPN-Desktop/0.1.7";
 pub const CONFIG_VERSION: i32 = 1;
 pub const MANIFEST_VERSION: i32 = 2;
 

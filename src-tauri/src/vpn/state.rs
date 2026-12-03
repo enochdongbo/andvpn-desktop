@@ -487,7 +487,7 @@ impl VpnManager {
                 guard.heartbeat_stop = None;
                 guard.stats_stop = None;
                 guard.tunnel = None;
-                let message = err.to_string();
+                let message = super::helper::sanitize_user_error(&err.to_string());
                 guard.status = VpnStatusSnapshot {
                     state: ConnState::Failed,
                     protocol: Some(req.protocol),

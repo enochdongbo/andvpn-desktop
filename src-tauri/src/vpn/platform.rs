@@ -34,10 +34,10 @@ pub mod linux {
         "Shell out to wireguard-tools, openvpn, NetworkManager, or optional xray sidecars.";
 }
 
-/// Windows: elevate system engines (WireGuard, OpenVPN Community, RAS, SoftEther, Xray).
+/// Windows: one AndVPN Helper elevation; engines run as children (no product UAC).
 #[cfg(windows)]
 pub mod windows {
     #[allow(dead_code)] // documented boundary for agents / future installers
     pub const HELPER_NOTE: &str =
-        "Elevate wireguard.exe / openvpn.exe / rasdial / vpncmd / xray — prefer app-data sidecars; base NSIS stays lean.";
+        "AndVPN Helper (one AndVPN-branded UAC) owns tunnel engines via localhost IPC; prefer app-data sidecars; base NSIS stays lean.";
 }

@@ -22,8 +22,8 @@ Windows Authenticode signing is optional in CI (Azure Trusted Signing or org PFX
 1. Download the `*-setup.exe` from the latest release.
 2. Run the installer (Windows x64; WebView2 is usually already present).
 3. From the AndVPN dashboard, download your multi-protocol **`.andvpn`** and import it in **Profiles** (file, paste / `andvpn://`, QR scan, or QR image upload).
-4. Pick **WireGuard** / **OpenVPN** / **V2Ray** → Connect → approve UAC.
-5. Engines are **not** required to be pre-installed. AndVPN looks for bundled / app-data sidecars first, then system PATH. On first connect it can download WireGuard (~8–12 MB), OpenVPN (~5 MB), or Xray (~15–25 MB) into app data. You can still use a system install if you already have one.
+4. Pick **WireGuard** / **OpenVPN** / **V2Ray** → Connect. Windows may ask **once** to allow **AndVPN** (AndVPN Helper) — never to open the WireGuard or OpenVPN apps, and never a PowerShell window.
+5. Engines stay internal. AndVPN uses bundled / app-data copies first (optional first-connect download into app data). You do **not** need the official WireGuard or OpenVPN GUI installed.
 
 CI builds the NSIS installer on `v*` tags (or `workflow_dispatch` with a matching tag). Pushing `v0.1.0` publishes the release when Actions succeeds.
 
@@ -31,8 +31,8 @@ CI builds the NSIS installer on `v*` tags (or `workflow_dispatch` with a matchin
 
 | Protocol | Windows now | Notes |
 |---|---|---|
-| **WIREGUARD** | **Ready** | Elevate `wireguard.exe /installtunnelservice` |
-| **OPENVPN** | **Ready** | Elevate Community `openvpn.exe` + log wait |
+| **WIREGUARD** | **Ready** | AndVPN Helper + bundled/app-data engine (one AndVPN UAC) |
+| **OPENVPN** | **Ready** | AndVPN Helper + bundled/app-data engine (one AndVPN UAC) |
 | **IPSEC / IKEv2** | **Ready** | Windows RAS (`Add-VpnConnection` + `rasdial`) |
 | **V2RAY** | **Ready** | Optional `xray.exe` / `v2ray.exe` |
 | **SOFTETHER** | **Ready** | SoftEther Client `vpncmd.exe` |
@@ -85,7 +85,7 @@ npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis
 ### Quick test (Windows WireGuard)
 
 1. Profiles → import multi-protocol `.andvpn` **or** a WG `.conf`.
-2. Connect → approve UAC (first run may download the WireGuard engine into app data).
+2. Connect → approve **AndVPN** once if Windows asks for the network helper (first run may also download an AndVPN engine into app data).
 3. Status shows live tunnel (`stub: false`) with Duration + RX/TX rates.
 
 ### Quick test (Windows OpenVPN)

@@ -160,8 +160,10 @@ fn find_bundled_or_appdata(kind: EngineKind, names: &[&str]) -> Option<PathBuf> 
 }
 
 pub fn find_wireguard_exe() -> Option<PathBuf> {
+    // Prefer AndVPN-owned copies. System Program Files is last resort only
+    // (never required; never elevated directly — AndVPN Helper owns that).
     find_bundled_or_appdata(EngineKind::WireGuard, &["wireguard.exe"])
-        .or_else(|| find_on_system(&["wireguard.exe"], &["WireGuard"]))
+        .or_else(|| find_on_system(&["wireguard.exe"], &["AndVPN\\engines\\wireguard", "WireGuard"]))
 }
 
 pub fn find_wg_exe() -> Option<PathBuf> {
@@ -173,19 +175,29 @@ pub fn find_wg_exe() -> Option<PathBuf> {
         }
     }
     find_bundled_or_appdata(EngineKind::WireGuard, &["wg.exe"])
-        .or_else(|| find_on_system(&["wg.exe"], &["WireGuard"]))
+        .or_else(|| find_on_system(&["wg.exe"], &["AndVPN\\engines\\wireguard", "WireGuard"]))
 }
 
 pub fn find_openvpn_exe() -> Option<PathBuf> {
-    find_bundled_or_appdata(EngineKind::OpenVpn, &["openvpn.exe"])
-        .or_else(|| find_on_system(&["openvpn.exe"], &["OpenVPN\\bin", "OpenVPN"]))
+    find_bundled_or_appdata(EngineKind::OpenVpn, &["openvpn.exe"]).or_else(|| {
+        find_on_system(
+            &["openvpn.exe"],
+            &["AndVPN\\engines\\openvpn", "OpenVPN\\bin", "OpenVPN"],
+        )
+    })
 }
 
 pub fn find_xray_exe() -> Option<PathBuf> {
     find_bundled_or_appdata(EngineKind::Xray, &["xray.exe", "v2ray.exe"]).or_else(|| {
         find_on_system(
             &["xray.exe", "v2ray.exe"],
-            &["Xray", "v2ray", "Xray-core", "v2ray-core"],
+            &[
+                "AndVPN\\engines\\xray",
+                "Xray",
+                "v2ray",
+                "Xray-core",
+                "v2ray-core",
+            ],
         )
     })
 }
@@ -230,7 +242,7 @@ fn download_file(url: &str, dest: &Path) -> Result<(), String> {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
     let client = reqwest::blocking::Client::builder()
-        .user_agent("AndVPN-Desktop/0.1.6")
+        .user_agent("AndVPN-Desktop/0.1.7")
         .timeout(std::time::Duration::from_secs(180))
         .build()
         .map_err(|e| e.to_string())?;
@@ -262,31 +274,29 @@ fn download_and_extract_msi(
     fs::create_dir_all(&extract_dir).map_err(|e| e.to_string())?;
 
     let msi = dest_dir.join(format!("{}.msi", kind.dir_name()));
-    set_install_note(format!(
-        "Downloading {} engine for first use (~size varies; kept under app data)…",
-        kind.display()
-    ));
+    set_install_note("Downloading AndVPN network engine for first use…");
     download_file(url, &msi)?;
 
-    set_install_note(format!(
-        "Extracting {} engine into AndVPN app data…",
-        kind.display()
-    ));
+    set_install_note("Preparing AndVPN network engine…");
     // Administrative install extracts files without registering the product.
-    let status = Command::new("msiexec")
-        .args([
-            "/a",
-            &msi.display().to_string(),
-            "/qn",
-            &format!("TARGETDIR={}", extract_dir.display()),
-        ])
+    let mut cmd = Command::new("msiexec");
+    cmd.args([
+        "/a",
+        &msi.display().to_string(),
+        "/qn",
+        &format!("TARGETDIR={}", extract_dir.display()),
+    ]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let status = cmd
         .status()
-        .map_err(|e| format!("msiexec failed: {e}"))?;
+        .map_err(|e| format!("Could not prepare AndVPN engine: {e}"))?;
     if !status.success() {
         return Err(format!(
-            "Could not extract {} MSI (msiexec exit {status}). \
-             You can also drop {} into {} manually.",
-            kind.display(),
+            "Could not prepare AndVPN network engine. Drop {} into {} and retry.",
             must_contain.join(" / "),
             dest_dir.display()
         ));
@@ -296,18 +306,15 @@ fn download_and_extract_msi(
         // Some MSIs nest deeply — walk a bit.
         if walk_find(&extract_dir, must_contain).is_none() {
             return Err(format!(
-                "{} MSI extracted but {} was not found. Drop the binary into {}.",
-                kind.display(),
+                "AndVPN engine extract finished but {} was not found. Drop the binary into {}.",
                 must_contain.join(" / "),
                 dest_dir.display()
             ));
         }
     }
 
-    set_install_note(format!(
-        "{} engine ready (portable under app data).",
-        kind.display()
-    ));
+    set_install_note("AndVPN network engine ready.");
+    let _ = kind; // kept for dest path
     Ok(())
 }
 
@@ -323,42 +330,38 @@ fn download_and_extract_zip(
     fs::create_dir_all(&dest_dir).map_err(|e| e.to_string())?;
     let zip_path = dest_dir.join(format!("{}.zip", kind.dir_name()));
 
-    set_install_note(format!(
-        "Downloading {} engine for first use…",
-        kind.display()
-    ));
+    set_install_note("Downloading AndVPN network engine for first use…");
     download_file(url, &zip_path)?;
 
-    set_install_note(format!("Extracting {}…", kind.display()));
+    set_install_note("Preparing AndVPN network engine…");
     let dest_lit = ps_quote(&dest_dir.display().to_string());
     let zip_lit = ps_quote(&zip_path.display().to_string());
     let script = format!(
         "Expand-Archive -LiteralPath {zip_lit} -DestinationPath {dest_lit} -Force"
     );
-    let output = Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-        .output()
-        .map_err(|e| e.to_string())?;
+    let mut cmd = Command::new("powershell");
+    cmd.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let output = cmd.output().map_err(|e| e.to_string())?;
     if !output.status.success() {
-        return Err(format!(
-            "Could not extract {} zip: {}",
-            kind.display(),
-            String::from_utf8_lossy(&output.stderr)
-        ));
+        return Err(
+            "Could not prepare AndVPN network engine. Check disk space and retry.".into(),
+        );
     }
 
     if walk_find(&dest_dir, must_contain).is_none() {
         return Err(format!(
-            "{} zip extracted but {} was not found under {}.",
-            kind.display(),
+            "AndVPN engine extract finished but {} was not found under {}.",
             must_contain.join(" / "),
             dest_dir.display()
         ));
     }
-    set_install_note(format!(
-        "{} engine ready (portable under app data).",
-        kind.display()
-    ));
+    set_install_note("AndVPN network engine ready.");
+    let _ = kind;
     Ok(())
 }
 

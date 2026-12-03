@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.7
+
+- **AndVPN Helper (Windows)** — one AndVPN-branded elevation installs a privileged helper that owns WireGuard/OpenVPN/Xray process control over localhost IPC. Connect/Disconnect no longer runs `Start-Process -Verb RunAs` on `wireguard.exe` / `openvpn.exe` / PowerShell, so Windows never asks to “open WireGuard” or “allow OpenVPN” per connect.
+- **Bundled engines** — prefer AndVPN app-data / bundled copies; official GUI apps are never required. Child processes use `CREATE_NO_WINDOW` (no terminal flash).
+- **Sanitized Connect errors** — PowerShell stack traces, Program Files paths, and product-branded UAC cancel text collapse to short EN+zh AndVPN Helper copy.
+- **Settings → AndVPN Helper** — status Running / Needs permission / Unavailable, plus **Grant permission** for the one-time AndVPN UAC.
+
 ## 0.1.6
 
 - **Camera / QR** — WebView2 no longer shows `http://tauri.localhost` for camera permission. AndVPN auto-grants camera in Rust and shows a branded AndVPN consent screen before starting the webcam. Clearer EN+zh errors (denied / in-use / missing); **Upload a QR image** remains the solid fallback.

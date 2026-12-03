@@ -41,19 +41,18 @@ pub enum BackendError {
     #[error("{protocol}: {detail}")]
     NotReady { protocol: String, detail: String },
     #[error(
-        "WireGuard engine was not found and could not be downloaded. Check your network, then retry. \
-         Or drop wireguard.exe into the AndVPN engines folder (app data)."
+        "AndVPN could not prepare its network engine. Check your network, then retry. \
+         Or place the engine binary under the AndVPN engines folder (app data)."
     )]
     WireGuardMissing,
     #[error(
-        "OpenVPN Community (openvpn.exe) was not found and could not be downloaded. \
-         OpenVPN Connect is a different client and cannot be controlled by AndVPN. \
-         Drop openvpn.exe into the AndVPN engines folder, or install OpenVPN Community."
+        "AndVPN could not prepare its OpenVPN-compatible engine. Check your network, then retry. \
+         Or place openvpn.exe under the AndVPN engines folder (app data)."
     )]
     OpenVpnMissing,
     #[error(
-        "Xray/V2Ray (xray.exe) was not found and could not be downloaded. \
-         Drop xray.exe into the AndVPN engines folder, or place it on PATH."
+        "AndVPN could not prepare its Xray engine. Check your network, then retry. \
+         Or place xray.exe under the AndVPN engines folder (app data)."
     )]
     XrayMissing,
     #[error(

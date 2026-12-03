@@ -1,14 +1,12 @@
-//! Windows OpenVPN via elevated Community `openvpn.exe`.
-//! Mirrors `andvpn-windows` `ProtocolTunnelService` OpenVPN path:
-//! prepare profile → UAC start → poll log for `Initialization Sequence Completed`.
-//! Prefers bundled / app-data engines, then system; may download on first connect.
-//! OpenVPN Connect is a different client and cannot be controlled by AndVPN.
+//! Windows OpenVPN tunnel via **AndVPN Helper** + bundled/app-data engine.
+//! Never elevates `openvpn.exe` directly (no OpenVPN-branded UAC).
 
 use super::windows_common::{
     elevated_taskkill, path_from_env, quote_arg, start_elevated_pid,
 };
 use super::{BackendError, ConnectParams, TunnelSession, VpnBackend};
 use crate::vpn::engines;
+use crate::vpn::helper::sanitize_user_error;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -50,7 +48,7 @@ impl VpnBackend for WindowsOpenVpnBackend {
             Ok(pid) => pid,
             Err(err) => {
                 cleanup_files(&config_path, &log_path);
-                return Err(BackendError::message(err));
+                return Err(BackendError::message(sanitize_user_error(&err)));
             }
         };
 
@@ -62,13 +60,11 @@ impl VpnBackend for WindowsOpenVpnBackend {
                 let detail = if last.is_empty() {
                     String::new()
                 } else {
-                    format!(" Last OpenVPN message: {last}")
+                    format!(" Last engine message: {last}")
                 };
-                let log_disp = log_path.display().to_string();
                 cleanup_files(&config_path, &log_path);
                 return Err(BackendError::message(format!(
-                    "OpenVPN did not establish a tunnel within {} seconds.{detail}\n\n\
-                     OpenVPN diagnostic log: {log_disp}",
+                    "AndVPN did not establish a tunnel within {} seconds.{detail}",
                     CONNECT_TIMEOUT.as_secs()
                 )));
             }
@@ -76,12 +72,9 @@ impl VpnBackend for WindowsOpenVpnBackend {
             if !process_alive(pid) {
                 let log = read_log(&log_path);
                 let failure = startup_failure(&log)
-                    .unwrap_or_else(|| "OpenVPN exited before connecting.".into());
-                let log_disp = log_path.display().to_string();
+                    .unwrap_or_else(|| "AndVPN tunnel engine exited before connecting.".into());
                 cleanup_files(&config_path, &log_path);
-                return Err(BackendError::message(format!(
-                    "{failure}\n\nOpenVPN diagnostic log: {log_disp}"
-                )));
+                return Err(BackendError::message(sanitize_user_error(&failure)));
             }
 
             let log = read_log(&log_path);
@@ -92,17 +85,14 @@ impl VpnBackend for WindowsOpenVpnBackend {
                     config_path: Some(config_path.display().to_string()),
                     log_path: Some(log_path.display().to_string()),
                     process_id: Some(pid),
-                    message: "OpenVPN tunnel connected.".into(),
+                    message: "Tunnel connected.".into(),
                     live: true,
                 });
             }
             if let Some(failure) = startup_failure(&log) {
                 let _ = elevated_taskkill(pid);
-                let log_disp = log_path.display().to_string();
                 cleanup_files(&config_path, &log_path);
-                return Err(BackendError::message(format!(
-                    "{failure}\n\nOpenVPN diagnostic log: {log_disp}"
-                )));
+                return Err(BackendError::message(sanitize_user_error(&failure)));
             }
 
             thread::sleep(Duration::from_millis(500));
@@ -113,9 +103,9 @@ impl VpnBackend for WindowsOpenVpnBackend {
         if let Some(pid) = session.process_id {
             if process_alive(pid) {
                 elevated_taskkill(pid).map_err(|e| {
-                    BackendError::message(format!(
-                        "Could not stop OpenVPN (pid {pid}): {e}. Retry after checking UAC."
-                    ))
+                    BackendError::message(sanitize_user_error(&format!(
+                        "Could not stop the AndVPN tunnel: {e}"
+                    )))
                 })?;
             }
         }
@@ -249,13 +239,13 @@ fn startup_failure(log: &str) -> Option<String> {
     let lower = log.to_ascii_lowercase();
     if lower.contains("auth_failed") {
         return Some(
-            "OpenVPN rejected the profile credentials or client certificate (AUTH_FAILED)."
+            "AndVPN rejected the profile credentials or client certificate (AUTH_FAILED)."
                 .into(),
         );
     }
     if lower.contains("options error:") {
         return Some(format!(
-            "OpenVPN rejected a profile option: {}",
+            "AndVPN rejected a profile option: {}",
             last_log_line(log)
         ));
     }
@@ -264,7 +254,7 @@ fn startup_failure(log: &str) -> Option<String> {
         || lower.contains("all tap-windows adapters")
     {
         return Some(format!(
-            "OpenVPN could not initialize the tunnel: {}",
+            "AndVPN could not initialize the tunnel: {}",
             last_log_line(log)
         ));
     }

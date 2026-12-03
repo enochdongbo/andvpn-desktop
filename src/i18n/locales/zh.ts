@@ -13,6 +13,8 @@ export default {
     connecting: "正在连接…",
     disconnecting: "正在断开…",
     failed: "连接失败",
+    helperNeeded:
+      "AndVPN 需要一次性权限以安装网络助手。请在 Windows 提示时批准 AndVPN，然后再次点击连接。",
     actionConnect: "连接",
     actionDisconnect: "断开",
     stubBanner:
@@ -82,7 +84,14 @@ export default {
       "跨平台桌面端（Tauri + Rust + Vue），覆盖 Windows / macOS / Linux。基于 AndVPN API 的元协议客户端，而非仅 WireGuard。",
     privileges: "权限",
     privilegesBody:
-      "Windows 提权调用隧道助手（内置或按需下载）；macOS 使用 Network Extension 伴侣；Linux 调用 wg-quick / openvpn / nmcli / xray。",
+      "Windows 创建真实隧道只需一次 AndVPN 网络助手权限（以 AndVPN 名义提示，不会要求打开 WireGuard / OpenVPN / PowerShell）。之后连接由助手静默完成。macOS 使用 Network Extension；Linux 使用 wg-quick / openvpn / nmcli / xray。",
+    helper: "AndVPN 网络助手",
+    helperHint: "由助手接管隧道进程，连接时不会要求打开 WireGuard、OpenVPN 或终端。",
+    helperRunning: "运行中",
+    helperNeedsPermission: "需要授权",
+    helperUnavailable: "不可用",
+    helperInstall: "授予权限",
+    helperGrantHint: "Windows 只会提示一次允许 AndVPN。请批准 AndVPN，而不是 WireGuard 或 OpenVPN。",
     privacy: "隐私政策",
     privacyHint: "了解 AndVPN 如何处理你的数据。",
     privacyOpen: "在浏览器中打开",

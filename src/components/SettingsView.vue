@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { localeTagFor } from "../services/expiry";
 import {
@@ -8,6 +8,7 @@ import {
   type LastCheck,
   type UpdatePhase,
 } from "../services/updateState";
+import * as vpnApi from "../services/vpnApi";
 import { BASE_URL, PRIVACY_POLICY_URL, type ProtocolCapability } from "../types/andvpn";
 import { setLocale, type AppLocale } from "../i18n";
 
@@ -26,6 +27,46 @@ const emit = defineEmits<{
 }>();
 
 const { t, locale } = useI18n();
+
+const helperStatus = ref<vpnApi.HelperStatusInfo>({
+  status: "unavailable",
+  label: "Unavailable",
+});
+const helperBusy = ref(false);
+
+const helperLabel = computed(() => {
+  switch (helperStatus.value.status) {
+    case "running":
+      return t("settings.helperRunning");
+    case "needs_permission":
+      return t("settings.helperNeedsPermission");
+    default:
+      return t("settings.helperUnavailable");
+  }
+});
+
+async function refreshHelper() {
+  try {
+    helperStatus.value = await vpnApi.getHelperStatus();
+  } catch {
+    helperStatus.value = { status: "unavailable", label: "Unavailable" };
+  }
+}
+
+async function grantHelper() {
+  helperBusy.value = true;
+  try {
+    helperStatus.value = await vpnApi.installHelper();
+  } catch {
+    await refreshHelper();
+  } finally {
+    helperBusy.value = false;
+  }
+}
+
+onMounted(() => {
+  void refreshHelper();
+});
 
 function choose(next: AppLocale) {
   setLocale(next);
@@ -109,6 +150,41 @@ const checkLabel = computed(() => {
         <span class="link-row__url">{{ PRIVACY_POLICY_URL }}</span>
         <span class="link-row__cta">{{ t("settings.privacyOpen") }} ↗</span>
       </button>
+    </div>
+
+    <div class="settings-block" data-testid="settings-helper">
+      <h3>{{ t("settings.helper") }}</h3>
+      <p>{{ t("settings.helperHint") }}</p>
+      <p class="update-status" role="status" data-testid="settings-helper-status">
+        {{ helperLabel }}
+      </p>
+      <p
+        v-if="helperStatus.status === 'needs_permission'"
+        class="update-status update-status--meta"
+      >
+        {{ t("settings.helperGrantHint") }}
+      </p>
+      <div class="update-row">
+        <button
+          v-if="helperStatus.status === 'needs_permission'"
+          type="button"
+          class="primary-btn primary-btn--inline"
+          :disabled="helperBusy"
+          data-testid="settings-helper-grant"
+          @click="grantHelper"
+        >
+          {{ t("settings.helperInstall") }}
+        </button>
+        <button
+          type="button"
+          class="lang-btn"
+          :disabled="helperBusy"
+          data-testid="settings-helper-refresh"
+          @click="refreshHelper"
+        >
+          {{ t("servers.load") }}
+        </button>
+      </div>
     </div>
 
     <div class="settings-block">

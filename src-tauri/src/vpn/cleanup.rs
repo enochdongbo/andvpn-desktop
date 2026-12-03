@@ -8,6 +8,12 @@
 
 use std::process::Command;
 
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
 const IKEV2_NAME: &str = "AndVPN-IKEv2";
 
 /// Markers that identify AndVPN Desktop session artifacts (not the Desktop strip).
@@ -72,8 +78,20 @@ fn uninstall_owned_wireguard_services() {
         }
     } else {
         for name in &names {
-            let _ = Command::new("sc.exe").args(["stop", name]).output();
-            let _ = Command::new("sc.exe").args(["delete", name]).output();
+            let mut stop = Command::new("sc.exe");
+            stop.args(["stop", name]);
+            #[cfg(windows)]
+            {
+                stop.creation_flags(CREATE_NO_WINDOW);
+            }
+            let _ = stop.output();
+            let mut del = Command::new("sc.exe");
+            del.args(["delete", name]);
+            #[cfg(windows)]
+            {
+                del.creation_flags(CREATE_NO_WINDOW);
+            }
+            let _ = del.output();
         }
     }
 }
@@ -116,9 +134,20 @@ Get-CimInstance Win32_Process | Where-Object {
   try { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } catch {}
 }
 "#;
-    let _ = Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .output();
+    let mut cmd = Command::new("powershell");
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-WindowStyle",
+        "Hidden",
+        "-Command",
+        script,
+    ]);
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let _ = cmd.output();
 }
 
 #[cfg(windows)]
@@ -128,9 +157,20 @@ fn disconnect_owned_ikev2() {
         "rasdial.exe '{name}' /disconnect 2>$null; \
          Remove-VpnConnection -Name '{name}' -Force -ErrorAction SilentlyContinue"
     );
-    let _ = Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-        .output();
+    let mut cmd = Command::new("powershell");
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-WindowStyle",
+        "Hidden",
+        "-Command",
+        &script,
+    ]);
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let _ = cmd.output();
 }
 
 /// True when a command line looks like AndVPN Desktop's (unit-tested).

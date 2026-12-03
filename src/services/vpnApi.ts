@@ -239,3 +239,52 @@ export async function disconnect(): Promise<ConnectResult> {
   }
   return invoke<ConnectResult>("vpn_disconnect");
 }
+
+export type HelperStatusInfo = {
+  status: "running" | "needs_permission" | "unavailable" | string;
+  label: string;
+};
+
+export async function getHelperStatus(): Promise<HelperStatusInfo> {
+  if (!isTauri()) {
+    return { status: "unavailable", label: "Unavailable" };
+  }
+  return invoke<HelperStatusInfo>("vpn_helper_status");
+}
+
+/** One-time AndVPN-branded elevation to start the network helper. */
+export async function installHelper(): Promise<HelperStatusInfo> {
+  if (!isTauri()) {
+    return { status: "unavailable", label: "Unavailable" };
+  }
+  return invoke<HelperStatusInfo>("vpn_helper_install");
+}
+
+/** Map backend error codes / EN strings to locale-aware Connect card copy. */
+export function sanitizeConnectMessage(
+  raw: string | null | undefined,
+  t: (key: string) => string,
+): string {
+  if (!raw) return t("connect.failed");
+  const lower = raw.toLowerCase();
+  if (
+    lower.includes("andvpn_helper_permission_needed") ||
+    lower.includes("one-time permission") ||
+    lower.includes("network helper") ||
+    lower.includes("一次性权限") ||
+    lower.includes("网络助手")
+  ) {
+    return t("connect.helperNeeded");
+  }
+  // Never show PowerShell / product paths in the Connect card.
+  if (
+    lower.includes("start-process") ||
+    lower.includes("categoryinfo") ||
+    lower.includes("wireguard.exe") ||
+    lower.includes("powershell") ||
+    lower.includes("run manually:")
+  ) {
+    return t("connect.helperNeeded");
+  }
+  return raw.length > 220 ? `${raw.slice(0, 220)}…` : raw;
+}

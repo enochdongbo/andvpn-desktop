@@ -122,9 +122,9 @@ impl VpnBackend for WindowsOpenConnectBackend {
                     .stderr(Stdio::null())
                     .spawn()
                     .map_err(|e| {
-                        BackendError::message(format!(
-                            "Could not start openconnect (UAC and non-elevated both failed): {e}"
-                        ))
+                        BackendError::message(crate::vpn::helper::sanitize_user_error(&format!(
+                            "Could not start AndVPN tunnel engine: {e}"
+                        )))
                     })?;
                 if let Some(mut stdin) = child.stdin.take() {
                     let _ = writeln!(stdin, "{}", profile.password);

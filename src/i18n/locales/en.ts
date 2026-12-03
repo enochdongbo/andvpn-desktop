@@ -13,6 +13,8 @@ export default {
     connecting: "Connecting…",
     disconnecting: "Disconnecting…",
     failed: "Connection failed",
+    helperNeeded:
+      "AndVPN needs one-time permission to install its network helper. Approve AndVPN when Windows asks, then tap Connect again.",
     actionConnect: "Connect",
     actionDisconnect: "Disconnect",
     stubBanner:
@@ -82,7 +84,16 @@ export default {
       "Cross-platform desktop (Tauri + Rust + Vue) for Windows, macOS, and Linux. Meta-protocol over the AndVPN API — not WireGuard-only.",
     privileges: "Privileges",
     privilegesBody:
-      "Windows elevates tunnel helpers (bundled or downloaded); macOS uses a Network Extension companion; Linux shells out to wg-quick / openvpn / nmcli / xray.",
+      "Windows needs one AndVPN Helper permission to create a real tunnel (AndVPN-branded, not WireGuard/OpenVPN/PowerShell). After that, Connect uses the helper quietly. macOS uses a Network Extension companion; Linux uses wg-quick / openvpn / nmcli / xray.",
+    helper: "AndVPN Helper",
+    helperHint:
+      "Owns network tunnel control so Connect never asks to open WireGuard, OpenVPN, or a terminal.",
+    helperRunning: "Running",
+    helperNeedsPermission: "Needs permission",
+    helperUnavailable: "Unavailable",
+    helperInstall: "Grant permission",
+    helperGrantHint:
+      "Windows will ask once to allow AndVPN. Approve AndVPN — not WireGuard or OpenVPN.",
     privacy: "Privacy Policy",
     privacyHint: "How AndVPN handles your data.",
     privacyOpen: "Open in browser",

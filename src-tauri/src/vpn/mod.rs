@@ -10,6 +10,7 @@ mod backend;
 mod cleanup;
 mod config_import;
 pub mod engines;
+pub mod helper;
 mod models;
 mod platform;
 mod profiles;
@@ -19,5 +20,6 @@ mod state;
 mod traffic;
 
 pub use cleanup::cleanup_owned_orphans;
+pub use helper::helper_status;
 pub use models::*;
 pub use state::VpnManager;

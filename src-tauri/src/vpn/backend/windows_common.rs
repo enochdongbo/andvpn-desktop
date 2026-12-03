@@ -1,8 +1,16 @@
-//! Shared Windows elevation helpers for system VPN engines.
-//! Engines stay external — this only shells out with UAC.
+//! Shared Windows helpers. Privileged work goes through **AndVPN Helper**
+//! (one AndVPN-branded UAC), never `Start-Process -Verb RunAs` on WireGuard/OpenVPN/PowerShell.
 
+use crate::vpn::helper::{
+    ensure_helper, kill_via_helper, run_via_helper, sanitize_user_error, start_via_helper,
+};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Search PATH then Program Files roots for an engine binary.
 pub fn find_executable(names: &[&str], program_dirs: &[&str]) -> Option<PathBuf> {
@@ -38,51 +46,38 @@ pub fn find_executable(names: &[&str], program_dirs: &[&str]) -> Option<PathBuf>
     None
 }
 
-/// Run PowerShell (optionally elevated via Start-Process RunAs) and wait.
+/// Run a short PowerShell script **without** elevation (hidden). Prefer helper for admin work.
 pub fn run_powershell(script: &str, elevated: bool) -> Result<(), String> {
     if elevated {
-        // UTF-16LE + Base64 — same as PowerShell -EncodedCommand.
-        let utf16: Vec<u8> = script.encode_utf16().flat_map(|c| c.to_le_bytes()).collect();
-        let encoded =
-            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &utf16);
-        let script_elev = format!(
-            "$ErrorActionPreference='Stop'; \
-             $args = @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand','{encoded}'); \
-             $p = Start-Process -FilePath powershell.exe -ArgumentList $args -Verb RunAs -Wait -PassThru; \
-             if ($null -eq $p) {{ exit 1 }}; exit $p.ExitCode"
+        // Route through AndVPN Helper: powershell.exe as a child of elevated helper
+        // (no second UAC, no visible console). Prefer avoiding this path.
+        ensure_helper().map_err(|e| sanitize_user_error(&e))?;
+        let encoded = {
+            let utf16: Vec<u8> = script.encode_utf16().flat_map(|c| c.to_le_bytes()).collect();
+            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &utf16)
+        };
+        let args = format!(
+            "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}"
         );
-        let output = Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-Command", &script_elev])
-            .output()
-            .map_err(|e| e.to_string())?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            Err(format!(
-                "elevated PowerShell exited {}: {}{}",
-                output.status,
-                stderr.trim(),
-                stdout.trim()
-            ))
-        }
+        run_via_helper(&PathBuf::from("powershell.exe"), &args)
+            .map_err(|e| sanitize_user_error(&e))
     } else {
-        let output = Command::new("powershell")
-            .args(["-NoProfile", "-NonInteractive", "-Command", script])
-            .output()
-            .map_err(|e| e.to_string())?;
+        let mut cmd = Command::new("powershell");
+        cmd.args(["-NoProfile", "-NonInteractive", "-Command", script]);
+        #[cfg(windows)]
+        {
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        let output = cmd.output().map_err(|e| e.to_string())?;
         if output.status.success() {
             Ok(())
         } else {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            Err(format!(
-                "PowerShell exited {}: {}{}",
+            Err(sanitize_user_error(&format!(
+                "system helper exited {}: {}{}",
                 output.status,
-                stderr.trim(),
-                stdout.trim()
-            ))
+                String::from_utf8_lossy(&output.stderr).trim(),
+                String::from_utf8_lossy(&output.stdout).trim()
+            )))
         }
     }
 }
@@ -103,9 +98,13 @@ pub fn unique_session_id() -> String {
 }
 
 pub fn process_alive(pid: u32) -> bool {
-    Command::new("tasklist")
-        .args(["/FI", &format!("PID eq {pid}"), "/NH"])
-        .output()
+    let mut cmd = Command::new("tasklist");
+    cmd.args(["/FI", &format!("PID eq {pid}"), "/NH"]);
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd.output()
         .ok()
         .map(|o| {
             let text = String::from_utf8_lossy(&o.stdout);
@@ -126,85 +125,23 @@ pub fn json_string_prop(content: &str, key: &str, fallback: &str) -> String {
     }
 }
 
-/// Run an elevated process and wait for exit (WireGuard service install/uninstall).
+/// Run a process via AndVPN Helper and wait (replaces elevated Start-Process).
 pub fn run_elevated_wait(exe: &Path, args: &str) -> Result<(), String> {
-    let exe_lit = ps_single_quoted(&exe.display().to_string());
-    let args_lit = ps_single_quoted(args);
-    let script = format!(
-        "Start-Process -FilePath {exe_lit} -ArgumentList {args_lit} -Verb RunAs -Wait"
-    );
-    let output = Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-        .output()
-        .map_err(|e| e.to_string())?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        Err(format!(
-            "elevated process exited {}: {}{}",
-            output.status,
-            stderr.trim(),
-            stdout.trim()
-        ))
-    }
+    ensure_helper().map_err(|e| sanitize_user_error(&e))?;
+    run_via_helper(&exe.to_path_buf(), args).map_err(|e| sanitize_user_error(&e))
 }
 
-/// Start an elevated long-running process (OpenVPN). Returns child PID after UAC.
-/// Does **not** wait for the process to exit.
+/// Start a long-running process via AndVPN Helper; returns PID (no per-connect UAC).
 pub fn start_elevated_pid(exe: &Path, args: &str, cwd: &Path) -> Result<u32, String> {
-    let exe_lit = ps_single_quoted(&exe.display().to_string());
-    let args_lit = ps_single_quoted(args);
-    let cwd_lit = ps_single_quoted(&cwd.display().to_string());
-    // PassThru after RunAs yields the elevated process once UAC is approved/cancelled.
-    let script = format!(
-        "$ErrorActionPreference='Stop'; \
-         try {{ \
-           $p = Start-Process -FilePath {exe_lit} -ArgumentList {args_lit} \
-             -WorkingDirectory {cwd_lit} -Verb RunAs -PassThru -WindowStyle Hidden; \
-           if ($null -eq $p) {{ Write-Error 'Start-Process returned no process (UAC cancelled?)'; exit 1 }}; \
-           Write-Output $p.Id \
-         }} catch {{ \
-           Write-Error $_.Exception.Message; exit 1 \
-         }}"
-    );
-    let output = Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-        .output()
-        .map_err(|e| e.to_string())?;
-    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    if !output.status.success() {
-        let msg = if stderr.to_ascii_lowercase().contains("canceled")
-            || stderr.to_ascii_lowercase().contains("cancelled")
-            || stderr.contains("1223")
-        {
-            "Administrator approval was cancelled. OpenVPN needs permission to configure the Windows tunnel adapter."
-                .to_string()
-        } else {
-            format!(
-                "elevated start failed {}: {}{}",
-                output.status,
-                stderr.trim(),
-                stdout
-            )
-        };
-        return Err(msg);
-    }
-    stdout
-        .lines()
-        .rev()
-        .find_map(|line| line.trim().parse::<u32>().ok())
-        .ok_or_else(|| {
-            format!("elevated start succeeded but no PID was returned (stdout={stdout:?})")
-        })
+    ensure_helper().map_err(|e| sanitize_user_error(&e))?;
+    start_via_helper(&exe.to_path_buf(), args, &cwd.to_path_buf())
+        .map_err(|e| sanitize_user_error(&e))
 }
 
-/// Elevate `taskkill` to stop an elevated VPN process tree.
+/// Stop a helper-started process tree (no UAC).
 pub fn elevated_taskkill(pid: u32) -> Result<(), String> {
-    let args = format!("/F /PID {pid} /T");
-    run_elevated_wait(Path::new("taskkill.exe"), &args)
+    ensure_helper().map_err(|e| sanitize_user_error(&e))?;
+    kill_via_helper(pid).map_err(|e| sanitize_user_error(&e))
 }
 
 pub fn ps_single_quoted(s: &str) -> String {
