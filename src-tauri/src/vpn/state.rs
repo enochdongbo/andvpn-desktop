@@ -10,6 +10,13 @@ use super::protocols::{all_capabilities, current_os};
 use super::session::SessionClient;
 use chrono::Utc;
 use parking_lot::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
+
+/// Default heartbeat cadence when the imported config does not specify one.
+const DEFAULT_HEARTBEAT_SECS: u64 = 60;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConnState {
@@ -75,6 +82,7 @@ impl VpnStatusSnapshot {
 struct ManagerInner {
     status: VpnStatusSnapshot,
     tunnel: Option<TunnelSession>,
+    heartbeat_stop: Option<Arc<AtomicBool>>,
 }
 
 pub struct VpnManager {
@@ -87,9 +95,39 @@ impl Default for VpnManager {
             inner: Mutex::new(ManagerInner {
                 status: VpnStatusSnapshot::default(),
                 tunnel: None,
+                heartbeat_stop: None,
             }),
         }
     }
+}
+
+fn stop_heartbeat(flag: &Option<Arc<AtomicBool>>) {
+    if let Some(stop) = flag {
+        stop.store(true, Ordering::SeqCst);
+    }
+}
+
+fn spawn_heartbeat(session_token: String, interval_secs: u64) -> Arc<AtomicBool> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_flag = Arc::clone(&stop);
+    let interval = interval_secs.max(15);
+    thread::spawn(move || {
+        loop {
+            for _ in 0..interval {
+                if stop_flag.load(Ordering::SeqCst) {
+                    return;
+                }
+                thread::sleep(Duration::from_secs(1));
+            }
+            if stop_flag.load(Ordering::SeqCst) {
+                return;
+            }
+            if let Ok(client) = SessionClient::new() {
+                let _ = client.heartbeat(&session_token);
+            }
+        }
+    });
+    stop
 }
 
 impl VpnManager {
@@ -105,7 +143,8 @@ impl VpnManager {
     }
 
     pub fn list_servers(&self) -> DemoServersResponse {
-        // Placeholder until an imported .andvpn / live API list is used by the UI.
+        // Demo placeholder only — real locations come from an imported `.andvpn`
+        // (or v2 API hydrate). Do not treat these as live dashboard inventory.
         DemoServersResponse {
             servers: vec![
                 AndVpnServerInfo {
@@ -255,10 +294,16 @@ impl VpnManager {
         match backend.connect(&params) {
             Ok(session) => {
                 let mut guard = self.inner.lock();
+                stop_heartbeat(&guard.heartbeat_stop);
+                guard.heartbeat_stop = None;
                 let live = session.live;
                 let mut message = session.message.clone();
                 if let Some(note) = session_note {
                     message = format!("{message} ({note})");
+                }
+                if let Some(ref token) = session_token {
+                    guard.heartbeat_stop =
+                        Some(spawn_heartbeat(token.clone(), DEFAULT_HEARTBEAT_SECS));
                 }
                 guard.tunnel = Some(session);
                 guard.status = VpnStatusSnapshot {
@@ -279,6 +324,8 @@ impl VpnManager {
             }
             Err(err) => {
                 let mut guard = self.inner.lock();
+                stop_heartbeat(&guard.heartbeat_stop);
+                guard.heartbeat_stop = None;
                 guard.tunnel = None;
                 let message = err.to_string();
                 guard.status = VpnStatusSnapshot {
@@ -310,6 +357,8 @@ impl VpnManager {
                     status: guard.status.to_dto(),
                 };
             }
+            stop_heartbeat(&guard.heartbeat_stop);
+            guard.heartbeat_stop = None;
             guard.status.state = ConnState::Disconnecting;
             guard.status.message = Some("Disconnecting…".into());
             (

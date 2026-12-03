@@ -27,7 +27,8 @@ export default {
   },
   servers: {
     title: "Locations",
-    subtitle: "Pick a region. Imported configs replace the demo list.",
+    subtitle:
+      "Demo list until you import a .andvpn — live servers come from your dashboard config / API.",
     load: "Load",
     current: "Current",
     empty: "No servers yet — import a config in Settings.",

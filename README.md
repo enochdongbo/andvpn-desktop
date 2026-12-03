@@ -2,37 +2,53 @@
 
 Cross-platform **meta-protocol** VPN client (**Tauri v2 + Rust + Vue 3**).
 
-AndVPN is **not** a VPN protocol — it orchestrates **WireGuard, OpenVPN, IKEv2/IPSec, OpenConnect, SoftEther, and V2Ray** from one `.andvpn` config + session API (`https://vpn.andgroupco.com`).
+AndVPN is **not** a VPN protocol — it orchestrates system engines from one `.andvpn` config + session API (`https://vpn.andgroupco.com`).
 
-Targets **Windows + macOS + Linux** from one codebase. Shared: UI, import, protocol pick, session heartbeat. Per-OS: thin helpers that shell out to **system engines** or optional sidecars (not a fat multi-engine MSI/DMG).
+**This release path is Windows-first.** macOS / Linux installers and IKEv2 / V2Ray / SoftEther / OpenConnect live tunnels are **not** claimed ready.
 
-## Protocol matrix (API / web)
+## Download (Windows)
 
-| Protocol | Config shape | Windows | macOS | Linux | Desktop now |
-|---|---|---|---|---|---|
-| **WIREGUARD** | `[Interface]`/`[Peer]` `.conf` | elevate `wireguard.exe /installtunnelservice` | Packet Tunnel NE IPC stub | `wg-quick` (root / `ANDVPN_ALLOW_ROOTLESS`) | **Ready: Windows + Linux helper**; macOS planned |
-| **OPENVPN** | `.ovpn` | elevate Community `openvpn.exe` + log wait | NE IPC stub | `openvpn` process helper (root) | **Ready: Windows**; Linux helper; macOS planned |
-| **IPSEC** | JSON / mobileconfig | RAS planned | `NEVPNProtocolIKEv2` planned | strongSwan planned | Planned |
-| **V2RAY** | JSON (VMess/VLESS/Xray) | optional `xray` planned | NE engine slot | optional `xray` planned | Planned |
-| **SOFTETHER** | JSON account fields | `vpncmd` planned | optional | SoftEther planned | Planned |
-| **OPENCONNECT** | XML / AnyConnect-style | optional planned | NE slot | detect binary; argv planned | Planned (Linux detects) |
+Installers are published on GitHub Releases (NSIS):
 
-Bundle fetch advertises `protocols=WIREGUARD,OPENVPN,V2RAY,IPSEC,SOFTETHER,OPENCONNECT` (desktop clientType).
+**https://github.com/enochdongbo/andvpn-desktop/releases**
 
-## Platform support plan
+Asset name (AskOrAct-style): `AndVPN_<version>_x64-setup.exe`  
+Example: `AndVPN_0.1.0_x64-setup.exe`
 
-| OS | Approach |
-|---|---|
-| **Windows** | Elevate system installs (WireGuard, OpenVPN Community, SoftEther). Built-in RAS for IKEv2. Optional Xray/OpenConnect sidecars. |
-| **macOS** | Never tunnel from the webview — invoke Packet Tunnel **Network Extension** companion (same pattern as `andvpn-ios-macos`). IPC stubs: `startTunnel` / `stopTunnel` / `tunnelStatus`. |
-| **Linux** | Process helpers: `wg-quick`, `openvpn`, NetworkManager, optional `xray` / SoftEther / OpenConnect. **No interactive sudo** (GUI hang). |
+### End-user install
+
+1. Download the `*-setup.exe` from the latest release.
+2. Run the installer (Windows x64; WebView2 is usually already present).
+3. Install engines separately (slim client — **not** bundled):
+   - [WireGuard for Windows](https://www.wireguard.com/install/)
+   - and/or **[OpenVPN Community](https://openvpn.net/community-downloads/)** (not OpenVPN Connect)
+4. From the AndVPN dashboard, download your multi-protocol **`.andvpn`** and import it in **Settings**.
+5. Pick **WireGuard** or **OpenVPN** → Connect → approve UAC.
+
+CI builds the NSIS installer on `v*` tags (or `workflow_dispatch` with a matching tag). Pushing `v0.1.0` publishes the release when Actions succeeds.
+
+## Protocol matrix (honest)
+
+| Protocol | Windows now | Notes |
+|---|---|---|
+| **WIREGUARD** | **Ready** | Elevate `wireguard.exe /installtunnelservice` |
+| **OPENVPN** | **Ready** | Elevate Community `openvpn.exe` + log wait |
+| **IPSEC / IKEv2** | Planned | Not ready — do not claim |
+| **V2RAY** | Planned | Not ready — do not claim |
+| **SOFTETHER** | Planned | Not ready |
+| **OPENCONNECT** | Planned | Not ready |
+
+macOS Network Extension companion and Linux process helpers exist as stubs/helpers only — **no macOS Release asset yet**.
+
+## Demo list vs live API
+
+Without an imported config, **Locations** shows a **demo placeholder** list (Singapore / US East / Frankfurt). Real servers, endpoints, and protocol blobs come from your imported `.andvpn` (v1) or API-hydrated v2 manifest. Session start / heartbeat / end hit the live API at `vpn.andgroupco.com`.
 
 ## Size strategy (slim client)
 
 - Base app = **orchestrator only** (Tauri + Vue + Rust session/import/status).
-- Prefer **system-installed** engines; optional protocol packs / lazy download later — do **not** embed WG+OpenVPN+Xray in base MSI/DMG.
-- No heavy UI kits; strip unused Tauri plugins; release profile already uses `lto`, `strip`, `codegen-units=1`, `panic=abort`.
-- Config import + capability list stay in-process; tunnels stay out-of-process.
+- Prefer **system-installed** engines — do **not** embed WG+OpenVPN+Xray in the setup EXE.
+- Release profile uses `lto`, `strip`, `codegen-units=1`, `panic=abort`.
 
 ## Dev
 
@@ -46,6 +62,13 @@ cargo check --manifest-path src-tauri/Cargo.toml
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 ```
 
+Local Windows installer (same shape as CI):
+
+```bash
+npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis
+# → src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/
+```
+
 ### Quick test (Windows WireGuard)
 
 1. Install [WireGuard for Windows](https://www.wireguard.com/install/).
@@ -54,12 +77,10 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib
 
 ### Quick test (Windows OpenVPN)
 
-1. Install **[OpenVPN Community for Windows](https://openvpn.net/community-downloads/)** (not OpenVPN Connect) so `C:\Program Files\OpenVPN\bin\openvpn.exe` exists, plus TAP/Wintun from that installer.
-2. Import a complete `.ovpn` / multi-protocol `.andvpn` with an OPENVPN entry (real certs — no “will be inserted here” placeholders).
+1. Install **[OpenVPN Community for Windows](https://openvpn.net/community-downloads/)** so `C:\Program Files\OpenVPN\bin\openvpn.exe` exists.
+2. Import a complete `.ovpn` / multi-protocol `.andvpn` with an OPENVPN entry.
 3. Select **OpenVPN** → Connect → approve the administrator prompt.
-4. App waits up to ~90s for log line `Initialization Sequence Completed`, then status is live (`stub: false`).
-5. Disconnect → elevated `taskkill` stops the process and removes the temp profile under `%LOCALAPPDATA%\AndVPN\OpenVPN\`.
-6. If Community is missing, expect a clear install URL error (not a silent stub success).
+4. App waits up to ~90s for `Initialization Sequence Completed`, then status is live (`stub: false`).
 
 ## Git identity
 

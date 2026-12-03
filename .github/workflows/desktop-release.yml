@@ -1,0 +1,131 @@
+name: Desktop release
+
+# Windows-first ship: NSIS installer only (no macOS/Linux gate).
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (must match app version, e.g. v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate release version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Resolve tag / version
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          node <<'EOF'
+          const fs = require("node:fs");
+          const event = process.env.EVENT_NAME;
+          const tag =
+            event === "workflow_dispatch"
+              ? (process.env.INPUT_TAG || "").trim()
+              : process.env.REF_NAME;
+          const version = tag.match(/^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/)?.[1];
+          if (!version) {
+            console.error(`::error::Tag must be vMAJOR.MINOR.PATCH (got "${tag}").`);
+            process.exit(1);
+          }
+          const config = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8"));
+          if (config.version !== version) {
+            console.error(
+              `::error::Tag ${tag} does not match tauri.conf.json version ${config.version}.`,
+            );
+            process.exit(1);
+          }
+          const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          if (pkg.version !== version) {
+            console.error(
+              `::error::Tag ${tag} does not match package.json version ${pkg.version}.`,
+            );
+            process.exit(1);
+          }
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `tag=${tag}\nversion=${version}\n`);
+          console.log(`Validated ${tag} → ${version}`);
+          EOF
+
+  build:
+    name: Build Windows x64 NSIS
+    needs: validate
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - run: npm ci
+
+      - name: Build NSIS installer
+        run: npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: andvpn-windows-x64
+          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: andvpn-windows-x64
+          path: release-artifacts/andvpn-windows-x64
+
+      - name: Prepare release assets
+        env:
+          GITHUB_REF_NAME: ${{ needs.validate.outputs.tag }}
+        run: node scripts/prepare-windows-release.mjs release-artifacts release-assets
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.validate.outputs.tag }}
+          name: AndVPN Desktop ${{ needs.validate.outputs.tag }}
+          body_path: RELEASE_NOTES.md
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ contains(needs.validate.outputs.tag, '-') }}
+          files: release-assets/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

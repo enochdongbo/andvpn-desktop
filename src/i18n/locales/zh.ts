@@ -27,7 +27,7 @@ export default {
   },
   servers: {
     title: "节点",
-    subtitle: "选择地区。导入配置后会替换演示列表。",
+    subtitle: "未导入前为演示列表；真实节点来自仪表盘 .andvpn / API。",
     load: "负载",
     current: "当前",
     empty: "暂无服务器 — 请在设置中导入配置。",
