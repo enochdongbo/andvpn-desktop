@@ -182,6 +182,20 @@ button {
   text-align: center;
 }
 
+.banner.live {
+  background: rgba(34, 197, 94, 0.12);
+  border-color: rgba(34, 197, 94, 0.4);
+  color: #86efac;
+}
+
+.status-label.failed {
+  color: var(--andvpn-destructive);
+}
+
+.connect-btn.failed:not(.on) {
+  box-shadow: 0 0 0 10px rgba(239, 68, 68, 0.18);
+}
+
 .meta-grid {
   display: grid;
   gap: 10px;
@@ -300,6 +314,123 @@ button {
 .lang-btn.active {
   background: rgba(37, 99, 235, 0.2);
   border-color: var(--andvpn-primary);
+}
+
+.lang-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.import-block .import-actions {
+  margin: 12px 0;
+}
+
+.import-label {
+  display: block;
+  margin: 12px 0 6px;
+  font-size: 0.82rem;
+  color: var(--andvpn-muted);
+}
+
+.import-textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 6rem;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(71, 85, 105, 0.7);
+  background: rgba(15, 23, 42, 0.65);
+  color: var(--andvpn-fg);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.import-textarea:focus {
+  outline: 2px solid rgba(37, 99, 235, 0.45);
+  outline-offset: 1px;
+}
+
+.import-status {
+  margin: 10px 0 0 !important;
+  color: #86efac !important;
+}
+
+.import-error {
+  margin: 10px 0 0 !important;
+  color: #fca5a5 !important;
+}
+
+.link-btn {
+  margin-left: 8px;
+  color: var(--andvpn-primary);
+  text-decoration: underline;
+  font-size: 0.82rem;
+}
+
+.proto-cap-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.proto-cap-list li {
+  display: grid;
+  gap: 2px;
+  font-size: 0.82rem;
+}
+
+.proto-cap-list .cap-status {
+  color: #86efac;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.72rem;
+}
+
+.proto-cap-list .cap-status:is([data-planned], .planned) {
+  color: #fcd34d;
+}
+
+.proto-cap-list .cap-detail {
+  color: var(--andvpn-muted);
+}
+
+.cap-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.cap-list li {
+  display: grid;
+  grid-template-columns: 7.5rem 4.5rem 1fr;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 0.8rem;
+  color: var(--andvpn-muted);
+}
+
+.cap-list strong {
+  color: var(--andvpn-fg);
+  font-weight: 600;
+}
+
+.cap-ready {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #86efac;
+  font-size: 0.72rem;
+}
+
+.cap-engine {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .bottom-nav {

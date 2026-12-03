@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::protocols::ProtocolCapability;
+
 pub const BASE_URL: &str = "https://vpn.andgroupco.com";
 pub const USER_AGENT: &str = "AndVPN-Desktop/0.1.0";
 pub const CONFIG_VERSION: i32 = 1;
@@ -21,6 +23,7 @@ pub struct AndVpnConfig {
     pub expires_at: Option<String>,
     pub active_protocol: String,
     pub protocols: Vec<AndVpnProtocolEntry>,
+    #[serde(default)]
     pub servers: Vec<AndVpnServerInfo>,
     pub connection: AndVpnConnectionMeta,
 }
@@ -78,6 +81,40 @@ pub struct AndVpnConnectionMeta {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AndVpnManifest {
+    pub version: i32,
+    #[serde(default)]
+    pub format: String,
+    pub device_id: String,
+    pub device_name: String,
+    pub ip_address: String,
+    #[serde(default)]
+    pub created_at: Option<String>,
+    #[serde(default)]
+    pub expires_at: Option<String>,
+    pub active_protocol: String,
+    #[serde(default)]
+    pub available_protocols: Vec<String>,
+    #[serde(default)]
+    pub servers: Vec<AndVpnServerInfo>,
+    pub connection: AndVpnManifestConnection,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AndVpnManifestConnection {
+    pub fetch_url: String,
+    pub fetch_token: String,
+    #[serde(default)]
+    pub fetch_token_expires: Option<String>,
+    pub session_endpoint: String,
+    #[serde(default)]
+    pub heartbeat_interval: i32,
+    pub client_type: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ConnectRequest {
     pub protocol: String,
     pub endpoint: String,
@@ -86,8 +123,7 @@ pub struct ConnectRequest {
     pub device_id: Option<String>,
     #[serde(default)]
     pub device_token: Option<String>,
-    /// Raw protocol blob (WireGuard .conf, OpenVPN .ovpn, etc.).
-    /// Not used by the stub yet — kept for the upcoming tunnel helpers.
+    /// Raw protocol blob (WireGuard .conf, OpenVPN .ovpn, V2Ray JSON, etc.).
     #[serde(default)]
     pub config: Option<String>,
 }
@@ -115,4 +151,26 @@ pub struct VpnStatusSnapshotDto {
 #[serde(rename_all = "camelCase")]
 pub struct DemoServersResponse {
     pub servers: Vec<AndVpnServerInfo>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProtocolsResponse {
+    pub os: String,
+    pub protocols: Vec<ProtocolCapability>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportRequest {
+    pub raw: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportResult {
+    pub ok: bool,
+    pub message: String,
+    #[serde(default)]
+    pub config: Option<AndVpnConfig>,
 }

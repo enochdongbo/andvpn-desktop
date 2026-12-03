@@ -1,8 +1,12 @@
-//! In-process VPN status. Real tunnels will be invoked from here later.
+//! In-process VPN status + meta-protocol orchestration.
 
+use super::backend::{select_backend, ConnectParams, TunnelSession};
+use super::config_import::parse_and_resolve;
 use super::models::{
-    AndVpnServerInfo, ConnectRequest, ConnectResult, DemoServersResponse, VpnStatusSnapshotDto,
+    AndVpnServerInfo, ConnectRequest, ConnectResult, DemoServersResponse, ImportRequest,
+    ImportResult, ProtocolsResponse, VpnStatusSnapshotDto,
 };
+use super::protocols::{all_capabilities, current_os};
 use super::session::SessionClient;
 use chrono::Utc;
 use parking_lot::Mutex;
@@ -13,6 +17,7 @@ pub enum ConnState {
     Connecting,
     Connected,
     Disconnecting,
+    Failed,
 }
 
 impl ConnState {
@@ -22,6 +27,7 @@ impl ConnState {
             Self::Connecting => "connecting",
             Self::Connected => "connected",
             Self::Disconnecting => "disconnecting",
+            Self::Failed => "failed",
         }
     }
 }
@@ -35,6 +41,7 @@ pub struct VpnStatusSnapshot {
     pub connected_since_ms: Option<i64>,
     pub session_token: Option<String>,
     pub device_id: Option<String>,
+    pub stub: bool,
 }
 
 impl Default for VpnStatusSnapshot {
@@ -47,6 +54,7 @@ impl Default for VpnStatusSnapshot {
             connected_since_ms: None,
             session_token: None,
             device_id: None,
+            stub: true,
         }
     }
 }
@@ -59,31 +67,45 @@ impl VpnStatusSnapshot {
             server_id: self.server_id.clone(),
             message: self.message.clone(),
             connected_since_ms: self.connected_since_ms,
-            // Always true until platform tunnel helpers land.
-            stub: true,
+            stub: self.stub,
         }
     }
 }
 
+struct ManagerInner {
+    status: VpnStatusSnapshot,
+    tunnel: Option<TunnelSession>,
+}
+
 pub struct VpnManager {
-    inner: Mutex<VpnStatusSnapshot>,
+    inner: Mutex<ManagerInner>,
 }
 
 impl Default for VpnManager {
     fn default() -> Self {
         Self {
-            inner: Mutex::new(VpnStatusSnapshot::default()),
+            inner: Mutex::new(ManagerInner {
+                status: VpnStatusSnapshot::default(),
+                tunnel: None,
+            }),
         }
     }
 }
 
 impl VpnManager {
     pub fn status(&self) -> VpnStatusSnapshotDto {
-        self.inner.lock().to_dto()
+        self.inner.lock().status.to_dto()
+    }
+
+    pub fn protocols(&self) -> ProtocolsResponse {
+        ProtocolsResponse {
+            os: current_os().into(),
+            protocols: all_capabilities(),
+        }
     }
 
     pub fn list_servers(&self) -> DemoServersResponse {
-        // Placeholder locations — real list comes from imported .andvpn config.
+        // Placeholder until an imported .andvpn / live API list is used by the UI.
         DemoServersResponse {
             servers: vec![
                 AndVpnServerInfo {
@@ -98,6 +120,9 @@ impl VpnManager {
                         "WIREGUARD".into(),
                         "OPENVPN".into(),
                         "V2RAY".into(),
+                        "IPSEC".into(),
+                        "SOFTETHER".into(),
+                        "OPENCONNECT".into(),
                     ],
                     is_current: true,
                 },
@@ -109,7 +134,12 @@ impl VpnManager {
                     flag: "us".into(),
                     endpoint: Some("us-east.andgroupco.com".into()),
                     load: 48,
-                    protocols: vec!["WIREGUARD".into(), "OPENVPN".into()],
+                    protocols: vec![
+                        "WIREGUARD".into(),
+                        "OPENVPN".into(),
+                        "IPSEC".into(),
+                        "V2RAY".into(),
+                    ],
                     is_current: false,
                 },
                 AndVpnServerInfo {
@@ -120,111 +150,205 @@ impl VpnManager {
                     flag: "de".into(),
                     endpoint: Some("de.andgroupco.com".into()),
                     load: 35,
-                    protocols: vec!["WIREGUARD".into(), "IPSEC".into()],
+                    protocols: vec![
+                        "WIREGUARD".into(),
+                        "OPENVPN".into(),
+                        "IPSEC".into(),
+                        "OPENCONNECT".into(),
+                    ],
                     is_current: false,
                 },
             ],
         }
     }
 
-    pub fn connect(&self, req: ConnectRequest) -> ConnectResult {
-        let mut snap = self.inner.lock();
-        if snap.state == ConnState::Connected || snap.state == ConnState::Connecting {
-            return ConnectResult {
+    pub fn import_config(&self, req: ImportRequest) -> ImportResult {
+        match parse_and_resolve(&req.raw) {
+            Ok(parsed) => ImportResult {
+                ok: true,
+                message: format!(
+                    "Imported ({}) with {} protocol(s).",
+                    parsed.source,
+                    parsed.config.protocols.len()
+                ),
+                config: Some(parsed.config),
+            },
+            Err(err) => ImportResult {
                 ok: false,
-                message: "Already connected or connecting.".into(),
-                status: snap.to_dto(),
-            };
+                message: err.to_string(),
+                config: None,
+            },
+        }
+    }
+
+    pub fn connect(&self, req: ConnectRequest) -> ConnectResult {
+        {
+            let mut guard = self.inner.lock();
+            if guard.status.state == ConnState::Connected
+                || guard.status.state == ConnState::Connecting
+            {
+                return ConnectResult {
+                    ok: false,
+                    message: "Already connected or connecting.".into(),
+                    status: guard.status.to_dto(),
+                };
+            }
+            guard.status.state = ConnState::Connecting;
+            guard.status.protocol = Some(req.protocol.clone());
+            guard.status.message = Some(format!("Connecting via {}…", req.protocol));
+            guard.status.connected_since_ms = None;
+            guard.status.stub = true;
         }
 
-        snap.state = ConnState::Connecting;
-        snap.protocol = Some(req.protocol.clone());
-        snap.message = Some(format!("Connecting via {}…", req.protocol));
-        snap.connected_since_ms = None;
-
-        // Optional session registration (best-effort; stub continues if offline).
         let mut session_token = None;
-        if let Some(device_id) = req.device_id.as_deref() {
-            if !device_id.is_empty() {
+        let mut device_id = None;
+        let mut session_note: Option<String> = None;
+        if let Some(id) = req.device_id.as_deref() {
+            if !id.is_empty() {
+                device_id = Some(id.to_string());
                 match SessionClient::new() {
-                    Ok(client) => match client.start(
-                        device_id,
-                        &req.protocol,
-                        req.device_token.as_deref(),
-                    ) {
-                        Ok(token) => {
-                            session_token = Some(token);
-                            snap.device_id = Some(device_id.to_string());
-                        }
+                    Ok(client) => match client.start(id, &req.protocol, req.device_token.as_deref())
+                    {
+                        Ok(token) => session_token = Some(token),
                         Err(err) => {
-                            snap.message = Some(format!(
-                                "Session start skipped ({err}). Tunnel stub continuing."
-                            ));
+                            session_note =
+                                Some(format!("Session start skipped ({err}). Continuing."));
                         }
                     },
                     Err(err) => {
-                        snap.message =
-                            Some(format!("Session client unavailable ({err}). Stub continuing."));
+                        session_note =
+                            Some(format!("Session client unavailable ({err}). Continuing."));
                     }
                 }
             }
         }
 
-        // TODO(platform-tunnel):
-        // - Windows WireGuard: elevate `wireguard.exe /installtunnelservice <conf>` (Wintun)
-        // - Windows OpenVPN: elevate `openvpn.exe --config` (TAP/Wintun)
-        // - Windows V2Ray: spawn `xray.exe run -c`
-        // - Windows IKEv2: RAS / Add-VpnConnection
-        // - macOS: companion Packet Tunnel Network Extension (existing AndVPNTunnel)
-        // - Linux: wg-quick / openvpn / NetworkManager as available
-        // Do NOT claim a real tunnel until those helpers succeed.
+        let config = req.config.clone().unwrap_or_default();
+        if config.trim().is_empty() {
+            let mut guard = self.inner.lock();
+            let message = format!(
+                "No {} config blob — import a multi-protocol .andvpn (or protocol profile) first.",
+                req.protocol
+            );
+            guard.status = VpnStatusSnapshot {
+                state: ConnState::Failed,
+                protocol: Some(req.protocol),
+                message: Some(message.clone()),
+                stub: true,
+                ..VpnStatusSnapshot::default()
+            };
+            return ConnectResult {
+                ok: false,
+                message,
+                status: guard.status.to_dto(),
+            };
+        }
 
-        snap.state = ConnState::Connected;
-        snap.session_token = session_token;
-        snap.connected_since_ms = Some(Utc::now().timestamp_millis());
-        snap.message = Some(format!(
-            "Stub connected via {} to {}:{} — platform tunnel helper not wired yet.",
-            req.protocol, req.endpoint, req.port
-        ));
+        let backend = select_backend(&req.protocol);
+        let params = ConnectParams {
+            protocol: req.protocol.clone(),
+            config,
+            endpoint: req.endpoint.clone(),
+            port: req.port,
+        };
 
-        ConnectResult {
-            ok: true,
-            message: snap.message.clone().unwrap_or_default(),
-            status: snap.to_dto(),
+        match backend.connect(&params) {
+            Ok(session) => {
+                let mut guard = self.inner.lock();
+                let live = session.live;
+                let mut message = session.message.clone();
+                if let Some(note) = session_note {
+                    message = format!("{message} ({note})");
+                }
+                guard.tunnel = Some(session);
+                guard.status = VpnStatusSnapshot {
+                    state: ConnState::Connected,
+                    protocol: Some(req.protocol),
+                    server_id: None,
+                    message: Some(message.clone()),
+                    connected_since_ms: Some(Utc::now().timestamp_millis()),
+                    session_token,
+                    device_id,
+                    stub: !live,
+                };
+                ConnectResult {
+                    ok: true,
+                    message,
+                    status: guard.status.to_dto(),
+                }
+            }
+            Err(err) => {
+                let mut guard = self.inner.lock();
+                guard.tunnel = None;
+                let message = err.to_string();
+                guard.status = VpnStatusSnapshot {
+                    state: ConnState::Failed,
+                    protocol: Some(req.protocol),
+                    server_id: None,
+                    message: Some(message.clone()),
+                    connected_since_ms: None,
+                    session_token: None,
+                    device_id: None,
+                    stub: true,
+                };
+                ConnectResult {
+                    ok: false,
+                    message,
+                    status: guard.status.to_dto(),
+                }
+            }
         }
     }
 
     pub fn disconnect(&self) -> ConnectResult {
-        let mut snap = self.inner.lock();
-        if snap.state == ConnState::Disconnected {
-            return ConnectResult {
-                ok: true,
-                message: "Already disconnected.".into(),
-                status: snap.to_dto(),
-            };
-        }
+        let (handle, session_token, device_id) = {
+            let mut guard = self.inner.lock();
+            if guard.status.state == ConnState::Disconnected && guard.tunnel.is_none() {
+                return ConnectResult {
+                    ok: true,
+                    message: "Already disconnected.".into(),
+                    status: guard.status.to_dto(),
+                };
+            }
+            guard.status.state = ConnState::Disconnecting;
+            guard.status.message = Some("Disconnecting…".into());
+            (
+                guard.tunnel.take(),
+                guard.status.session_token.clone(),
+                guard.status.device_id.clone(),
+            )
+        };
 
-        snap.state = ConnState::Disconnecting;
-        snap.message = Some("Disconnecting…".into());
-
-        if let (Some(token), Some(device_id)) = (snap.session_token.clone(), snap.device_id.clone())
-        {
+        if let (Some(token), Some(dev)) = (session_token, device_id) {
             if let Ok(client) = SessionClient::new() {
-                let _ = client.end(&token, &device_id);
+                let _ = client.end(&token, &dev);
             }
         }
 
-        // TODO(platform-tunnel): uninstall WG service / kill openvpn / tear down NE session.
+        let mut disconnect_err: Option<String> = None;
+        if let Some(session) = handle {
+            let backend = select_backend(session.protocol.as_str());
+            if let Err(err) = backend.disconnect(&session) {
+                disconnect_err = Some(err.to_string());
+            }
+        }
 
-        *snap = VpnStatusSnapshot {
-            message: Some("Disconnected".into()),
+        let mut guard = self.inner.lock();
+        guard.tunnel = None;
+        guard.status = VpnStatusSnapshot {
+            message: Some(if let Some(ref e) = disconnect_err {
+                format!("Disconnect incomplete: {e}")
+            } else {
+                "Disconnected".into()
+            }),
             ..VpnStatusSnapshot::default()
         };
 
         ConnectResult {
-            ok: true,
-            message: "Disconnected".into(),
-            status: snap.to_dto(),
+            ok: disconnect_err.is_none(),
+            message: guard.status.message.clone().unwrap_or_default(),
+            status: guard.status.to_dto(),
         }
     }
 }
+

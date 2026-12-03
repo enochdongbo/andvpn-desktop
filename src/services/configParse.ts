@@ -1,11 +1,13 @@
 /**
- * Lightweight .andvpn / andvpn:// parse helpers.
- * Full manifest hydration (HTTPS fetch) will move to Rust next.
+ * Lightweight .andvpn / andvpn:// / protocol-conf parse helpers (browser).
+ * Tauri prefers Rust `vpn_import_config` (includes v2 manifest hydration).
  */
 
 import {
   AndVpnConfig,
   AndVpnManifest,
+  AndVpnProtocolEntry,
+  AndVpnServerInfo,
   CONFIG_VERSION,
   URI_SCHEME,
 } from "../types/andvpn";
@@ -22,6 +24,16 @@ export function isManifestV2(value: unknown): value is AndVpnManifest {
   return v.version === 2 || v.format === "andvpn-manifest";
 }
 
+export function isWireGuardConf(text: string): boolean {
+  const upper = text.toUpperCase();
+  return upper.includes("[INTERFACE]") && upper.includes("[PEER]");
+}
+
+export function isOpenVpnConf(text: string): boolean {
+  const lower = text.toLowerCase();
+  return lower.includes("client") && (lower.includes("remote ") || lower.includes("<ca>"));
+}
+
 export function parseAndVpnJson(json: string): AndVpnConfig | AndVpnManifest {
   const data = JSON.parse(json) as AndVpnConfig | AndVpnManifest;
   if (isManifestV2(data)) return data;
@@ -35,9 +47,79 @@ export function parseAndVpnJson(json: string): AndVpnConfig | AndVpnManifest {
   return cfg;
 }
 
-export function parseImportInput(raw: string): AndVpnConfig | AndVpnManifest {
+function wrapSingle(
+  protocol: string,
+  displayName: string,
+  conf: string,
+  endpoint: string,
+  port: number,
+  fileName?: string,
+): AndVpnConfig {
+  const label = fileName?.replace(/\.(conf|ovpn|andvpn|json)$/i, "") || `Imported ${displayName}`;
+  const protocolEntry: AndVpnProtocolEntry = {
+    protocol,
+    displayName,
+    config: conf.trim(),
+    transport: protocol === "OPENVPN" ? "tcp" : "udp",
+    port,
+    endpoint,
+    supportsQR: false,
+    speedRating: 5,
+    securityRating: 5,
+    bestFor: ["desktop"],
+    recommended: true,
+  };
+  const server: AndVpnServerInfo = {
+    id: `imported-${protocol.toLowerCase()}`,
+    name: label,
+    location: endpoint,
+    region: "imported",
+    flag: "zz",
+    endpoint,
+    load: 0,
+    protocols: [protocol],
+    isCurrent: true,
+  };
+  return {
+    version: CONFIG_VERSION,
+    deviceId: `local-${protocol.toLowerCase()}-${Date.now()}`,
+    deviceName: label,
+    ipAddress: "",
+    activeProtocol: protocol,
+    protocols: [protocolEntry],
+    servers: [server],
+    connection: {
+      sessionEndpoint: "https://vpn.andgroupco.com/api/vpn/session",
+      heartbeatInterval: 60,
+      clientType: "andvpn-app",
+    },
+  };
+}
+
+export function wrapWireGuardConf(conf: string, fileName?: string): AndVpnConfig {
+  const endpointMatch = conf.match(/Endpoint\s*=\s*([^:\s\]]+):(\d+)/i);
+  const endpoint = endpointMatch?.[1] ?? "wireguard.local";
+  const port = endpointMatch ? Number(endpointMatch[2]) : 51820;
+  return wrapSingle("WIREGUARD", "WireGuard", conf, endpoint, port, fileName);
+}
+
+export function wrapOpenVpnConf(conf: string, fileName?: string): AndVpnConfig {
+  const remote = conf.match(/remote\s+(\S+)(?:\s+(\d+))?/i);
+  const endpoint = remote?.[1] ?? "openvpn.local";
+  const port = remote?.[2] ? Number(remote[2]) : 1194;
+  return wrapSingle("OPENVPN", "OpenVPN", conf, endpoint, port, fileName);
+}
+
+export function parseImportInput(raw: string, fileName?: string): AndVpnConfig | AndVpnManifest {
   const trimmed = raw.trim();
   if (!trimmed) throw new Error("Empty import");
+
+  if (isWireGuardConf(trimmed) && !trimmed.startsWith("{")) {
+    return wrapWireGuardConf(trimmed, fileName);
+  }
+  if (isOpenVpnConf(trimmed) && !trimmed.startsWith("{")) {
+    return wrapOpenVpnConf(trimmed, fileName);
+  }
 
   if (trimmed.startsWith("{")) {
     return parseAndVpnJson(trimmed);
@@ -56,6 +138,17 @@ export function parseImportInput(raw: string): AndVpnConfig | AndVpnManifest {
   } catch {
     throw new Error("Could not decode andvpn:// payload");
   }
+}
+
+export function protocolConfigBlob(
+  config: AndVpnConfig,
+  protocolId: string,
+): string | null {
+  const entry = config.protocols.find(
+    (p) => p.protocol.toUpperCase() === protocolId.toUpperCase(),
+  );
+  const blob = entry?.config?.trim();
+  return blob || null;
 }
 
 export function daysRemainingLabel(expiresAt?: string | null): string {

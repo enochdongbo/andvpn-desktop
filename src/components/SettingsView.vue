@@ -1,7 +1,20 @@
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
-import { BASE_URL } from "../types/andvpn";
+import { BASE_URL, type ProtocolCapability } from "../types/andvpn";
 import { setLocale, type AppLocale } from "../i18n";
+import ImportConfigView from "./ImportConfigView.vue";
+
+defineProps<{
+  hasConfig: boolean;
+  deviceLabel: string | null;
+  importError: string | null;
+  capabilities: ProtocolCapability[];
+}>();
+
+const emit = defineEmits<{
+  importText: [raw: string, fileName?: string];
+  clearConfig: [];
+}>();
 
 const { t, locale } = useI18n();
 
@@ -13,6 +26,26 @@ function choose(next: AppLocale) {
 <template>
   <section class="view">
     <h2 class="section-title">{{ t("settings.title") }}</h2>
+
+    <ImportConfigView
+      :has-config="hasConfig"
+      :device-label="deviceLabel"
+      :error="importError"
+      @import-text="(raw, name) => emit('importText', raw, name)"
+      @clear="emit('clearConfig')"
+    />
+
+    <div class="settings-block">
+      <h3>{{ t("settings.protocols") }}</h3>
+      <p>{{ t("settings.protocolsHint") }}</p>
+      <ul class="cap-list">
+        <li v-for="cap in capabilities" :key="cap.id">
+          <strong>{{ cap.displayName }}</strong>
+          <span class="cap-ready">{{ cap.readiness }}</span>
+          <span class="cap-engine">{{ cap.systemEngine }}</span>
+        </li>
+      </ul>
+    </div>
 
     <div class="settings-block">
       <h3>{{ t("settings.language") }}</h3>

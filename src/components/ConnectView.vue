@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import type { VpnStatusSnapshot } from "../types/andvpn";
+import type { ProtocolCapability, VpnStatusSnapshot } from "../types/andvpn";
 import { protoLabel } from "../types/andvpn";
 
 const props = defineProps<{
@@ -10,6 +10,9 @@ const props = defineProps<{
   serverName: string;
   busy: boolean;
   duration: string | null;
+  subscriptionLabel: string;
+  canConnect: boolean;
+  capability: ProtocolCapability | null;
 }>();
 
 const emit = defineEmits<{
@@ -40,6 +43,24 @@ const actionLabel = computed(() =>
     ? t("connect.actionDisconnect")
     : t("connect.actionConnect"),
 );
+
+const banner = computed(() => {
+  if (props.status.state === "connected" && !props.status.stub) {
+    return t("connect.liveBanner");
+  }
+  if (!props.canConnect && props.status.state !== "connected") {
+    return t("connect.needConfig");
+  }
+  if (props.capability?.readiness === "planned") {
+    return t("connect.plannedBanner", {
+      protocol: protoLabel(props.protocol),
+    });
+  }
+  if (props.status.stub) {
+    return t("connect.stubBanner");
+  }
+  return null;
+});
 </script>
 
 <template>
@@ -49,16 +70,18 @@ const actionLabel = computed(() =>
     </div>
     <p class="tagline">{{ t("tagline") }}</p>
 
-    <p v-if="status.stub" class="banner">{{ t("connect.stubBanner") }}</p>
+    <p v-if="banner" class="banner" :class="{ live: status.state === 'connected' && !status.stub }">
+      {{ banner }}
+    </p>
 
-    <p class="status-label">{{ label }}</p>
+    <p class="status-label" :class="{ failed: status.state === 'failed' }">{{ label }}</p>
     <p class="status-sub">{{ status.message || "&nbsp;" }}</p>
 
     <div class="connect-wrap">
       <button
         class="connect-btn"
-        :class="{ on: isOn, busy }"
-        :disabled="busy && status.state === 'disconnecting'"
+        :class="{ on: isOn, busy, failed: status.state === 'failed' }"
+        :disabled="(busy && status.state === 'disconnecting') || (!canConnect && !isOn && status.state !== 'connecting')"
         type="button"
         @click="emit('toggle')"
       >
@@ -69,6 +92,7 @@ const actionLabel = computed(() =>
     <div class="chip-row">
       <button class="chip active" type="button" @click="emit('pickProtocol')">
         {{ t("connect.protocol") }} · {{ protoLabel(protocol) }}
+        <template v-if="capability"> · {{ capability.readiness }}</template>
       </button>
       <span class="chip">{{ serverName }}</span>
     </div>
@@ -76,7 +100,7 @@ const actionLabel = computed(() =>
     <div class="meta-grid">
       <div class="meta-item">
         <span>{{ t("connect.subscription") }}</span>
-        <span>{{ t("connect.noConfig") }}</span>
+        <span>{{ subscriptionLabel }}</span>
       </div>
       <div v-if="duration" class="meta-item">
         <span>{{ t("connect.duration") }}</span>

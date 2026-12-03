@@ -109,10 +109,28 @@ export interface ConnectResult {
   status: VpnStatusSnapshot;
 }
 
+export interface ProtocolCapability {
+  id: string;
+  displayName: string;
+  readiness: "ready" | "planned" | "unavailable" | string;
+  helper: string;
+  configShape: string;
+  systemEngine: string;
+}
+
 export const BASE_URL = "https://vpn.andgroupco.com";
 export const USER_AGENT = "AndVPN-Desktop/0.1.0";
 export const URI_SCHEME = "andvpn";
 export const CONFIG_VERSION = 1;
+
+export const ALL_PROTOCOL_IDS = [
+  "WIREGUARD",
+  "OPENVPN",
+  "IPSEC",
+  "OPENCONNECT",
+  "SOFTETHER",
+  "V2RAY",
+] as const;
 
 export const PROTO_LABELS: Record<string, string> = {
   WIREGUARD: "WireGuard",

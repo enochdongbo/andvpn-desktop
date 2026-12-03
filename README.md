@@ -1,47 +1,58 @@
 # AndVPN Desktop
 
-Cross-platform desktop client for AndVPN (**Tauri v2 + Rust + Vue 3 + TypeScript**).
+Cross-platform **meta-protocol** VPN client (**Tauri v2 + Rust + Vue 3**).
 
-Replaces the separate Windows (C# / WinUI) and macOS (Swift) shells with one codebase. Mobile Android/iOS apps stay as-is; desktop reuses the same `.andvpn` config + session API contracts.
+AndVPN is **not** a VPN protocol — it orchestrates **WireGuard, OpenVPN, IKEv2/IPSec, OpenConnect, SoftEther, and V2Ray** from one `.andvpn` config + session API (`https://vpn.andgroupco.com`).
 
-**Path:** `web/andvpn/andvpn-desktop` (sibling of `andvpn-windows`, `andvpn-ios-macos`, `andvpn-android`).
+Targets **Windows + macOS + Linux** from one codebase. Shared: UI, import, protocol pick, session heartbeat. Per-OS: thin helpers that shell out to **system engines** or optional sidecars (not a fat multi-engine MSI/DMG).
+
+## Protocol matrix (API / web)
+
+| Protocol | Config shape | Windows helper | macOS helper | Linux helper | Desktop now |
+|---|---|---|---|---|---|
+| **WIREGUARD** | `[Interface]`/`[Peer]` `.conf` | elevate `wireguard.exe /installtunnelservice` (Wintun) | Packet Tunnel NE companion | `wg-quick` / NM | **Ready on Windows**; planned elsewhere |
+| **OPENVPN** | `.ovpn` profile | elevate `openvpn.exe --config` | NE + OpenVPN engine slot | `openvpn` / `nmcli` | Planned (honest error) |
+| **IPSEC** | JSON / mobileconfig | RAS `Add-VpnConnection` + `rasdial` | `NEVPNProtocolIKEv2` | strongSwan / NM | Planned |
+| **V2RAY** | JSON (VMess/VLESS/Xray) | optional `xray.exe run -c` | NE engine slot / sidecar | optional `xray` | Planned |
+| **SOFTETHER** | JSON account fields | `vpncmd.exe` client | optional | SoftEther client | Planned |
+| **OPENCONNECT** | XML / AnyConnect-style | optional `openconnect` | NE engine slot | `openconnect` | Planned |
+
+Bundle fetch advertises `protocols=WIREGUARD,OPENVPN,V2RAY,IPSEC,SOFTETHER,OPENCONNECT` (desktop clientType).
+
+## Platform support plan
+
+| OS | Approach |
+|---|---|
+| **Windows** | Elevate system installs (WireGuard, OpenVPN Community, SoftEther). Built-in RAS for IKEv2. Optional Xray/OpenConnect sidecars. |
+| **macOS** | Never tunnel from the webview — invoke Packet Tunnel **Network Extension** companion (same pattern as `andvpn-ios-macos`). |
+| **Linux** | Process helpers: `wg-quick`, `openvpn`, NetworkManager, optional `xray` / SoftEther / OpenConnect. |
+
+## Size strategy (slim client)
+
+- Base app = **orchestrator only** (Tauri + Vue + Rust session/import/status).
+- Prefer **system-installed** engines; optional protocol packs / lazy download later — do **not** embed WG+OpenVPN+Xray in base MSI/DMG.
+- No heavy UI kits; strip unused Tauri plugins; release profile already uses `lto`, `strip`, `codegen-units=1`, `panic=abort`.
+- Config import + capability list stay in-process; tunnels stay out-of-process.
 
 ## Dev
-
-Prerequisites: Node 22+, Rust (stable), [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ```bash
 cd web/andvpn/andvpn-desktop
 npm install
-npm run start:vite   # browser UI only (http://127.0.0.1:1420)
-npm run start        # native window via `tauri dev`
-```
-
-Useful checks:
-
-```bash
+npm run start:vite   # UI only
+npm run start        # Tauri (native helpers)
 npm run typecheck
-npm run build
+cargo check --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml --lib
 ```
 
-## Architecture (lean)
+### Quick test (Windows WireGuard)
 
-| Layer | Responsibility |
-|---|---|
-| Vue UI | Connect / servers / settings shells, i18n (EN + zh) |
-| Tauri commands | `vpn_status`, `vpn_connect`, `vpn_disconnect`, `vpn_list_servers` |
-| Rust `vpn` module | Session API client + in-process status stub |
-| Platform helpers *(TODO)* | WireGuard/Wintun, OpenVPN elevated process, macOS Packet Tunnel NE, Xray |
-
-Real tunnels need elevation / companion binaries. The current connect path is an honest **stub** that tracks UI state and optionally hits session start/end.
-
-## Config / API (from existing clients)
-
-- Base URL: `https://vpn.andgroupco.com`
-- Import: `.andvpn` JSON (v1 full / v2 manifest) or `andvpn://` base64url
-- Session: `POST /api/vpn/session/start|heartbeat|end`
-- Protocols: WireGuard, OpenVPN, IKEv2, SoftEther, V2Ray (+ OpenConnect on mobile)
+1. Install [WireGuard for Windows](https://www.wireguard.com/install/).
+2. Settings → import multi-protocol `.andvpn` **or** a WG `.conf`.
+3. Connect → approve UAC → status shows live tunnel (`stub: false`).
+4. Cycle protocol chip to OpenVPN/etc. → expect clear “planned” / not-ready message.
 
 ## Git identity
 
-Owner: `enochdongbo`. Before commit/push: `gsu enochdongbo`, then verify `git config user.name` / `user.email`. Never stage `.env`.
+Owner: `enochdongbo`. Before commit/push: `gsu enochdongbo`. Never stage `.env` or private keys.
