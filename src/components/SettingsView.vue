@@ -1,15 +1,28 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { useI18n } from "vue-i18n";
+import { localeTagFor } from "../services/expiry";
+import {
+  describeLastCheck,
+  formatCheckTime,
+  type LastCheck,
+  type UpdatePhase,
+} from "../services/updateState";
 import { BASE_URL, PRIVACY_POLICY_URL, type ProtocolCapability } from "../types/andvpn";
 import { setLocale, type AppLocale } from "../i18n";
 
-defineProps<{
+const props = defineProps<{
   capabilities: ProtocolCapability[];
   appVersion: string;
+  updatePhase: UpdatePhase;
+  lastCheck: LastCheck | null;
 }>();
 
 const emit = defineEmits<{
   openPrivacy: [];
+  checkUpdates: [];
+  updateNow: [];
+  restartForUpdate: [];
 }>();
 
 const { t, locale } = useI18n();
@@ -17,6 +30,32 @@ const { t, locale } = useI18n();
 function choose(next: AppLocale) {
   setLocale(next);
 }
+
+const checkBusy = computed(() =>
+  ["checking", "downloading", "installing"].includes(props.updatePhase),
+);
+
+const statusLine = computed(() => {
+  const { key, params } = describeLastCheck(props.lastCheck, props.updatePhase);
+  return t(key, params);
+});
+
+const lastCheckedAt = computed(() =>
+  props.lastCheck
+    ? t("update.lastChecked", {
+        time: formatCheckTime(props.lastCheck.at, localeTagFor(locale.value)),
+      })
+    : "",
+);
+
+const statusFailed = computed(
+  () => props.updatePhase === "error" || props.lastCheck?.result === "error",
+);
+
+const checkLabel = computed(() => {
+  if (props.updatePhase === "checking") return t("update.checking");
+  return statusFailed.value ? t("update.retry") : t("update.check");
+});
 </script>
 
 <template>
@@ -82,9 +121,48 @@ function choose(next: AppLocale) {
       <p>{{ BASE_URL }}</p>
     </div>
 
-    <div class="settings-block">
+    <div class="settings-block" data-testid="settings-updates">
       <h3>{{ t("settings.version") }}</h3>
-      <p>AndVPN Desktop v{{ appVersion }}</p>
+      <p data-testid="settings-version">AndVPN Desktop v{{ appVersion }}</p>
+      <p
+        class="update-status"
+        :class="{ 'update-status--bad': statusFailed }"
+        role="status"
+        data-testid="settings-update-status"
+      >
+        {{ statusLine }}
+      </p>
+      <p v-if="lastCheckedAt" class="update-status update-status--meta">{{ lastCheckedAt }}</p>
+      <div class="update-row">
+        <button
+          v-if="updatePhase === 'ready'"
+          type="button"
+          class="primary-btn primary-btn--inline"
+          data-testid="settings-restart"
+          @click="emit('restartForUpdate')"
+        >
+          {{ t("update.restartNow") }}
+        </button>
+        <button
+          v-else-if="updatePhase === 'available'"
+          type="button"
+          class="primary-btn primary-btn--inline"
+          data-testid="settings-update-now"
+          @click="emit('updateNow')"
+        >
+          {{ t("update.updateNowShort") }}
+        </button>
+        <button
+          v-else
+          type="button"
+          class="lang-btn"
+          :disabled="checkBusy"
+          data-testid="settings-check-updates"
+          @click="emit('checkUpdates')"
+        >
+          {{ checkLabel }}
+        </button>
+      </div>
     </div>
   </section>
 </template>

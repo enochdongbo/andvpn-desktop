@@ -39,19 +39,30 @@ const glyph = computed(() => {
     :data-tone="info.tone"
     :data-kind="info.kind"
     role="status"
+    :aria-label="t('subscription.title')"
   >
-    <span class="sub-card__label">{{ t("subscription.title") }}</span>
-    <span class="sub-card__headline">
-      <span class="sub-card__glyph" aria-hidden="true">{{ glyph }}</span>
-      {{ text.headline }}
+    <span class="sub-card__main">
+      <span class="sub-card__headline">
+        <span class="sub-card__glyph" aria-hidden="true">{{ glyph }}</span>
+        {{ text.headline }}
+      </span>
+      <span class="sub-card__detail">{{ text.detail }}</span>
     </span>
-    <span class="sub-card__detail">{{ text.detail }}</span>
-    <span class="sub-card__profile">{{ profileName }}</span>
+    <span class="sub-card__profile" :title="profileName">{{ profileName }}</span>
   </div>
-  <div v-else class="sub-card sub-card--empty" data-tone="muted">
-    <span class="sub-card__label">{{ t("subscription.title") }}</span>
-    <span class="sub-card__headline">{{ t("subscription.empty") }}</span>
-    <span class="sub-card__detail">{{ t("subscription.emptyHint") }}</span>
+  <div
+    v-else
+    class="sub-card sub-card--empty"
+    data-tone="muted"
+    :aria-label="t('subscription.title')"
+  >
+    <span class="sub-card__main">
+      <span class="sub-card__headline">
+        <span class="sub-card__glyph" aria-hidden="true">+</span>
+        {{ t("subscription.empty") }}
+      </span>
+      <span class="sub-card__detail">{{ t("subscription.title") }}</span>
+    </span>
     <button type="button" class="sub-card__cta" @click="emit('import')">
       {{ t("subscription.importCta") }}
     </button>

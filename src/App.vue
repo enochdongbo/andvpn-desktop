@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import AddProfileSheet from "./components/AddProfileSheet.vue";
 import ConfirmSheet from "./components/ConfirmSheet.vue";
 import ConnectView from "./components/ConnectView.vue";
 import ProfilesView from "./components/ProfilesView.vue";
 import ProtocolPicker from "./components/ProtocolPicker.vue";
+import QrScanner from "./components/QrScanner.vue";
 import ServersView from "./components/ServersView.vue";
 import SettingsView from "./components/SettingsView.vue";
+import UpdateNotice from "./components/UpdateNotice.vue";
 import { isManifestV2, parseAndVpnJson, protocolConfigBlob } from "./services/configParse";
 import { activeProfile, configuredProtocols, EMPTY_PROFILES } from "./services/profiles";
+import { useUpdater } from "./services/updater";
 import * as vpnApi from "./services/vpnApi";
 import type {
   AndVpnConfig,
@@ -43,6 +47,7 @@ const protocolPickerOpen = ref(false);
 const pending = ref<{ kind: "switch" | "remove"; id: string; name: string } | null>(null);
 const now = ref(Date.now());
 let tick: number | undefined;
+let stopStartupCheck: (() => void) | undefined;
 let unlistenOpenFile: (() => void) | undefined;
 
 const busy = computed(
@@ -51,6 +56,9 @@ const busy = computed(
 const tunnelUp = computed(
   () => status.value.state === "connected" || status.value.state === "connecting",
 );
+
+/** Quick-action sheets opened from the Connect header (+ and QR buttons). */
+const sheet = ref<"none" | "add" | "qr">("none");
 
 const fullConfig = computed<AndVpnConfig | null>(() => activeProfile(profilesState.value));
 
@@ -164,6 +172,22 @@ async function onImportText(raw: string, fileName?: string) {
   } catch (err) {
     importError.value = err instanceof Error ? err.message : String(err);
   }
+}
+
+function openAddSheet() {
+  importError.value = null;
+  sheet.value = "add";
+}
+
+function openQrSheet() {
+  importError.value = null;
+  sheet.value = "qr";
+}
+
+/** Import from a quick-action sheet; stay open (showing the error) if it fails. */
+async function onQuickImport(raw: string, fileName?: string) {
+  await onImportText(raw, fileName);
+  sheet.value = importError.value === null ? "none" : "add";
 }
 
 async function onOpenedFile(file: OpenFilePayload) {
@@ -334,7 +358,21 @@ async function migrateLegacyConfig() {
   localStorage.removeItem(LEGACY_STORAGE_KEY);
 }
 
+/** In-app updater: silent startup check, progress card, app-only restart. */
+const up = reactive(
+  useUpdater({
+    isTunnelActive: () => tunnelUp.value || busy.value,
+    disconnectTunnel: disconnectNow,
+  }),
+);
+
+function updateNowFromSettings() {
+  up.reopen();
+  void up.downloadUpdate();
+}
+
 onMounted(async () => {
+  stopStartupCheck = up.scheduleStartupCheck();
   unlistenOpenFile = await vpnApi.onOpenFile((file) => void onOpenedFile(file));
   await refreshProfiles(true);
   await migrateLegacyConfig();
@@ -347,6 +385,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  stopStartupCheck?.();
   if (tick) window.clearInterval(tick);
   unlistenOpenFile?.();
 });
@@ -371,7 +410,9 @@ onUnmounted(() => {
       @pick-protocol="protocolPickerOpen = true"
       @pick-server="tab = 'servers'"
       @pick-profile="tab = 'profiles'"
-      @import-profile="tab = 'profiles'"
+      @import-profile="openAddSheet"
+      @scan-qr="openQrSheet"
+      @add-profile="openAddSheet"
       @open-privacy="openPrivacy"
     />
     <ProfilesView
@@ -394,7 +435,12 @@ onUnmounted(() => {
       v-else
       :capabilities="capabilities"
       :app-version="APP_VERSION"
+      :update-phase="up.phase"
+      :last-check="up.lastCheck"
       @open-privacy="openPrivacy"
+      @check-updates="up.checkNow(true)"
+      @update-now="updateNowFromSettings"
+      @restart-for-update="up.reopen()"
     />
 
     <ProtocolPicker
@@ -414,6 +460,33 @@ onUnmounted(() => {
       :danger="confirmCopy.danger"
       @confirm="confirmPending"
       @cancel="pending = null"
+    />
+
+    <AddProfileSheet
+      :open="sheet === 'add'"
+      :error="importError"
+      @close="sheet = 'none'"
+      @import-text="onQuickImport"
+      @scan-qr="openQrSheet"
+    />
+    <QrScanner
+      v-if="sheet === 'qr'"
+      @result="(text: string) => onQuickImport(text, 'qr-code')"
+      @close="sheet = 'none'"
+    />
+
+    <UpdateNotice
+      v-if="up.noticeVisible"
+      :phase="up.phase"
+      :version="up.version"
+      :notes="up.notes"
+      :progress="up.progress"
+      :tunnel-active="up.tunnelActive"
+      :error-detail="up.errorDetail"
+      @update-now="up.downloadUpdate()"
+      @later="up.dismiss()"
+      @restart="up.restartApp()"
+      @retry="up.retry()"
     />
 
     <nav class="bottom-nav" aria-label="Primary">

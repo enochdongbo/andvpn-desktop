@@ -29,6 +29,15 @@ jobs:
         with:
           node-version: 22
 
+      - name: Require updater signing key
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::Add the TAURI_SIGNING_PRIVATE_KEY repository secret (in-app updater signing) before publishing a release."
+            exit 1
+          fi
+
       - name: Resolve tag / version
         id: meta
         env:
@@ -83,6 +92,9 @@ jobs:
       AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE: ${{ secrets.AZURE_TRUSTED_SIGNING_CERTIFICATE_PROFILE }}
       WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
       WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+      # Minisign key for in-app updater artifacts (.exe.sig). Empty password is fine.
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     outputs:
       signed: ${{ steps.sign.outputs.signed }}
     steps:
@@ -107,7 +119,7 @@ jobs:
         id: nsis
         shell: pwsh
         run: |
-          $exe = Get-ChildItem "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe" |
+          $exe = Get-ChildItem "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe" |
             Select-Object -First 1
           if (-not $exe) { throw "NSIS installer not found" }
           "path=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
@@ -180,6 +192,18 @@ jobs:
             Remove-Item $pfx -Force -ErrorAction SilentlyContinue
           }
 
+      # Authenticode rewrites the .exe, which invalidates the updater signature
+      # Tauri generated at build time. Always re-sign the final bytes with minisign.
+      - name: Refresh updater signature (.exe.sig)
+        shell: pwsh
+        env:
+          INSTALLER_PATH: ${{ steps.nsis.outputs.path }}
+        run: |
+          Remove-Item "$($env:INSTALLER_PATH).sig" -Force -ErrorAction SilentlyContinue
+          npm run tauri -- signer sign "$env:INSTALLER_PATH"
+          if (-not (Test-Path "$($env:INSTALLER_PATH).sig")) { throw "Updater signature was not produced" }
+          Write-Host "Updater signature: $($env:INSTALLER_PATH).sig"
+
       - name: Record signing status
         id: sign
         shell: pwsh
@@ -206,7 +230,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: andvpn-windows-x64
-          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+          path: |
+            src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
+            src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe.sig
           if-no-files-found: error
           retention-days: 7
 
@@ -232,6 +258,7 @@ jobs:
         env:
           GITHUB_REF_NAME: ${{ needs.validate.outputs.tag }}
           INSTALLER_SIGNED: ${{ needs.build.outputs.signed }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: node scripts/prepare-windows-release.mjs release-artifacts release-assets
 
       - uses: softprops/action-gh-release@v2

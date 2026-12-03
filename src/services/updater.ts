@@ -1,0 +1,222 @@
+import { computed, ref } from "vue";
+import {
+  EMPTY_PROGRESS,
+  isNoticeVisible,
+  normalizeVersion,
+  reduceDownloadEvent,
+  summarizeNotes,
+  type DownloadProgress,
+  type LastCheck,
+  type UpdatePhase,
+} from "./updateState";
+
+/** Minimal slice of `Update` from @tauri-apps/plugin-updater we depend on. */
+interface PendingUpdate {
+  version: string;
+  body?: string;
+  download: (onEvent?: (event: never) => void) => Promise<void>;
+  install: () => Promise<void>;
+  close: () => Promise<void>;
+}
+
+const isTauri = () =>
+  typeof window !== "undefined" &&
+  ("__TAURI_INTERNALS__" in window || "__TAURI__" in window);
+
+/** Delay before the silent startup check so first paint / status polling win. */
+export const STARTUP_CHECK_DELAY_MS = 6_000;
+const CHECK_TIMEOUT_MS = 15_000;
+
+export interface UpdaterOptions {
+  /** True while a VPN tunnel is up or coming up. */
+  isTunnelActive: () => boolean;
+  /** Cleanly tear down the tunnel; resolves once disconnected. */
+  disconnectTunnel: () => Promise<void>;
+}
+
+/**
+ * In-app updater state machine.
+ *
+ *   idle → checking → (idle | available | error)
+ *   available → downloading → ready → installing → (app relaunches)
+ *
+ * The package is downloaded with progress first and only *installed* when the user
+ * confirms "Restart AndVPN" — on Windows installing exits the app, so we never do it
+ * unprompted, and we disconnect any live tunnel right before.
+ */
+export function useUpdater(options: UpdaterOptions) {
+  const phase = ref<UpdatePhase>("idle");
+  const version = ref("");
+  const notes = ref("");
+  const progress = ref<DownloadProgress>(EMPTY_PROGRESS);
+  const lastCheck = ref<LastCheck | null>(null);
+  const dismissedVersion = ref<string | null>(null);
+  /** Failure caused by a user action (manual check, download, install). */
+  const userInitiatedError = ref(false);
+  const errorDetail = ref("");
+
+  let pending: PendingUpdate | null = null;
+  let checking = false;
+
+  const noticeVisible = computed(() =>
+    isNoticeVisible({
+      phase: phase.value,
+      version: version.value,
+      dismissedVersion: dismissedVersion.value,
+      userInitiated: userInitiatedError.value,
+    }),
+  );
+
+  const tunnelActive = computed(() => {
+    // Re-evaluated whenever phase changes (notice re-renders), cheap callback.
+    void phase.value;
+    return options.isTunnelActive();
+  });
+
+  async function releasePending() {
+    const old = pending;
+    pending = null;
+    try {
+      await old?.close();
+    } catch {
+      /* resource already gone */
+    }
+  }
+
+  /**
+   * Ask the release feed for a newer version.
+   * `manual` checks surface failures; background checks stay silent.
+   */
+  async function checkNow(manual = false): Promise<void> {
+    if (checking || phase.value === "downloading" || phase.value === "installing") return;
+    if (phase.value === "ready") return;
+    if (!isTauri()) {
+      lastCheck.value = { at: Date.now(), result: "upToDate" };
+      return;
+    }
+    checking = true;
+    if (manual) {
+      dismissedVersion.value = null;
+      userInitiatedError.value = false;
+      errorDetail.value = "";
+      phase.value = "checking";
+    }
+    try {
+      const { check } = await import("@tauri-apps/plugin-updater");
+      const update = (await check({ timeout: CHECK_TIMEOUT_MS })) as PendingUpdate | null;
+      if (!update) {
+        await releasePending();
+        version.value = "";
+        notes.value = "";
+        phase.value = "idle";
+        lastCheck.value = { at: Date.now(), result: "upToDate" };
+        return;
+      }
+      await releasePending();
+      pending = update;
+      version.value = normalizeVersion(update.version);
+      notes.value = summarizeNotes(update.body);
+      phase.value = "available";
+      lastCheck.value = { at: Date.now(), result: "available", version: version.value };
+    } catch (err) {
+      lastCheck.value = { at: Date.now(), result: "error" };
+      if (manual) {
+        errorDetail.value = err instanceof Error ? err.message : String(err);
+        userInitiatedError.value = true;
+        phase.value = "error";
+      } else {
+        phase.value = "idle";
+      }
+    } finally {
+      checking = false;
+    }
+  }
+
+  /** Silent check shortly after startup; never blocks, never shows errors. */
+  function scheduleStartupCheck(): () => void {
+    const timer = window.setTimeout(() => void checkNow(false), STARTUP_CHECK_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }
+
+  /** "Update now": download with real progress, then wait for the restart prompt. */
+  async function downloadUpdate(): Promise<void> {
+    if (!pending || phase.value === "downloading") return;
+    userInitiatedError.value = false;
+    errorDetail.value = "";
+    progress.value = EMPTY_PROGRESS;
+    phase.value = "downloading";
+    try {
+      await pending.download((event) => {
+        progress.value = reduceDownloadEvent(progress.value, event as never);
+      });
+      progress.value = { ...progress.value, percent: 100 };
+      phase.value = "ready";
+    } catch (err) {
+      errorDetail.value = err instanceof Error ? err.message : String(err);
+      userInitiatedError.value = true;
+      phase.value = "error";
+    }
+  }
+
+  /** "Restart AndVPN": disconnect any tunnel, install, relaunch the app (not the PC). */
+  async function restartApp(): Promise<void> {
+    if (!pending || phase.value === "installing") return;
+    phase.value = "installing";
+    try {
+      if (options.isTunnelActive()) {
+        await options.disconnectTunnel();
+      }
+      await pending.install();
+      // Windows exits the app inside install(); other platforms need an explicit relaunch.
+      const { relaunch } = await import("@tauri-apps/plugin-process");
+      await relaunch();
+    } catch (err) {
+      errorDetail.value = err instanceof Error ? err.message : String(err);
+      userInitiatedError.value = true;
+      phase.value = "error";
+    }
+  }
+
+  /** "Later" on the card: hide it for this session without nagging. */
+  function dismiss(): void {
+    dismissedVersion.value = version.value;
+  }
+
+  /** Reopen the card (Settings → "Restart to update" / "Update now"). */
+  function reopen(): void {
+    dismissedVersion.value = null;
+  }
+
+  /** Retry after an error: re-check (or retry the staged download). */
+  async function retry(): Promise<void> {
+    userInitiatedError.value = false;
+    errorDetail.value = "";
+    if (pending) {
+      phase.value = "available";
+      await downloadUpdate();
+      return;
+    }
+    phase.value = "idle";
+    await checkNow(true);
+  }
+
+  return {
+    phase,
+    version,
+    notes,
+    progress,
+    lastCheck,
+    errorDetail,
+    noticeVisible,
+    tunnelActive,
+    checkNow,
+    scheduleStartupCheck,
+    downloadUpdate,
+    restartApp,
+    dismiss,
+    reopen,
+    retry,
+  };
+}
+
+export type Updater = ReturnType<typeof useUpdater>;

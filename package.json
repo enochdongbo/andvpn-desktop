@@ -1,7 +1,7 @@
 {
   "name": "andvpn-desktop",
   "private": true,
-  "version": "0.1.4",
+  "version": "0.1.5",
   "type": "module",
   "description": "AndVPN cross-platform desktop client (Tauri + Vue)",
   "scripts": {
@@ -18,6 +18,8 @@
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
     "jsqr": "^1.4.0",
     "vue": "^3.5.13",
     "vue-i18n": "^11.1.2"

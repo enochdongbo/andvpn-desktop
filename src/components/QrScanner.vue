@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { decodeImageData } from "../services/qr";
+import { decodeImageData, decodeQrFromFile } from "../services/qr";
 
 const emit = defineEmits<{
   result: [text: string];
@@ -12,6 +12,7 @@ const { t } = useI18n();
 const video = ref<HTMLVideoElement | null>(null);
 const error = ref<string | null>(null);
 const starting = ref(true);
+const imageInput = ref<HTMLInputElement | null>(null);
 
 /** Decode at a modest size — plenty for QR and keeps CPU low. */
 const SCAN_SIDE = 720;
@@ -91,6 +92,22 @@ onMounted(async () => {
 
 onBeforeUnmount(stop);
 
+/** Fallback / alternative to the camera: decode a QR screenshot or photo. */
+async function onImage(ev: Event) {
+  const input = ev.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  try {
+    const text = await decodeQrFromFile(file);
+    stop();
+    emit("result", text);
+  } catch (err) {
+    const key = err instanceof Error ? err.message : "";
+    error.value = key.startsWith("qr.") ? t(key) : t("qr.badImage");
+  }
+}
+
 function close() {
   stop();
   emit("close");
@@ -119,6 +136,16 @@ function close() {
         </div>
         <p v-if="error" class="import-error">{{ error }}</p>
         <p v-else class="qr-hint">{{ t("qr.hint") }}</p>
+        <button type="button" class="lang-btn qr-alt" @click="imageInput?.click()">
+          {{ t("qr.uploadInstead") }}
+        </button>
+        <input
+          ref="imageInput"
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/bmp,image/gif"
+          hidden
+          @change="onImage"
+        />
       </div>
     </div>
   </div>

@@ -25,6 +25,8 @@ const emit = defineEmits<{
   pickServer: [];
   pickProfile: [];
   importProfile: [];
+  scanQr: [];
+  addProfile: [];
   openPrivacy: [];
 }>();
 
@@ -65,34 +67,43 @@ const statusDetail = computed(() => {
   return msg;
 });
 
+/**
+ * Only surface banners that matter. The old "import a config first" and generic
+ * "engine may be missing" banners were removed — they pushed Connect off-screen;
+ * the no-profile hint now lives in the one-line status subtitle instead.
+ */
 const banner = computed(() => {
   if (props.status.state === "connected" && !props.status.stub) {
     return t("connect.liveBanner");
   }
-  if (!props.canConnect && props.status.state !== "connected") {
-    return t("connect.needConfig");
-  }
-  if (props.capability?.readiness === "planned") {
+  if (props.canConnect && props.capability?.readiness === "planned") {
     return t("connect.plannedBanner", {
       protocol: protoLabel(props.protocol),
     });
   }
-  if (
-    props.capability?.readiness === "ready" &&
-    props.status.stub &&
-    props.status.state !== "failed" &&
-    props.canConnect
-  ) {
-    return t("connect.engineMissingBanner", {
-      protocol: protoLabel(props.protocol),
-    });
-  }
-  if (props.status.stub && props.canConnect && props.status.state === "disconnected") {
-    return t("connect.stubBanner");
-  }
   return null;
 });
 
+/** Connect is blocked only because there is no profile for the selected protocol. */
+const needsProfile = computed(
+  () =>
+    !props.canConnect &&
+    props.status.state !== "connected" &&
+    props.status.state !== "connecting" &&
+    props.status.state !== "disconnecting",
+);
+
+/** One-line subtitle: the no-profile hint wins over backend echo while idle. */
+const showHint = computed(
+  () => needsProfile.value && props.status.state === "disconnected",
+);
+
+/** Disabled-by-choice (no profile) vs. disabled-while-working (disconnecting). */
+const connectDisabled = computed(
+  () =>
+    (props.busy && props.status.state === "disconnecting") ||
+    (needsProfile.value && !isOn.value),
+);
 const readinessText = computed(() => {
   const r = props.capability?.readiness;
   if (r === "ready") return t("protocol.ready");
@@ -106,18 +117,51 @@ const readinessText = computed(() => {
   <section class="view connect-view">
     <div class="brand-row">
       <h1 class="brand">{{ t("brand") }}</h1>
+      <div class="quick-actions">
+        <button
+          type="button"
+          class="icon-btn"
+          :aria-label="t('connect.scanQr')"
+          :title="t('connect.scanQr')"
+          data-testid="quick-scan-qr"
+          @click="emit('scanQr')"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
+            <rect x="8" y="8" width="3" height="3" rx=".5" />
+            <rect x="13" y="8" width="3" height="3" rx=".5" />
+            <rect x="8" y="13" width="3" height="3" rx=".5" />
+            <path d="M13.5 14.5h2.5v1.5" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="icon-btn"
+          :aria-label="t('connect.addProfile')"
+          :title="t('connect.addProfile')"
+          data-testid="quick-add-profile"
+          @click="emit('addProfile')"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div class="tagline-row">
+      <p class="tagline">{{ t("tagline") }}</p>
       <button
         v-if="profileName"
         type="button"
         class="profile-pill"
         :aria-label="t('connect.switchProfile')"
+        :title="t('connect.switchProfile')"
         @click="emit('pickProfile')"
       >
         <span class="profile-pill__name">{{ profileName }}</span>
         <span class="selector-chip__chevron" aria-hidden="true">▾</span>
       </button>
     </div>
-    <p class="tagline">{{ t("tagline") }}</p>
 
     <p
       v-if="banner"
@@ -130,17 +174,27 @@ const readinessText = computed(() => {
     <p class="status-label" :class="{ failed: status.state === 'failed' }">
       {{ label }}
     </p>
-    <p v-if="statusDetail" class="status-sub">{{ statusDetail }}</p>
-    <p v-else class="status-sub status-sub--spacer" aria-hidden="true">&nbsp;</p>
+    <p
+      class="status-sub"
+      :class="{ 'status-sub--hint': showHint }"
+      data-testid="status-sub"
+    >
+      <template v-if="showHint">{{ t("connect.importHint") }}</template>
+      <template v-else-if="statusDetail">{{ statusDetail }}</template>
+      <template v-else>&nbsp;</template>
+    </p>
 
     <div class="connect-wrap">
       <button
         class="connect-btn"
-        :class="{ on: isOn, busy, failed: status.state === 'failed' }"
-        :disabled="
-          (busy && status.state === 'disconnecting') ||
-          (!canConnect && !isOn && status.state !== 'connecting')
-        "
+        :class="{
+          on: isOn,
+          busy,
+          failed: status.state === 'failed',
+          blocked: connectDisabled && !busy,
+        }"
+        :disabled="connectDisabled"
+        :aria-busy="busy"
         type="button"
         @click="emit('toggle')"
       >
@@ -190,10 +244,12 @@ const readinessText = computed(() => {
         :now="now"
         @import="emit('importProfile')"
       />
-      <button type="button" class="privacy-link" @click="emit('openPrivacy')">
-        {{ t("connect.privacy") }}
-      </button>
-      <p class="version-foot">AndVPN Desktop v{{ appVersion }}</p>
+      <div class="foot-links">
+        <button type="button" class="privacy-link" @click="emit('openPrivacy')">
+          {{ t("connect.privacy") }}
+        </button>
+        <span class="version-foot">AndVPN Desktop v{{ appVersion }}</span>
+      </div>
     </div>
   </section>
 </template>

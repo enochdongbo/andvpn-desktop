@@ -1,6 +1,6 @@
 [package]
 name = "andvpn-desktop"
-version = "0.1.4"
+version = "0.1.5"
 description = "AndVPN cross-platform desktop client"
 authors = ["Enoch Kwateh Dongbo"]
 edition = "2021"
@@ -23,6 +23,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 base64 = "0.22"
 tauri-plugin-single-instance = "2"
 tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
 
 [profile.release]
 codegen-units = 1

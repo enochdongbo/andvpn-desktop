@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "AndVPN",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "identifier": "com.ekddigital.andvpn.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -26,6 +26,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": ["nsis"],
     "fileAssociations": [
       {
@@ -48,6 +49,17 @@
       "nsis": {
         "installerIcon": "icons/icon.ico",
         "uninstallerIcon": "icons/icon.ico"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZCMzlCRTc4RjA2ODhFQjIKUldTeWptandlTDQ1KzVxOEpnb2xBNTN4dERaOHBqZWR6UVFlYmoyVmwrMEtaWWRBTFptelF6UloK",
+      "endpoints": [
+        "https://github.com/enochdongbo/andvpn-desktop/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

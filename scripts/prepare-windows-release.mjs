@@ -1,10 +1,11 @@
 /**
- * Rename Windows NSIS artifact to AskOrAct-style name and write checksums + notes.
+ * Rename the Windows NSIS artifact, copy its minisign `.sig`, and write
+ * `latest.json` (Tauri updater manifest), checksums and release notes.
  * Usage: node scripts/prepare-windows-release.mjs <artifact-root> <output-root>
  */
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { access, copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 const [artifactRoot, outputRoot] = process.argv.slice(2);
@@ -60,11 +61,61 @@ const installerName = `AndVPN_${version}_x64-setup.exe`;
 const dest = path.join(outputRoot, installerName);
 await copyFile(exes[0], dest);
 
-const digest = await sha256(dest);
+// Updater signature (minisign) produced by `tauri build` / `tauri signer sign`.
+const sigSource = `${exes[0]}.sig`;
+await access(sigSource).catch(() => {
+  throw new Error(
+    `Missing updater signature ${path.basename(sigSource)} â€” is TAURI_SIGNING_PRIVATE_KEY set?`,
+  );
+});
+const signature = (await readFile(sigSource, "utf8")).trim();
+if (!signature) {
+  throw new Error("The updater signature file is empty.");
+}
+const sigName = `${installerName}.sig`;
+await writeFile(path.join(outputRoot, sigName), `${signature}\n`);
+
+/** Plain-language notes for this version from CHANGELOG.md (empty if missing). */
+async function changelogNotes() {
+  try {
+    const changelog = await readFile("CHANGELOG.md", "utf8");
+    const heading = new RegExp(`^## ${version.replaceAll(".", "\\.")}\\s*$`, "m").exec(
+      changelog,
+    );
+    if (!heading) return "";
+    const rest = changelog.slice(heading.index + heading[0].length);
+    const next = rest.search(/^## /m);
+    return (next === -1 ? rest : rest.slice(0, next)).trim();
+  } catch {
+    return "";
+  }
+}
+
+const repository = process.env.GITHUB_REPOSITORY || "enochdongbo/andvpn-desktop";
+const manifest = {
+  version,
+  notes:
+    (await changelogNotes()) ||
+    `AndVPN Desktop ${version} is available. See the release page for details.`,
+  pub_date: new Date().toISOString(),
+  platforms: {
+    "windows-x86_64": {
+      signature,
+      url: `https://github.com/${repository}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(installerName)}`,
+    },
+  },
+};
 await writeFile(
-  path.join(outputRoot, "SHA256SUMS.txt"),
-  `${digest}  ${installerName}\n`,
+  path.join(outputRoot, "latest.json"),
+  `${JSON.stringify(manifest, null, 2)}\n`,
 );
+
+const checksums = [];
+for (const name of [installerName, sigName, "latest.json"].sort()) {
+  checksums.push(`${await sha256(path.join(outputRoot, name))}  ${name}`);
+}
+await writeFile(path.join(outputRoot, "SHA256SUMS.txt"), `${checksums.join("\n")}\n`);
+const digest = await sha256(dest);
 
 const notes = `# AndVPN Desktop ${tag}
 
@@ -72,7 +123,7 @@ Windows-first slim client (orchestrator only). **VPN engines are not bundled** â
 
 ## Install
 
-1. Download **\`${installerName}\`** from this release.
+1. Download **\`${installerName}\`** from this release. (Already installed? AndVPN updates itself: Settings â†’ **Check for updates**, or accept the in-app prompt.)
 2. Run the installer (Windows x64). WebView2 Runtime is required (usually already present on Windows 10/11).
 3. Install engines as needed (honest error if missing):
    - [WireGuard for Windows](https://www.wireguard.com/install/)
@@ -111,7 +162,7 @@ Windows-first slim client (orchestrator only). **VPN engines are not bundled** â
 Get-FileHash .\\${installerName} -Algorithm SHA256
 \`\`\`
 
-Compare with \`SHA256SUMS.txt\`.
+Compare with \`SHA256SUMS.txt\`. \`${sigName}\` and \`latest.json\` are used by the in-app updater (minisign signature) â€” you do not need to download them manually.
 `;
 
 await writeFile(
