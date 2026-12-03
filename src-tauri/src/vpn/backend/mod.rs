@@ -5,6 +5,14 @@
 //! base installer. UI + .andvpn + session API are shared across OSes.
 
 mod pending;
+#[cfg(target_os = "linux")]
+mod linux_process;
+#[cfg(target_os = "macos")]
+mod macos_ne;
+#[cfg(windows)]
+mod windows_common;
+#[cfg(windows)]
+mod windows_ovpn;
 #[cfg(windows)]
 mod windows_wg;
 
@@ -21,10 +29,18 @@ pub enum BackendError {
     NotReady { protocol: String, detail: String },
     #[error("WireGuard for Windows was not found. Install WireGuard, then retry.")]
     WireGuardMissing,
+    #[error(
+        "OpenVPN Community (openvpn.exe) was not found. OpenVPN Connect is a different client \
+         and cannot be controlled by AndVPN. Install OpenVPN Community for Windows: \
+         https://openvpn.net/community-downloads/"
+    )]
+    OpenVpnMissing,
     #[error("Config payload is empty.")]
     EmptyConfig,
     #[error("WireGuard config must contain [Interface] and [Peer] sections.")]
     InvalidWireGuardConfig,
+    #[error("OpenVPN profile must contain a remote server.")]
+    InvalidOpenVpnConfig,
 }
 
 impl BackendError {
@@ -41,6 +57,7 @@ impl BackendError {
 }
 
 #[derive(Debug, Clone)]
+#[allow(dead_code)] // endpoint/port reserved for RAS / NE IPC / future helpers
 pub struct ConnectParams {
     pub protocol: String,
     pub config: String,
@@ -53,6 +70,8 @@ pub struct TunnelSession {
     pub protocol: String,
     pub tunnel_name: Option<String>,
     pub config_path: Option<String>,
+    pub log_path: Option<String>,
+    pub process_id: Option<u32>,
     pub message: String,
     /// True when a real OS tunnel was brought up.
     pub live: bool,
@@ -72,10 +91,41 @@ pub fn select_backend(protocol: &str) -> Box<dyn VpnBackend> {
 
     if cap.readiness == BackendReadiness::Ready.as_str() {
         #[cfg(windows)]
-        if proto == "WIREGUARD" {
-            return Box::new(windows_wg::WindowsWireGuardBackend::default());
+        {
+            if proto == "WIREGUARD" {
+                return Box::new(windows_wg::WindowsWireGuardBackend::default());
+            }
+            if proto == "OPENVPN" {
+                return Box::new(windows_ovpn::WindowsOpenVpnBackend::default());
+            }
         }
-        // Future: #[cfg(target_os = "macos")] NE backends, #[cfg(target_os = "linux")] process helpers
+        #[cfg(target_os = "macos")]
+        {
+            // All Ready/Planned macOS tunnels go through NE IPC stubs until appex ships.
+            return Box::new(macos_ne::MacosNetworkExtensionBackend::new(proto));
+        }
+        #[cfg(target_os = "linux")]
+        {
+            match proto.as_str() {
+                "WIREGUARD" => return Box::new(linux_process::LinuxWireGuardBackend),
+                "OPENVPN" => return Box::new(linux_process::LinuxOpenVpnBackend),
+                "OPENCONNECT" => return Box::new(linux_process::LinuxOpenConnectBackend),
+                _ => {}
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        // Planned protocols still surface the NE boundary message (not a generic pending).
+        return Box::new(macos_ne::MacosNetworkExtensionBackend::new(proto));
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        if proto == "OPENCONNECT" {
+            return Box::new(linux_process::LinuxOpenConnectBackend);
+        }
     }
 
     let detail = format!(
@@ -99,20 +149,41 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pending_openvpn_is_honest() {
+    #[cfg(windows)]
+    fn windows_openvpn_backend_selected() {
         let backend = select_backend("OPENVPN");
+        // Without a real profile / engine, connect fails — but not NotReady.
         let err = backend
             .connect(&ConnectParams {
                 protocol: "OPENVPN".into(),
-                config: "client".into(),
+                config: "client\nremote example.com 1194\n".into(),
                 endpoint: "x".into(),
                 port: 1194,
             })
             .unwrap_err();
         match err {
-            BackendError::NotReady { protocol, .. } => assert_eq!(protocol, "OPENVPN"),
+            BackendError::NotReady { .. } => panic!("OpenVPN should be Ready on Windows"),
+            BackendError::OpenVpnMissing
+            | BackendError::Message(_)
+            | BackendError::EmptyConfig
+            | BackendError::InvalidOpenVpnConfig => {}
             other => panic!("unexpected {other}"),
         }
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn openvpn_off_windows_does_not_claim_success() {
+        let backend = select_backend("OPENVPN");
+        let result = backend.connect(&ConnectParams {
+            protocol: "OPENVPN".into(),
+            config: "client\nremote example.com 1194\n".into(),
+            endpoint: "x".into(),
+            port: 1194,
+        });
+        // macOS NE stub → NotReady; Linux → missing binary / privilege Message.
+        // Never a silent Ok on CI without a real tunnel.
+        assert!(result.is_err());
     }
 
     #[test]

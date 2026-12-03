@@ -8,14 +8,14 @@ Targets **Windows + macOS + Linux** from one codebase. Shared: UI, import, proto
 
 ## Protocol matrix (API / web)
 
-| Protocol | Config shape | Windows helper | macOS helper | Linux helper | Desktop now |
+| Protocol | Config shape | Windows | macOS | Linux | Desktop now |
 |---|---|---|---|---|---|
-| **WIREGUARD** | `[Interface]`/`[Peer]` `.conf` | elevate `wireguard.exe /installtunnelservice` (Wintun) | Packet Tunnel NE companion | `wg-quick` / NM | **Ready on Windows**; planned elsewhere |
-| **OPENVPN** | `.ovpn` profile | elevate `openvpn.exe --config` | NE + OpenVPN engine slot | `openvpn` / `nmcli` | Planned (honest error) |
-| **IPSEC** | JSON / mobileconfig | RAS `Add-VpnConnection` + `rasdial` | `NEVPNProtocolIKEv2` | strongSwan / NM | Planned |
-| **V2RAY** | JSON (VMess/VLESS/Xray) | optional `xray.exe run -c` | NE engine slot / sidecar | optional `xray` | Planned |
-| **SOFTETHER** | JSON account fields | `vpncmd.exe` client | optional | SoftEther client | Planned |
-| **OPENCONNECT** | XML / AnyConnect-style | optional `openconnect` | NE engine slot | `openconnect` | Planned |
+| **WIREGUARD** | `[Interface]`/`[Peer]` `.conf` | elevate `wireguard.exe /installtunnelservice` | Packet Tunnel NE IPC stub | `wg-quick` (root / `ANDVPN_ALLOW_ROOTLESS`) | **Ready: Windows + Linux helper**; macOS planned |
+| **OPENVPN** | `.ovpn` | elevate Community `openvpn.exe` + log wait | NE IPC stub | `openvpn` process helper (root) | **Ready: Windows**; Linux helper; macOS planned |
+| **IPSEC** | JSON / mobileconfig | RAS planned | `NEVPNProtocolIKEv2` planned | strongSwan planned | Planned |
+| **V2RAY** | JSON (VMess/VLESS/Xray) | optional `xray` planned | NE engine slot | optional `xray` planned | Planned |
+| **SOFTETHER** | JSON account fields | `vpncmd` planned | optional | SoftEther planned | Planned |
+| **OPENCONNECT** | XML / AnyConnect-style | optional planned | NE slot | detect binary; argv planned | Planned (Linux detects) |
 
 Bundle fetch advertises `protocols=WIREGUARD,OPENVPN,V2RAY,IPSEC,SOFTETHER,OPENCONNECT` (desktop clientType).
 
@@ -24,8 +24,8 @@ Bundle fetch advertises `protocols=WIREGUARD,OPENVPN,V2RAY,IPSEC,SOFTETHER,OPENC
 | OS | Approach |
 |---|---|
 | **Windows** | Elevate system installs (WireGuard, OpenVPN Community, SoftEther). Built-in RAS for IKEv2. Optional Xray/OpenConnect sidecars. |
-| **macOS** | Never tunnel from the webview — invoke Packet Tunnel **Network Extension** companion (same pattern as `andvpn-ios-macos`). |
-| **Linux** | Process helpers: `wg-quick`, `openvpn`, NetworkManager, optional `xray` / SoftEther / OpenConnect. |
+| **macOS** | Never tunnel from the webview — invoke Packet Tunnel **Network Extension** companion (same pattern as `andvpn-ios-macos`). IPC stubs: `startTunnel` / `stopTunnel` / `tunnelStatus`. |
+| **Linux** | Process helpers: `wg-quick`, `openvpn`, NetworkManager, optional `xray` / SoftEther / OpenConnect. **No interactive sudo** (GUI hang). |
 
 ## Size strategy (slim client)
 
@@ -51,7 +51,15 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib
 1. Install [WireGuard for Windows](https://www.wireguard.com/install/).
 2. Settings → import multi-protocol `.andvpn` **or** a WG `.conf`.
 3. Connect → approve UAC → status shows live tunnel (`stub: false`).
-4. Cycle protocol chip to OpenVPN/etc. → expect clear “planned” / not-ready message.
+
+### Quick test (Windows OpenVPN)
+
+1. Install **[OpenVPN Community for Windows](https://openvpn.net/community-downloads/)** (not OpenVPN Connect) so `C:\Program Files\OpenVPN\bin\openvpn.exe` exists, plus TAP/Wintun from that installer.
+2. Import a complete `.ovpn` / multi-protocol `.andvpn` with an OPENVPN entry (real certs — no “will be inserted here” placeholders).
+3. Select **OpenVPN** → Connect → approve the administrator prompt.
+4. App waits up to ~90s for log line `Initialization Sequence Completed`, then status is live (`stub: false`).
+5. Disconnect → elevated `taskkill` stops the process and removes the temp profile under `%LOCALAPPDATA%\AndVPN\OpenVPN\`.
+6. If Community is missing, expect a clear install URL error (not a silent stub success).
 
 ## Git identity
 

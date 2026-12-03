@@ -102,8 +102,8 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             "WireGuard for Windows (system)",
         ),
         ("windows", "OPENVPN") => (
-            BackendReadiness::Planned,
-            "elevate openvpn.exe --config (TAP/Wintun); wait for init",
+            BackendReadiness::Ready,
+            "elevate openvpn.exe --config --log (TAP/Wintun); wait for Initialization Sequence Completed",
             "OpenVPN Community (system)",
         ),
         ("windows", "IPSEC") => (
@@ -126,36 +126,36 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             "openconnect.exe / optional sidecar",
             "OpenConnect (optional)",
         ),
-        // ── macOS ────────────────────────────────────────────────
+        // ── macOS (IPC stubs → Packet Tunnel companion; not live until appex linked) ──
         ("macos", "WIREGUARD") => (
             BackendReadiness::Planned,
-            "Packet Tunnel Network Extension companion (andvpn-ios-macos)",
-            "System NE + bundled engine slot",
+            "NETunnelProviderManager → Packet Tunnel companion (andvpn-ios-macos IPC)",
+            "System NE + optional engine in appex (not base DMG)",
         ),
         ("macos", "OPENVPN") => (
             BackendReadiness::Planned,
-            "NE companion with OpenVPN engine slot",
-            "Bundled/optional OpenVPN runtime in appex",
+            "NE companion OpenVPN engine slot via providerConfiguration",
+            "Optional OpenVPN runtime in appex",
         ),
         ("macos", "IPSEC") => (
             BackendReadiness::Planned,
-            "NEVPNManager / NEVPNProtocolIKEv2",
+            "NEVPNManager / NEVPNProtocolIKEv2 (no Packet Tunnel)",
             "macOS built-in IKEv2",
         ),
         ("macos", "V2RAY" | "OPENCONNECT" | "SOFTETHER") => (
             BackendReadiness::Planned,
-            "NE companion engine slot (not bundled in base DMG)",
+            "NE companion engine slot (IPC startTunnel/stopTunnel)",
             "Optional sidecar / appex engine",
         ),
-        // ── Linux ────────────────────────────────────────────────
+        // ── Linux (process helpers; no interactive sudo) ─────────
         ("linux", "WIREGUARD") => (
-            BackendReadiness::Planned,
-            "wg-quick up / NetworkManager wg",
+            BackendReadiness::Ready,
+            "wg-quick up/down when root (or ANDVPN_ALLOW_ROOTLESS=1); detects wireguard-tools",
             "wireguard-tools (system)",
         ),
         ("linux", "OPENVPN") => (
-            BackendReadiness::Planned,
-            "openvpn --config or nmcli",
+            BackendReadiness::Ready,
+            "openvpn --config/--log process helper when root; detects openvpn binary",
             "openvpn (system)",
         ),
         ("linux", "IPSEC") => (
@@ -170,7 +170,7 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
         ),
         ("linux", "OPENCONNECT") => (
             BackendReadiness::Planned,
-            "openconnect process helper",
+            "detect openconnect; argv/auth mapping planned (no password hang)",
             "openconnect (system)",
         ),
         ("linux", "SOFTETHER") => (
@@ -218,7 +218,14 @@ mod tests {
             let wg = caps.iter().find(|c| c.id == "WIREGUARD").unwrap();
             assert_eq!(wg.readiness, "ready");
             let ovpn = caps.iter().find(|c| c.id == "OPENVPN").unwrap();
-            assert_eq!(ovpn.readiness, "planned");
+            assert_eq!(ovpn.readiness, "ready");
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let wg = caps.iter().find(|c| c.id == "WIREGUARD").unwrap();
+            assert_eq!(wg.readiness, "ready");
+            let ovpn = caps.iter().find(|c| c.id == "OPENVPN").unwrap();
+            assert_eq!(ovpn.readiness, "ready");
         }
     }
 }
