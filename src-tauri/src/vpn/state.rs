@@ -481,6 +481,9 @@ impl VpnManager {
                 }
             }
             Err(err) => {
+                // Tear down any AndVPN Desktop orphans from the failed attempt;
+                // never touch Desktop\AndVPN strip.
+                cleanup_owned_orphans();
                 let mut guard = self.inner.lock();
                 stop_heartbeat(&guard.heartbeat_stop);
                 stop_flag(&guard.stats_stop);

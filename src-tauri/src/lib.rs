@@ -117,10 +117,32 @@ fn shutdown_tunnels(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Defense in depth: helper must never reach here (main calls try_run_as_helper
+    // first). If it does, refuse to open a WebView — exit instead of thrashing
+    // single-instance focus loops.
+    #[cfg(windows)]
+    {
+        if vpn::helper::elevate::is_helper_process() {
+            eprintln!("AndVPN Helper refused GUI path; use try_run_as_helper before run().");
+            std::process::exit(2);
+        }
+    }
+
     tauri::Builder::default()
-        // MUST be registered first: a second launch forwards its argv here and
-        // exits before any window is created.
+        // MUST be registered first: a second GUI launch forwards its argv here and
+        // exits before any window is created. Helper argv must never focus/flash.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            #[cfg(windows)]
+            {
+                if argv.iter().any(|a| {
+                    let t = a.trim();
+                    t == vpn::helper::elevate::HELPER_ARG
+                        || t.eq_ignore_ascii_case("/andvpn-helper")
+                }) {
+                    // Stale/misrouted helper launch — do not flash the main window.
+                    return;
+                }
+            }
             focus_main_window(app);
             if let Some(path) = launch::launch_file_arg(&argv) {
                 if let Ok(payload) = launch::read_import_file(&path) {

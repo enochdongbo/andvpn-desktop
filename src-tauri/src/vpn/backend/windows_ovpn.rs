@@ -5,6 +5,7 @@ use super::windows_common::{
     elevated_taskkill, path_from_env, quote_arg, start_elevated_pid,
 };
 use super::{BackendError, ConnectParams, TunnelSession, VpnBackend};
+use crate::vpn::cleanup::cleanup_owned_orphans;
 use crate::vpn::engines;
 use crate::vpn::helper::sanitize_user_error;
 use std::fs;
@@ -14,6 +15,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(90);
 const READY_MARKER: &str = "Initialization Sequence Completed";
+/// Fail over remotes (UDP → TCP) inside the overall 90s budget.
+const REMOTE_CONNECT_TIMEOUT_SECS: u32 = 12;
 
 #[derive(Default)]
 pub struct WindowsOpenVpnBackend;
@@ -38,8 +41,10 @@ impl VpnBackend for WindowsOpenVpnBackend {
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_else(|| PathBuf::from("."));
+        // Prefer TAP over ovpn-dco when DCO stalls ("dco connect timeout").
+        // Short per-remote connect timeout so TCP 9443 is reached inside 90s.
         let args = format!(
-            "--config {} --log {} --verb 3",
+            "--config {} --log {} --verb 3 --disable-dco --connect-timeout {REMOTE_CONNECT_TIMEOUT_SECS} --server-poll-timeout {REMOTE_CONNECT_TIMEOUT_SECS}",
             quote_arg(&config_path.display().to_string()),
             quote_arg(&log_path.display().to_string())
         );
@@ -48,6 +53,7 @@ impl VpnBackend for WindowsOpenVpnBackend {
             Ok(pid) => pid,
             Err(err) => {
                 cleanup_files(&config_path, &log_path);
+                cleanup_owned_orphans();
                 return Err(BackendError::message(sanitize_user_error(&err)));
             }
         };
@@ -56,13 +62,10 @@ impl VpnBackend for WindowsOpenVpnBackend {
         loop {
             if Instant::now() >= deadline {
                 let _ = elevated_taskkill(pid);
-                let last = last_log_line(&read_log(&log_path));
-                let detail = if last.is_empty() {
-                    String::new()
-                } else {
-                    format!(" Last engine message: {last}")
-                };
+                let log = read_log(&log_path);
+                let detail = summarize_timeout(&log);
                 cleanup_files(&config_path, &log_path);
+                cleanup_owned_orphans();
                 return Err(BackendError::message(format!(
                     "AndVPN did not establish a tunnel within {} seconds.{detail}",
                     CONNECT_TIMEOUT.as_secs()
@@ -74,11 +77,15 @@ impl VpnBackend for WindowsOpenVpnBackend {
                 let failure = startup_failure(&log)
                     .unwrap_or_else(|| "AndVPN tunnel engine exited before connecting.".into());
                 cleanup_files(&config_path, &log_path);
+                cleanup_owned_orphans();
                 return Err(BackendError::message(sanitize_user_error(&failure)));
             }
 
             let log = read_log(&log_path);
-            if log.to_ascii_lowercase().contains(&READY_MARKER.to_ascii_lowercase()) {
+            if log
+                .to_ascii_lowercase()
+                .contains(&READY_MARKER.to_ascii_lowercase())
+            {
                 return Ok(TunnelSession {
                     protocol: "OPENVPN".into(),
                     tunnel_name: Some(format!("andvpn-ovpn-{session_id}")),
@@ -92,6 +99,7 @@ impl VpnBackend for WindowsOpenVpnBackend {
             if let Some(failure) = startup_failure(&log) {
                 let _ = elevated_taskkill(pid);
                 cleanup_files(&config_path, &log_path);
+                cleanup_owned_orphans();
                 return Err(BackendError::message(sanitize_user_error(&failure)));
             }
 
@@ -112,15 +120,15 @@ impl VpnBackend for WindowsOpenVpnBackend {
         if let Some(path) = session.config_path.as_deref() {
             let _ = fs::remove_file(path);
         }
-        // Keep log for diagnostics unless caller removes it; optional cleanup:
         if let Some(path) = session.log_path.as_deref() {
             let _ = fs::remove_file(path);
         }
+        cleanup_owned_orphans();
         Ok(())
     }
 }
 
-/// Android-aligned profile prep from `OpenVpnConfigBuilder.Prepare`.
+/// Android/Windows-aligned profile prep: validate remotes, prefer TCP 9443.
 pub fn prepare_openvpn_config(config: &str) -> Result<String, BackendError> {
     let prepared = if config.contains('\n') {
         config.to_string()
@@ -151,25 +159,20 @@ pub fn prepare_openvpn_config(config: &str) -> Result<String, BackendError> {
         return Err(BackendError::InvalidOpenVpnConfig);
     }
 
-    if has_tcp_remote(&prepared) {
+    let host = remotes[0].host.trim();
+    if host.is_empty() {
         return Ok(prepared);
     }
 
-    let host = &remotes[0];
-    if host.trim().is_empty() {
-        return Ok(prepared);
-    }
-
-    // Server OpenVPN TCP lives on tun2-tcp (:9443). Port 443 is nginx (V2Ray WS/TLS).
-    Ok(format!(
-        "{}\n\n# Added by AndVPN: TCP fallbacks for networks that block UDP\n\
-         remote {host} 9443 tcp-client\n\
-         remote {host} 443 tcp-client\n",
-        prepared.trim_end()
-    ))
+    Ok(rewrite_remotes_tcp_first(&prepared, host))
 }
 
-fn collect_remotes(profile: &str) -> Vec<String> {
+#[derive(Clone, Debug)]
+struct RemoteLine {
+    host: String,
+}
+
+fn collect_remotes(profile: &str) -> Vec<RemoteLine> {
     let mut out = Vec::new();
     for line in profile.lines() {
         let trimmed = line.split('#').next().unwrap_or("").trim();
@@ -180,21 +183,86 @@ fn collect_remotes(profile: &str) -> Vec<String> {
             .unwrap_or(false)
         {
             if let Some(host) = parts.next() {
-                out.push(host.to_string());
+                out.push(RemoteLine {
+                    host: host.to_string(),
+                });
             }
         }
     }
     out
 }
 
-fn has_tcp_remote(profile: &str) -> bool {
+/// Strip existing `remote` lines and prepend TCP 9443, then original remotes, then 443 TCP.
+/// OpenVPN tries remotes in order; TCP-first avoids 90s stuck on blocked UDP.
+fn rewrite_remotes_tcp_first(profile: &str, host: &str) -> String {
+    let mut body = String::new();
+    let mut kept_remotes: Vec<String> = Vec::new();
+
+    for line in profile.lines() {
+        let trimmed = line.split('#').next().unwrap_or("").trim();
+        let lower = trimmed.to_ascii_lowercase();
+        if lower.starts_with("remote ") {
+            // Keep non-duplicate original remotes (will be appended after TCP 9443).
+            if !kept_remotes.iter().any(|r| r.eq_ignore_ascii_case(trimmed)) {
+                kept_remotes.push(trimmed.to_string());
+            }
+            continue;
+        }
+        body.push_str(line);
+        body.push('\n');
+    }
+
+    let mut out = body.trim_end().to_string();
+    out.push_str("\n\n# AndVPN: TCP 9443 first (UDP often blocked); then profile remotes; then 443 TCP\n");
+    out.push_str(&format!("remote {host} 9443 tcp-client\n"));
+
+    for r in kept_remotes {
+        let lower = r.to_ascii_lowercase();
+        // Skip duplicates of the TCP 9443 / 443 lines we manage.
+        if lower.contains(" 9443 ") && (lower.contains("tcp") || ends_with_tcp_proto(&lower)) {
+            continue;
+        }
+        if lower.contains(" 443 ") && (lower.contains("tcp") || ends_with_tcp_proto(&lower)) {
+            continue;
+        }
+        out.push_str(&r);
+        out.push('\n');
+    }
+
+    if !has_exact_remote(&out, host, 443, true) {
+        out.push_str(&format!("remote {host} 443 tcp-client\n"));
+    }
+    out
+}
+
+fn ends_with_tcp_proto(lower_remote_line: &str) -> bool {
+    lower_remote_line
+        .split_whitespace()
+        .last()
+        .map(|p| p == "tcp" || p == "tcp-client")
+        .unwrap_or(false)
+}
+
+fn has_exact_remote(profile: &str, host: &str, port: u16, tcp: bool) -> bool {
+    let host_l = host.to_ascii_lowercase();
     for line in profile.lines() {
         let trimmed = line.split('#').next().unwrap_or("").trim().to_ascii_lowercase();
         if !trimmed.starts_with("remote ") {
             continue;
         }
         let parts: Vec<_> = trimmed.split_whitespace().collect();
-        // remote host [port] [proto]
+        if parts.len() < 3 {
+            continue;
+        }
+        if parts[1] != host_l {
+            continue;
+        }
+        if parts[2] != port.to_string() {
+            continue;
+        }
+        if !tcp {
+            return true;
+        }
         if parts.len() >= 4 {
             let proto = parts[3];
             if proto == "tcp" || proto == "tcp-client" {
@@ -235,6 +303,43 @@ fn last_log_line(log: &str) -> String {
         .to_string()
 }
 
+fn summarize_timeout(log: &str) -> String {
+    let lower = log.to_ascii_lowercase();
+    if lower.contains("dco connect timeout") || lower.contains("dco-connect-timeout") {
+        return " The tunnel adapter timed out (DCO). AndVPN will prefer TAP on retry."
+            .into();
+    }
+    if lower.contains("auth_failed") {
+        return " Authentication failed — re-import the device profile.".into();
+    }
+    if lower.contains("preserving recently used remote address") {
+        return " Could not reach the VPN server (network or protocol blocked). Try again or use another protocol."
+            .into();
+    }
+    let last = last_log_line(log);
+    if last.is_empty() {
+        String::new()
+    } else {
+        // Keep one short line; strip noisy timestamps/prefixes when possible.
+        let clean = sanitize_engine_line(&last);
+        format!(" Last engine message: {clean}")
+    }
+}
+
+fn sanitize_engine_line(line: &str) -> String {
+    let trimmed = line.trim();
+    // Drop leading "YYYY-MM-DD HH:MM:SS " if present.
+    let rest = if trimmed.len() > 20
+        && trimmed.as_bytes().get(4) == Some(&b'-')
+        && trimmed.as_bytes().get(10) == Some(&b' ')
+    {
+        trimmed[19..].trim()
+    } else {
+        trimmed
+    };
+    rest.chars().take(160).collect()
+}
+
 fn startup_failure(log: &str) -> Option<String> {
     let lower = log.to_ascii_lowercase();
     if lower.contains("auth_failed") {
@@ -246,8 +351,12 @@ fn startup_failure(log: &str) -> Option<String> {
     if lower.contains("options error:") {
         return Some(format!(
             "AndVPN rejected a profile option: {}",
-            last_log_line(log)
+            sanitize_engine_line(&last_log_line(log))
         ));
+    }
+    if lower.contains("dco connect timeout") || lower.contains("dco-connect-timeout") {
+        // Soft: OpenVPN may retry with next remote / TAP; only fail if process exits.
+        return None;
     }
     if lower.contains("exiting due to fatal error")
         || lower.contains("cannot load")
@@ -255,14 +364,13 @@ fn startup_failure(log: &str) -> Option<String> {
     {
         return Some(format!(
             "AndVPN could not initialize the tunnel: {}",
-            last_log_line(log)
+            sanitize_engine_line(&last_log_line(log))
         ));
     }
     None
 }
 
 fn process_alive(pid: u32) -> bool {
-    // `tasklist /FI "PID eq N"` is available without elevation for query.
     let output = std::process::Command::new("tasklist.exe")
         .args(["/FI", &format!("PID eq {pid}"), "/NH"])
         .output();
@@ -303,19 +411,42 @@ mod tests {
     }
 
     #[test]
-    fn prepare_adds_tcp_fallback_when_udp_only() {
+    fn prepare_puts_tcp_9443_first() {
         let profile = "client\nproto udp\nremote vpn.example.com 1194 udp\n";
         let out = prepare_openvpn_config(profile).unwrap();
-        assert!(out.contains("remote vpn.example.com 9443 tcp-client"));
+        let first_remote = out
+            .lines()
+            .map(str::trim)
+            .find(|l| l.to_ascii_lowercase().starts_with("remote "))
+            .unwrap();
+        assert!(
+            first_remote.contains("9443") && first_remote.contains("tcp-client"),
+            "expected TCP 9443 first, got: {first_remote}"
+        );
+        assert!(out.contains("remote vpn.example.com 1194 udp"));
         assert!(out.contains("remote vpn.example.com 443 tcp-client"));
     }
 
     #[test]
-    fn prepare_skips_fallback_when_tcp_present() {
+    fn prepare_dedupes_existing_tcp_fallbacks() {
         let profile =
             "client\nremote vpn.example.com 1194 udp\nremote vpn.example.com 9443 tcp-client\n";
         let out = prepare_openvpn_config(profile).unwrap();
-        assert_eq!(out.matches("tcp-client").count(), 1);
+        assert_eq!(
+            out.to_ascii_lowercase()
+                .matches("remote vpn.example.com 9443 tcp-client")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn summarize_preserves_clean_timeout() {
+        let msg = summarize_timeout(
+            "2026-12-04 03:05:33 TCP/UDP: Preserving recently used remote address: [AF_INET]1.2.3.4:9443",
+        );
+        assert!(msg.contains("Could not reach"));
+        assert!(!msg.contains("Preserving recently"));
     }
 
     #[test]
@@ -329,9 +460,6 @@ mod tests {
                 port: 1194,
             })
             .unwrap_err();
-        // Missing exe OR empty — empty hits first after exe find; either is fine.
-        // If OpenVPN is installed locally, EmptyConfig; else OpenVpnMissing after prepare.
-        // prepare runs after exe find — so OpenVpnMissing if not installed, else EmptyConfig.
         match err {
             BackendError::OpenVpnMissing | BackendError::EmptyConfig => {}
             other => panic!("unexpected {other}"),

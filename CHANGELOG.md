@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.8
+
+- **Fix open/close flicker (P0)** — elevated AndVPN Helper no longer shares the GUI launch path. Helper runs as `%LOCALAPPDATA%\AndVPN\andvpn-helper.exe` (headless by executable name even if UAC drops argv). `--andvpn-helper` is still detected before any Tauri/single-instance/window setup; single-instance ignores helper argv so Connect retries cannot thrash focus.
+- **OpenVPN reliability** — prefer `remote <host> 9443 tcp-client` first (then profile remotes, then 443 TCP); pass `--disable-dco` plus short connect/server-poll timeouts so blocked UDP fails over inside 90s; wait for `Initialization Sequence Completed`; surface short AndVPN errors instead of raw OpenVPN spam.
+- **Hygiene** — failed Connect / Disconnect sweeps AndVPN Desktop orphans only (never the Desktop\AndVPN SSH+OpenVPN strip).
+
 ## 0.1.7
 
 - **AndVPN Helper (Windows)** — one AndVPN-branded elevation installs a privileged helper that owns WireGuard/OpenVPN/Xray process control over localhost IPC. Connect/Disconnect no longer runs `Start-Process -Verb RunAs` on `wireguard.exe` / `openvpn.exe` / PowerShell, so Windows never asks to “open WireGuard” or “allow OpenVPN” per connect.

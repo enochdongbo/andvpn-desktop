@@ -7,7 +7,7 @@
 #[cfg(windows)]
 mod client;
 #[cfg(windows)]
-mod elevate;
+pub mod elevate;
 #[cfg(windows)]
 mod protocol;
 #[cfg(windows)]
@@ -59,12 +59,14 @@ pub fn helper_status() -> HelperStatus {
     HelperStatus::Unavailable
 }
 
-/// Entry for `--andvpn-helper` before the Tauri UI starts.
+/// Entry for headless AndVPN Helper **before** any Tauri / single-instance / window.
+///
+/// Triggers on `--andvpn-helper` **or** when the executable stem is `andvpn-helper`
+/// (sidecard copy). Must never fall through into the GUI path.
 pub fn try_run_as_helper() -> bool {
     #[cfg(windows)]
     {
-        let args: Vec<String> = std::env::args().collect();
-        if args.iter().any(|a| a == elevate::HELPER_ARG) {
+        if elevate::is_helper_process() {
             if let Err(e) = server::run_helper_server() {
                 eprintln!("AndVPN Helper exited: {e}");
                 std::process::exit(1);

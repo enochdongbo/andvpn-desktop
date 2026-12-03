@@ -90,7 +90,9 @@ pub fn ensure_helper() -> Result<(), String> {
         }
     }
 
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    // Prefer LocalAppData\AndVPN\andvpn-helper.exe so UAC never starts the GUI
+    // binary under single-instance (stem ⇒ headless even if argv is stripped).
+    let exe = super::elevate::resolve_helper_exe().map_err(|e| e.to_string())?;
     elevate_helper(&exe).map_err(|_| {
         format!("{HELPER_PERMISSION_NEEDED_EN} ({})", helper_permission_code())
     })?;
