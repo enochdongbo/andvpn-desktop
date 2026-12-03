@@ -7,16 +7,11 @@ use super::{
 };
 use crate::vpn::engines;
 use crate::vpn::helper::sanitize_user_error;
+use crate::vpn::win_process::silent_command;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
-
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Default)]
 pub struct WindowsWireGuardBackend;
@@ -121,13 +116,10 @@ fn wait_for_tunnel_service(tunnel_name: &str, timeout: Duration) -> bool {
 }
 
 fn service_list_contains(tunnel_name: &str) -> bool {
-    let mut cmd = Command::new("sc.exe");
-    cmd.args(["query", "type=", "service", "state=", "all"]);
-    #[cfg(windows)]
+    match silent_command("sc.exe")
+        .args(["query", "type=", "service", "state=", "all"])
+        .output()
     {
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
-    match cmd.output() {
         Ok(out) => {
             let text = String::from_utf8_lossy(&out.stdout);
             text.to_ascii_lowercase()

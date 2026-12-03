@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.9
+
+- **Fix Terminal flash loop (P0)** — Connected-state traffic polling no longer shells `powershell` / `cmd` / visible consoles for **any** protocol (WireGuard, OpenVPN, V2Ray, IKEv2, SoftEther, OpenConnect). Adapter counters use Win32 `GetIfTable2`; WireGuard `wg.exe` (if used) runs with `CREATE_NO_WINDOW`. OpenVPN connect wait uses native `OpenProcess` instead of flashing `tasklist`.
+- Shared `win_process::silent_command` / `CREATE_NO_WINDOW` on remaining one-shot engine/cleanup spawns.
+- Regression tests assert the traffic hot path never invokes powershell/cmd and that silent spawn helpers are wired.
+
 ## 0.1.8
 
 - **Fix open/close flicker (P0)** — elevated AndVPN Helper no longer shares the GUI launch path. Helper runs as `%LOCALAPPDATA%\AndVPN\andvpn-helper.exe` (headless by executable name even if UAC drops argv). `--andvpn-helper` is still detected before any Tauri/single-instance/window setup; single-instance ignores helper argv so Connect retries cannot thrash focus.

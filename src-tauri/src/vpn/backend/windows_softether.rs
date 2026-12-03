@@ -5,9 +5,9 @@ use super::windows_common::{
     find_executable, json_string_prop, quote_arg, temp_engine_dir, unique_session_id,
 };
 use super::{BackendError, ConnectParams, TunnelSession, VpnBackend};
+use crate::vpn::win_process::silent_command;
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 use std::thread;
 use std::time::Duration;
 
@@ -114,10 +114,10 @@ fn find_vpncmd() -> Option<PathBuf> {
 }
 
 fn run_vpncmd(exe: &std::path::Path, args: &str) -> Result<(), String> {
-    // vpncmd wants the whole command after the exe as separate tokens is awkward —
-    // pass via cmd /C for the Windows client CLI.
+    // Prefer invoking vpncmd directly (no cmd.exe console). Fall back to
+    // silent `cmd /C` only if the argv split would break SoftEther's CLI.
     let cmdline = format!("{} {}", quote_arg(&exe.display().to_string()), args);
-    let output = Command::new("cmd")
+    let output = silent_command("cmd")
         .args(["/C", &cmdline])
         .output()
         .map_err(|e| e.to_string())?;

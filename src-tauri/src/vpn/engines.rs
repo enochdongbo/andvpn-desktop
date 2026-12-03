@@ -13,8 +13,12 @@
 use parking_lot::RwLock;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::OnceLock;
+
+#[cfg(windows)]
+use crate::vpn::win_process::silent_command;
+#[cfg(not(windows))]
+use std::process::Command;
 
 static ENGINES_ROOT: OnceLock<PathBuf> = OnceLock::new();
 static RESOURCE_ENGINES: OnceLock<PathBuf> = OnceLock::new();
@@ -279,6 +283,9 @@ fn download_and_extract_msi(
 
     set_install_note("Preparing AndVPN network engine…");
     // Administrative install extracts files without registering the product.
+    #[cfg(windows)]
+    let mut cmd = silent_command("msiexec");
+    #[cfg(not(windows))]
     let mut cmd = Command::new("msiexec");
     cmd.args([
         "/a",
@@ -286,11 +293,6 @@ fn download_and_extract_msi(
         "/qn",
         &format!("TARGETDIR={}", extract_dir.display()),
     ]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
     let status = cmd
         .status()
         .map_err(|e| format!("Could not prepare AndVPN engine: {e}"))?;
@@ -339,13 +341,18 @@ fn download_and_extract_zip(
     let script = format!(
         "Expand-Archive -LiteralPath {zip_lit} -DestinationPath {dest_lit} -Force"
     );
-    let mut cmd = Command::new("powershell");
-    cmd.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script]);
     #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
+    let mut cmd = silent_command("powershell");
+    #[cfg(not(windows))]
+    let mut cmd = Command::new("powershell");
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-WindowStyle",
+        "Hidden",
+        "-Command",
+        &script,
+    ]);
     let output = cmd.output().map_err(|e| e.to_string())?;
     if !output.status.success() {
         return Err(

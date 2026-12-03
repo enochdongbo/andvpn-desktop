@@ -8,16 +8,12 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
+use crate::vpn::win_process::apply_no_window;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
-
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
-
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub fn run_helper_server() -> Result<(), String> {
     if !process_is_elevated() {
@@ -267,10 +263,7 @@ fn run_hidden(
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
-    #[cfg(windows)]
-    {
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
+    apply_no_window(&mut cmd);
 
     if wait {
         let status = cmd.status().map_err(|e| e.to_string())?;

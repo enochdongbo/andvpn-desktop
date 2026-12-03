@@ -2,7 +2,7 @@
 //! Never elevates `openvpn.exe` directly (no OpenVPN-branded UAC).
 
 use super::windows_common::{
-    elevated_taskkill, path_from_env, quote_arg, start_elevated_pid,
+    elevated_taskkill, path_from_env, process_alive, quote_arg, start_elevated_pid,
 };
 use super::{BackendError, ConnectParams, TunnelSession, VpnBackend};
 use crate::vpn::cleanup::cleanup_owned_orphans;
@@ -368,19 +368,6 @@ fn startup_failure(log: &str) -> Option<String> {
         ));
     }
     None
-}
-
-fn process_alive(pid: u32) -> bool {
-    let output = std::process::Command::new("tasklist.exe")
-        .args(["/FI", &format!("PID eq {pid}"), "/NH"])
-        .output();
-    match output {
-        Ok(out) => {
-            let text = String::from_utf8_lossy(&out.stdout);
-            text.contains(&pid.to_string())
-        }
-        Err(_) => false,
-    }
 }
 
 fn cleanup_files(config: &Path, log: &Path) {

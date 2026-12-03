@@ -7,6 +7,7 @@ use super::windows_common::{
 };
 use super::{BackendError, ConnectParams, TunnelSession, VpnBackend};
 use crate::vpn::engines;
+use crate::vpn::win_process::{apply_no_window, silent_command};
 use base64::Engine as _;
 use std::fs;
 use std::process::{Command, Stdio};
@@ -28,12 +29,14 @@ impl VpnBackend for WindowsV2RayBackend {
         let config_path = dir.join(format!("andvpn-{session_id}.json"));
         fs::write(&config_path, &json).map_err(|e| BackendError::message(e.to_string()))?;
 
-        let mut child = Command::new(&exe)
-            .args(["run", "-c", &config_path.display().to_string()])
+        let mut cmd = Command::new(&exe);
+        cmd.args(["run", "-c", &config_path.display().to_string()])
             .current_dir(exe.parent().unwrap_or(dir.as_path()))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::null());
+        apply_no_window(&mut cmd);
+        let mut child = cmd
             .spawn()
             .map_err(|e| BackendError::message(format!("Could not start Xray: {e}")))?;
 
@@ -69,7 +72,7 @@ impl VpnBackend for WindowsV2RayBackend {
         if let Some(pid) = session.process_id {
             let _ = elevated_taskkill(pid);
             // Non-elevated start — also try plain taskkill.
-            let _ = Command::new("taskkill")
+            let _ = silent_command("taskkill")
                 .args(["/F", "/PID", &pid.to_string(), "/T"])
                 .output();
         }

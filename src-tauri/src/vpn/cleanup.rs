@@ -6,13 +6,8 @@
 //! whose command line references AndVPN Desktop session paths under Temp /
 //! LocalAppData `\AndVPN\`.
 
-use std::process::Command;
-
 #[cfg(windows)]
-use std::os::windows::process::CommandExt;
-
-#[cfg(windows)]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+use crate::vpn::win_process::silent_command;
 
 const IKEV2_NAME: &str = "AndVPN-IKEv2";
 
@@ -47,7 +42,7 @@ pub fn cleanup_owned_orphans() {
 
 #[cfg(windows)]
 fn uninstall_owned_wireguard_services() {
-    let Ok(output) = Command::new("sc.exe")
+    let Ok(output) = silent_command("sc.exe")
         .args(["query", "type=", "service", "state=", "all"])
         .output()
     else {
@@ -78,20 +73,8 @@ fn uninstall_owned_wireguard_services() {
         }
     } else {
         for name in &names {
-            let mut stop = Command::new("sc.exe");
-            stop.args(["stop", name]);
-            #[cfg(windows)]
-            {
-                stop.creation_flags(CREATE_NO_WINDOW);
-            }
-            let _ = stop.output();
-            let mut del = Command::new("sc.exe");
-            del.args(["delete", name]);
-            #[cfg(windows)]
-            {
-                del.creation_flags(CREATE_NO_WINDOW);
-            }
-            let _ = del.output();
+            let _ = silent_command("sc.exe").args(["stop", name]).output();
+            let _ = silent_command("sc.exe").args(["delete", name]).output();
         }
     }
 }
@@ -99,6 +82,7 @@ fn uninstall_owned_wireguard_services() {
 #[cfg(windows)]
 fn kill_owned_engine_processes() {
     // PowerShell filters by AndVPN Desktop session markers only.
+    // One-shot cleanup — not a poll loop. Still CREATE_NO_WINDOW.
     let script = r#"
 $ErrorActionPreference='SilentlyContinue'
 $markers = @(
@@ -134,20 +118,16 @@ Get-CimInstance Win32_Process | Where-Object {
   try { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue } catch {}
 }
 "#;
-    let mut cmd = Command::new("powershell");
-    cmd.args([
-        "-NoProfile",
-        "-NonInteractive",
-        "-WindowStyle",
-        "Hidden",
-        "-Command",
-        script,
-    ]);
-    #[cfg(windows)]
-    {
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
-    let _ = cmd.output();
+    let _ = silent_command("powershell")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            script,
+        ])
+        .output();
 }
 
 #[cfg(windows)]
@@ -157,20 +137,16 @@ fn disconnect_owned_ikev2() {
         "rasdial.exe '{name}' /disconnect 2>$null; \
          Remove-VpnConnection -Name '{name}' -Force -ErrorAction SilentlyContinue"
     );
-    let mut cmd = Command::new("powershell");
-    cmd.args([
-        "-NoProfile",
-        "-NonInteractive",
-        "-WindowStyle",
-        "Hidden",
-        "-Command",
-        &script,
-    ]);
-    #[cfg(windows)]
-    {
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
-    let _ = cmd.output();
+    let _ = silent_command("powershell")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            &script,
+        ])
+        .output();
 }
 
 /// True when a command line looks like AndVPN Desktop's (unit-tested).

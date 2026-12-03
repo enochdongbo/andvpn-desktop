@@ -4,13 +4,8 @@
 use crate::vpn::helper::{
     ensure_helper, kill_via_helper, run_via_helper, sanitize_user_error, start_via_helper,
 };
+use crate::vpn::win_process::silent_command;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-
-#[cfg(windows)]
-use std::os::windows::process::CommandExt;
-
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Search PATH then Program Files roots for an engine binary.
 pub fn find_executable(names: &[&str], program_dirs: &[&str]) -> Option<PathBuf> {
@@ -62,12 +57,9 @@ pub fn run_powershell(script: &str, elevated: bool) -> Result<(), String> {
         run_via_helper(&PathBuf::from("powershell.exe"), &args)
             .map_err(|e| sanitize_user_error(&e))
     } else {
-        let mut cmd = Command::new("powershell");
-        cmd.args(["-NoProfile", "-NonInteractive", "-Command", script]);
-        #[cfg(windows)]
-        {
-            cmd.creation_flags(CREATE_NO_WINDOW);
-        }
+        // One-shot connect/disconnect only — never call from a periodic poller.
+        let mut cmd = silent_command("powershell");
+        cmd.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script]);
         let output = cmd.output().map_err(|e| e.to_string())?;
         if output.status.success() {
             Ok(())
@@ -98,12 +90,12 @@ pub fn unique_session_id() -> String {
 }
 
 pub fn process_alive(pid: u32) -> bool {
-    let mut cmd = Command::new("tasklist");
-    cmd.args(["/FI", &format!("PID eq {pid}"), "/NH"]);
-    #[cfg(windows)]
-    {
-        cmd.creation_flags(CREATE_NO_WINDOW);
+    // Prefer OpenProcess — no console spawn during connect wait loops.
+    if native_pid_alive(pid) {
+        return true;
     }
+    let mut cmd = silent_command("tasklist");
+    cmd.args(["/FI", &format!("PID eq {pid}"), "/NH"]);
     cmd.output()
         .ok()
         .map(|o| {
@@ -111,6 +103,22 @@ pub fn process_alive(pid: u32) -> bool {
             text.contains(&pid.to_string())
         })
         .unwrap_or(false)
+}
+
+fn native_pid_alive(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, WAIT_TIMEOUT};
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+    };
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE, 0, pid);
+        if handle.is_null() {
+            return false;
+        }
+        let alive = WaitForSingleObject(handle, 0) == WAIT_TIMEOUT;
+        CloseHandle(handle);
+        alive
+    }
 }
 
 /// Extract a JSON string property, falling back when missing/invalid JSON.

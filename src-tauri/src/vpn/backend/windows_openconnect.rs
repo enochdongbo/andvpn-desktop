@@ -2,6 +2,7 @@
 //! Parses AndVPN OpenConnect profiles (`server=`, `user=`, …) and connects
 //! non-interactively with `--passwd-on-stdin` when a password is present.
 
+use crate::vpn::win_process::{apply_no_window, silent_command};
 use super::windows_common::{
     elevated_taskkill, find_executable, process_alive, quote_arg, start_elevated_pid,
     temp_engine_dir, unique_session_id,
@@ -114,18 +115,18 @@ impl VpnBackend for WindowsOpenConnectBackend {
             Ok(pid) => pid,
             Err(_) => {
                 // Non-elevated fallback with piped password.
-                let mut child = Command::new(&exe)
-                    .args(build_oc_argv(&profile, &target))
+                let mut cmd = Command::new(&exe);
+                cmd.args(build_oc_argv(&profile, &target))
                     .current_dir(&cwd)
                     .stdin(Stdio::piped())
                     .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .spawn()
-                    .map_err(|e| {
-                        BackendError::message(crate::vpn::helper::sanitize_user_error(&format!(
-                            "Could not start AndVPN tunnel engine: {e}"
-                        )))
-                    })?;
+                    .stderr(Stdio::null());
+                apply_no_window(&mut cmd);
+                let mut child = cmd.spawn().map_err(|e| {
+                    BackendError::message(crate::vpn::helper::sanitize_user_error(&format!(
+                        "Could not start AndVPN tunnel engine: {e}"
+                    )))
+                })?;
                 if let Some(mut stdin) = child.stdin.take() {
                     let _ = writeln!(stdin, "{}", profile.password);
                 }
@@ -160,7 +161,7 @@ impl VpnBackend for WindowsOpenConnectBackend {
     fn disconnect(&self, session: &TunnelSession) -> Result<(), BackendError> {
         if let Some(pid) = session.process_id {
             let _ = elevated_taskkill(pid);
-            let _ = Command::new("taskkill")
+            let _ = silent_command("taskkill")
                 .args(["/F", "/PID", &pid.to_string(), "/T"])
                 .output();
         }

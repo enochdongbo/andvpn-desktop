@@ -61,7 +61,7 @@ fn force_disconnect(backend: &dyn VpnBackend, session: &TunnelSession) {
     }));
     // Extra: kill by pid if still alive.
     if let Some(pid) = session.process_id {
-        let _ = std::process::Command::new("taskkill")
+        let _ = crate::vpn::win_process::silent_command("taskkill")
             .args(["/F", "/PID", &pid.to_string(), "/T"])
             .output();
     }

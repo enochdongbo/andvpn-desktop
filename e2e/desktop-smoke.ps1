@@ -1,4 +1,4 @@
-﻿# AndVPN Desktop 0.1.8 process-level E2E (helper headless + single-instance).
+﻿# AndVPN Desktop 0.1.9 process-level E2E (helper headless + single-instance).
 # Never touches Desktop\AndVPN strip. Writes JSON + log under e2e/results.
 
 $ErrorActionPreference = "Stop"

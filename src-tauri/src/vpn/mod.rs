@@ -18,6 +18,8 @@ mod protocols;
 mod session;
 mod state;
 mod traffic;
+#[cfg(windows)]
+mod win_process;
 
 pub use cleanup::cleanup_owned_orphans;
 pub use helper::helper_status;
