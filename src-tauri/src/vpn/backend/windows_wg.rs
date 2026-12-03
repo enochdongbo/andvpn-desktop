@@ -1,12 +1,14 @@
 //! Windows WireGuard via elevated `wireguard.exe /installtunnelservice`.
-//! Mirrors `andvpn-windows` `WireGuardTunnelStub`. System engine — not bundled.
+//! Mirrors `andvpn-windows` `WireGuardTunnelStub`.
+//! Prefers bundled / app-data engines, then system PATH; may download on first connect.
 
 use super::windows_common::run_elevated_wait;
 use super::{
     is_wireguard_config, BackendError, ConnectParams, TunnelSession, VpnBackend,
 };
+use crate::vpn::engines;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -24,7 +26,10 @@ impl VpnBackend for WindowsWireGuardBackend {
             return Err(BackendError::InvalidWireGuardConfig);
         }
 
-        let exe = find_wireguard_exe().ok_or(BackendError::WireGuardMissing)?;
+        let exe = engines::ensure_wireguard().map_err(|e| {
+            BackendError::message(format!("{e} ({})", BackendError::WireGuardMissing))
+        })?;
+        let install_note = engines::take_install_note();
         let dir = std::env::temp_dir().join("AndVPN");
         fs::create_dir_all(&dir).map_err(|e| BackendError::message(e.to_string()))?;
 
@@ -36,13 +41,17 @@ impl VpnBackend for WindowsWireGuardBackend {
         match run_elevated_wait(&exe, &args) {
             Ok(()) => {
                 if wait_for_tunnel_service(&tunnel_name, Duration::from_secs(30)) {
+                    let mut message = "WireGuard tunnel is up.".to_string();
+                    if let Some(note) = install_note {
+                        message = format!("{note} {message}");
+                    }
                     Ok(TunnelSession {
                         protocol: "WIREGUARD".into(),
                         tunnel_name: Some(tunnel_name),
                         config_path: Some(path.display().to_string()),
                         log_path: None,
                         process_id: None,
-                        message: "WireGuard tunnel service installed.".into(),
+                        message,
                         live: true,
                     })
                 } else {
@@ -68,7 +77,9 @@ impl VpnBackend for WindowsWireGuardBackend {
         let name = session.tunnel_name.as_deref().ok_or_else(|| {
             BackendError::message("No active WireGuard tunnel is known in this session.")
         })?;
-        let exe = find_wireguard_exe().ok_or(BackendError::WireGuardMissing)?;
+        let exe = engines::ensure_wireguard().map_err(|e| {
+            BackendError::message(format!("{e} ({})", BackendError::WireGuardMissing))
+        })?;
         try_uninstall(&exe, name)?;
         if let Some(path) = session.config_path.as_deref() {
             let _ = fs::remove_file(path);
@@ -89,31 +100,6 @@ fn unique_tunnel_name() -> String {
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     format!("andvpn-wg-{nanos:x}")
-}
-
-fn find_wireguard_exe() -> Option<PathBuf> {
-    if let Ok(path_env) = std::env::var("PATH") {
-        for segment in path_env.split(';') {
-            let candidate = Path::new(segment.trim()).join("wireguard.exe");
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-        }
-    }
-
-    for root in [
-        std::env::var_os("ProgramFiles").map(PathBuf::from),
-        std::env::var_os("ProgramFiles(x86)").map(PathBuf::from),
-    ]
-    .into_iter()
-    .flatten()
-    {
-        let bundled = root.join("WireGuard").join("wireguard.exe");
-        if bundled.is_file() {
-            return Some(bundled);
-        }
-    }
-    None
 }
 
 fn wait_for_tunnel_service(tunnel_name: &str, timeout: Duration) -> bool {

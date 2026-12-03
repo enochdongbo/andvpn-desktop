@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.6
+
+- **Camera / QR** — WebView2 no longer shows `http://tauri.localhost` for camera permission. AndVPN auto-grants camera in Rust and shows a branded AndVPN consent screen before starting the webcam. Clearer EN+zh errors (denied / in-use / missing); **Upload a QR image** remains the solid fallback.
+- **Engine independence** — WireGuard / OpenVPN / Xray resolve **bundled → app-data sidecars → system PATH**. Missing engines can download into app data on first connect so users do not need a pre-installed client. Base NSIS stays lean (~8–25 MB per engine when fetched). Copy no longer tells users to “install WireGuard first” when AndVPN can provide it.
+- **Live traffic** — Connected screen shows Duration plus live ↓/↑ rates and session Received/Sent totals (WireGuard `wg` transfer / adapter stats; other backends via adapter heuristics). Compact strip above the subscription card — no scrollbar at the default window size.
+- i18n: EN + zh-CN parity for new QR consent, traffic, and engine settings copy.
+
 ## 0.1.5
 
 - **In-app auto-update** (`tauri-plugin-updater` + `tauri-plugin-process`) — AndVPN checks GitHub Releases shortly after startup (silent, non-blocking, no error popups) and from **Settings → Check for updates**, which also shows the current version and last-check status. When a release is found a card shows the new version and notes with **Update now** / **Later** ("Later" hides it for the session). Update now downloads with a real progress bar; then **Restart AndVPN** (app only — never the computer) applies it. A connected tunnel is disconnected cleanly first, with a warning on the card.

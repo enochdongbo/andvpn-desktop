@@ -1,13 +1,14 @@
 //! Windows V2Ray/Xray via optional `xray.exe` / `v2ray.exe` sidecar.
 //! Accepts full Xray JSON, or `vmess://` / `vless://` share links (Android parity).
+//! Prefers bundled / app-data engines, then system; may download on first connect.
 
 use super::windows_common::{
-    elevated_taskkill, find_executable, process_alive, temp_engine_dir, unique_session_id,
+    elevated_taskkill, process_alive, temp_engine_dir, unique_session_id,
 };
 use super::{BackendError, ConnectParams, TunnelSession, VpnBackend};
+use crate::vpn::engines;
 use base64::Engine as _;
 use std::fs;
-use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::Duration;
@@ -17,7 +18,10 @@ pub struct WindowsV2RayBackend;
 
 impl VpnBackend for WindowsV2RayBackend {
     fn connect(&self, params: &ConnectParams) -> Result<TunnelSession, BackendError> {
-        let exe = find_xray_exe().ok_or(BackendError::XrayMissing)?;
+        let exe = engines::ensure_xray().map_err(|e| {
+            BackendError::message(format!("{e} ({})", BackendError::XrayMissing))
+        })?;
+        let install_note = engines::take_install_note();
         let json = prepare_xray_config(&params.config, &params.endpoint, params.port)?;
         let dir = temp_engine_dir("Xray").map_err(|e| BackendError::message(e))?;
         let session_id = unique_session_id();
@@ -45,13 +49,18 @@ impl VpnBackend for WindowsV2RayBackend {
             ));
         }
 
+        let mut message =
+            "Xray/V2Ray process started (local SOCKS/HTTP proxy from config).".to_string();
+        if let Some(note) = install_note {
+            message = format!("{note} {message}");
+        }
         Ok(TunnelSession {
             protocol: "V2RAY".into(),
             tunnel_name: Some(format!("andvpn-xray-{session_id}")),
             config_path: Some(config_path.display().to_string()),
             log_path: None,
             process_id: Some(pid),
-            message: "Xray/V2Ray process started (local SOCKS/HTTP proxy from config).".into(),
+            message,
             live: true,
         })
     }
@@ -69,20 +78,6 @@ impl VpnBackend for WindowsV2RayBackend {
         }
         Ok(())
     }
-}
-
-fn find_xray_exe() -> Option<PathBuf> {
-    find_executable(
-        &["xray.exe", "v2ray.exe"],
-        &[
-            "Xray",
-            "xray-core",
-            "v2ray",
-            "v2rayN",
-            r"Programs\Xray",
-            r"Programs\v2rayN",
-        ],
-    )
 }
 
 /// Turn AndVPN V2Ray blob into an Xray JSON config file body.

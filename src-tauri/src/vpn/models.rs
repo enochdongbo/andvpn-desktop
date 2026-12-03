@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::protocols::ProtocolCapability;
 
 pub const BASE_URL: &str = "https://vpn.andgroupco.com";
-pub const USER_AGENT: &str = "AndVPN-Desktop/0.1.4";
+pub const USER_AGENT: &str = "AndVPN-Desktop/0.1.6";
 pub const CONFIG_VERSION: i32 = 1;
 pub const MANIFEST_VERSION: i32 = 2;
 
@@ -145,6 +145,18 @@ pub struct VpnStatusSnapshotDto {
     pub message: Option<String>,
     pub connected_since_ms: Option<i64>,
     pub stub: bool,
+    #[serde(default)]
+    pub bytes_rx: Option<u64>,
+    #[serde(default)]
+    pub bytes_tx: Option<u64>,
+    #[serde(default)]
+    pub rx_bps: Option<u64>,
+    #[serde(default)]
+    pub tx_bps: Option<u64>,
+    #[serde(default)]
+    pub packets_rx: Option<u64>,
+    #[serde(default)]
+    pub packets_tx: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

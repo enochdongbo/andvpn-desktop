@@ -20,7 +20,7 @@ export default {
     plannedBanner:
       "{protocol} helper is planned on this OS — connect will explain what’s missing (system engine / NE companion).",
     engineMissingBanner:
-      "{protocol} is wired — install the system engine (or optional sidecar) if connect reports it missing.",
+      "{protocol} is wired — AndVPN uses bundled or app-data engines first, then system PATH.",
     liveBanner: "Live OS tunnel is up.",
     needConfig: "Import a .andvpn config first (Profiles) so the selected protocol has a profile.",
     profile: "Profile",
@@ -33,6 +33,11 @@ export default {
     addProfile: "Add profile",
     importHint: "Add a profile with + or the QR button to connect.",
     duration: "Duration",
+    download: "Download",
+    upload: "Upload",
+    received: "Received",
+    sent: "Sent",
+    packets: "Packets",
   },
   subscription: {
     title: "Subscription",
@@ -71,13 +76,13 @@ export default {
     languageHint: "English first; Chinese strings are ready when needed.",
     protocols: "Protocol backends",
     protocolsHint:
-      "Slim install: engines stay system-installed or optional sidecars. Base app only orchestrates.",
+      "Lean installer: engines resolve from app bundle → app data → system PATH. Missing WireGuard / OpenVPN / Xray can download into app data on first connect (~8–25 MB each).",
     about: "About",
     aboutBody:
       "Cross-platform desktop (Tauri + Rust + Vue) for Windows, macOS, and Linux. Meta-protocol over the AndVPN API — not WireGuard-only.",
     privileges: "Privileges",
     privilegesBody:
-      "Windows elevates system helpers; macOS uses a Network Extension companion; Linux shells out to wg-quick / openvpn / nmcli / xray.",
+      "Windows elevates tunnel helpers (bundled or downloaded); macOS uses a Network Extension companion; Linux shells out to wg-quick / openvpn / nmcli / xray.",
     privacy: "Privacy Policy",
     privacyHint: "How AndVPN handles your data.",
     privacyOpen: "Open in browser",
@@ -121,8 +126,14 @@ export default {
     hint: "Point your camera at the QR code from the AndVPN dashboard.",
     starting: "Starting camera…",
     close: "Close",
+    consentTitle: "AndVPN camera access",
+    consentBody:
+      "AndVPN uses your camera only to scan a dashboard QR code. Nothing is uploaded. You can upload a QR image instead.",
+    allowCamera: "Allow camera",
     noCamera: "No camera available. Upload a QR image instead.",
-    denied: "Camera access was blocked. Allow it in Windows privacy settings, or upload a QR image instead.",
+    denied:
+      "Camera access was blocked. Allow AndVPN in Windows Settings → Privacy → Camera, or upload a QR image instead.",
+    inUse: "Camera is in use by another app. Close it and try again, or upload a QR image instead.",
     cameraError: "Could not start the camera. Upload a QR image instead.",
     notFound: "No QR code found in that image.",
     uploadInstead: "Upload a QR image instead",

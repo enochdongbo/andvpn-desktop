@@ -3,16 +3,19 @@
 //!
 //! Shared across Windows / macOS / Linux: UI, `.andvpn` import, session API,
 //! protocol selection. Only `backend` + `platform` invoke OS-specific helpers.
-//! Engines stay system-installed or optional sidecars (slim install).
+//! Engines: bundled / app-data sidecars first, then system PATH; optional
+//! first-connect download keeps the base installer lean.
 
 mod backend;
 mod config_import;
+pub mod engines;
 mod models;
 mod platform;
 mod profiles;
 mod protocols;
 mod session;
 mod state;
+mod traffic;
 
 pub use models::*;
 pub use state::VpnManager;

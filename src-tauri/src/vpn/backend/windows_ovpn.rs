@@ -1,12 +1,14 @@
 //! Windows OpenVPN via elevated Community `openvpn.exe`.
 //! Mirrors `andvpn-windows` `ProtocolTunnelService` OpenVPN path:
 //! prepare profile → UAC start → poll log for `Initialization Sequence Completed`.
-//! System engine only — not bundled (OpenVPN Connect is a different client).
+//! Prefers bundled / app-data engines, then system; may download on first connect.
+//! OpenVPN Connect is a different client and cannot be controlled by AndVPN.
 
 use super::windows_common::{
     elevated_taskkill, path_from_env, quote_arg, start_elevated_pid,
 };
 use super::{BackendError, ConnectParams, TunnelSession, VpnBackend};
+use crate::vpn::engines;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -20,7 +22,9 @@ pub struct WindowsOpenVpnBackend;
 
 impl VpnBackend for WindowsOpenVpnBackend {
     fn connect(&self, params: &ConnectParams) -> Result<TunnelSession, BackendError> {
-        let exe = find_openvpn_exe().ok_or(BackendError::OpenVpnMissing)?;
+        let exe = engines::ensure_openvpn().map_err(|e| {
+            BackendError::message(format!("{e} ({})", BackendError::OpenVpnMissing))
+        })?;
         let profile = prepare_openvpn_config(&params.config)?;
 
         let dir = openvpn_session_dir()?;
@@ -209,33 +213,6 @@ fn has_tcp_remote(profile: &str) -> bool {
         }
     }
     false
-}
-
-fn find_openvpn_exe() -> Option<PathBuf> {
-    // Prefer Program Files install (Community), not OpenVPN Connect.
-    for root in [path_from_env("ProgramFiles"), path_from_env("ProgramFiles(x86)")]
-        .into_iter()
-        .flatten()
-    {
-        let candidate = root.join("OpenVPN").join("bin").join("openvpn.exe");
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-    }
-    if let Ok(path_env) = std::env::var("PATH") {
-        for segment in path_env.split(';') {
-            let candidate = Path::new(segment.trim()).join("openvpn.exe");
-            if candidate.is_file() {
-                // Skip obvious Connect install layouts if present under PATH.
-                let s = candidate.display().to_string().to_ascii_lowercase();
-                if s.contains("openvpn connect") {
-                    continue;
-                }
-                return Some(candidate);
-            }
-        }
-    }
-    None
 }
 
 fn openvpn_session_dir() -> Result<PathBuf, BackendError> {

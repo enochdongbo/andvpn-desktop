@@ -1,6 +1,7 @@
 mod launch;
 mod vpn;
 
+use tauri::webview::{PermissionKind, PermissionResponse};
 use tauri::{AppHandle, Emitter, Manager};
 use vpn::{
     AndVpnConfig, ConnectRequest, ConnectResult, DemoServersResponse, ImportRequest, ImportResult,
@@ -91,6 +92,12 @@ pub fn run() {
                 }
             }
         }))
+        // Auto-grant camera so WebView2 never shows "http://tauri.localhost wants to
+        // Use your cameras". AndVPN shows its own branded QR consent UI instead.
+        .on_permission_request(|_webview, kind| match kind {
+            PermissionKind::Camera => PermissionResponse::Allow,
+            _ => PermissionResponse::Default,
+        })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -99,6 +106,8 @@ pub fn run() {
                 .path()
                 .app_data_dir()
                 .map_err(|e| format!("app data dir unavailable: {e}"))?;
+            let resource = app.path().resource_dir().ok();
+            vpn::engines::init(dir.clone(), resource);
             app.manage(VpnManager::with_store(dir.join("profiles.json")));
             Ok(())
         })

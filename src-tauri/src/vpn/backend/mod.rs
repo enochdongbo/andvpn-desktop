@@ -1,8 +1,9 @@
 //! Protocol-agnostic VPN backends.
 //!
-//! Thin orchestration: shell out to system engines / optional sidecars /
-//! macOS Network Extension companions. Do not bundle every engine in the
-//! base installer. UI + .andvpn + session API are shared across OSes.
+//! Thin orchestration: shell out to bundled / app-data / system engines /
+//! macOS Network Extension companions. Base installer stays lean; engines
+//! may download into app data on first connect. UI + .andvpn + session API
+//! are shared across OSes.
 
 mod pending;
 #[cfg(all(test, windows))]
@@ -37,17 +38,20 @@ pub enum BackendError {
     Message(String),
     #[error("{protocol}: {detail}")]
     NotReady { protocol: String, detail: String },
-    #[error("WireGuard for Windows was not found. Install WireGuard, then retry.")]
+    #[error(
+        "WireGuard engine was not found and could not be downloaded. Check your network, then retry. \
+         Or drop wireguard.exe into the AndVPN engines folder (app data)."
+    )]
     WireGuardMissing,
     #[error(
-        "OpenVPN Community (openvpn.exe) was not found. OpenVPN Connect is a different client \
-         and cannot be controlled by AndVPN. Install OpenVPN Community for Windows: \
-         https://openvpn.net/community-downloads/"
+        "OpenVPN Community (openvpn.exe) was not found and could not be downloaded. \
+         OpenVPN Connect is a different client and cannot be controlled by AndVPN. \
+         Drop openvpn.exe into the AndVPN engines folder, or install OpenVPN Community."
     )]
     OpenVpnMissing,
     #[error(
-        "Xray/V2Ray (xray.exe) was not found. Install Xray-core (or v2ray.exe) and ensure it is \
-         on PATH or under Program Files\\Xray, then retry."
+        "Xray/V2Ray (xray.exe) was not found and could not be downloaded. \
+         Drop xray.exe into the AndVPN engines folder, or place it on PATH."
     )]
     XrayMissing,
     #[error(
@@ -163,7 +167,7 @@ pub fn select_backend(protocol: &str) -> Box<dyn VpnBackend> {
     }
 
     let detail = format!(
-        "{} on {} — {}. System engine: {}. Config: {}. (Slim desktop: engines are optional/system, not bundled in base install.)",
+        "{} on {} — {}. Engine: {}. Config: {}. (AndVPN prefers bundled/app-data engines, then system PATH; base install stays lean.)",
         cap.display_name,
         super::protocols::current_os(),
         cap.helper,

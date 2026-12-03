@@ -9,6 +9,7 @@ use super::models::{
 use super::protocols::{all_capabilities, current_os};
 use super::profiles::ProfileStore;
 use super::session::SessionClient;
+use super::traffic::{read_traffic, TrafficTracker};
 use chrono::Utc;
 use parking_lot::Mutex;
 use std::path::PathBuf;
@@ -51,6 +52,12 @@ pub struct VpnStatusSnapshot {
     pub session_token: Option<String>,
     pub device_id: Option<String>,
     pub stub: bool,
+    pub bytes_rx: Option<u64>,
+    pub bytes_tx: Option<u64>,
+    pub rx_bps: Option<u64>,
+    pub tx_bps: Option<u64>,
+    pub packets_rx: Option<u64>,
+    pub packets_tx: Option<u64>,
 }
 
 impl Default for VpnStatusSnapshot {
@@ -64,6 +71,12 @@ impl Default for VpnStatusSnapshot {
             session_token: None,
             device_id: None,
             stub: true,
+            bytes_rx: None,
+            bytes_tx: None,
+            rx_bps: None,
+            tx_bps: None,
+            packets_rx: None,
+            packets_tx: None,
         }
     }
 }
@@ -77,7 +90,22 @@ impl VpnStatusSnapshot {
             message: self.message.clone(),
             connected_since_ms: self.connected_since_ms,
             stub: self.stub,
+            bytes_rx: self.bytes_rx,
+            bytes_tx: self.bytes_tx,
+            rx_bps: self.rx_bps,
+            tx_bps: self.tx_bps,
+            packets_rx: self.packets_rx,
+            packets_tx: self.packets_tx,
         }
+    }
+
+    fn clear_traffic(&mut self) {
+        self.bytes_rx = None;
+        self.bytes_tx = None;
+        self.rx_bps = None;
+        self.tx_bps = None;
+        self.packets_rx = None;
+        self.packets_tx = None;
     }
 }
 
@@ -85,12 +113,13 @@ struct ManagerInner {
     status: VpnStatusSnapshot,
     tunnel: Option<TunnelSession>,
     heartbeat_stop: Option<Arc<AtomicBool>>,
+    stats_stop: Option<Arc<AtomicBool>>,
     /// Every imported profile; the active one supplies servers (preferred over demo).
     profiles: ProfileStore,
 }
 
 pub struct VpnManager {
-    inner: Mutex<ManagerInner>,
+    inner: Arc<Mutex<ManagerInner>>,
     /// Where `profiles.json` lives; `None` keeps profiles in memory only.
     store_path: Option<PathBuf>,
 }
@@ -101,10 +130,14 @@ impl Default for VpnManager {
     }
 }
 
-fn stop_heartbeat(flag: &Option<Arc<AtomicBool>>) {
+fn stop_flag(flag: &Option<Arc<AtomicBool>>) {
     if let Some(stop) = flag {
         stop.store(true, Ordering::SeqCst);
     }
+}
+
+fn stop_heartbeat(flag: &Option<Arc<AtomicBool>>) {
+    stop_flag(flag);
 }
 
 fn spawn_heartbeat(session_token: String, interval_secs: u64) -> Arc<AtomicBool> {
@@ -130,6 +163,41 @@ fn spawn_heartbeat(session_token: String, interval_secs: u64) -> Arc<AtomicBool>
     stop
 }
 
+fn spawn_stats_poller(
+    manager: Arc<Mutex<ManagerInner>>,
+    protocol: String,
+    tunnel_name: Option<String>,
+) -> Arc<AtomicBool> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_flag = Arc::clone(&stop);
+    thread::spawn(move || {
+        let mut tracker = TrafficTracker::default();
+        while !stop_flag.load(Ordering::SeqCst) {
+            if let Some((rx, tx, prx, ptx)) =
+                read_traffic(&protocol, tunnel_name.as_deref())
+            {
+                let snap = tracker.update(rx, tx, (prx, ptx));
+                let mut guard = manager.lock();
+                if guard.status.state == ConnState::Connected {
+                    guard.status.bytes_rx = Some(snap.bytes_rx);
+                    guard.status.bytes_tx = Some(snap.bytes_tx);
+                    guard.status.rx_bps = Some(snap.rx_bps);
+                    guard.status.tx_bps = Some(snap.tx_bps);
+                    guard.status.packets_rx = snap.packets_rx;
+                    guard.status.packets_tx = snap.packets_tx;
+                }
+            }
+            for _ in 0..10 {
+                if stop_flag.load(Ordering::SeqCst) {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+        }
+    });
+    stop
+}
+
 impl VpnManager {
     fn build(store_path: Option<PathBuf>) -> Self {
         let profiles = store_path
@@ -137,12 +205,13 @@ impl VpnManager {
             .map(ProfileStore::load)
             .unwrap_or_default();
         Self {
-            inner: Mutex::new(ManagerInner {
+            inner: Arc::new(Mutex::new(ManagerInner {
                 status: VpnStatusSnapshot::default(),
                 tunnel: None,
                 heartbeat_stop: None,
+                stats_stop: None,
                 profiles,
-            }),
+            })),
             store_path,
         }
     }
@@ -367,8 +436,11 @@ impl VpnManager {
             Ok(session) => {
                 let mut guard = self.inner.lock();
                 stop_heartbeat(&guard.heartbeat_stop);
+                stop_flag(&guard.stats_stop);
                 guard.heartbeat_stop = None;
+                guard.stats_stop = None;
                 let live = session.live;
+                let tunnel_name = session.tunnel_name.clone();
                 let mut message = session.message.clone();
                 if let Some(note) = session_note {
                     message = format!("{message} ({note})");
@@ -376,6 +448,13 @@ impl VpnManager {
                 if let Some(ref token) = session_token {
                     guard.heartbeat_stop =
                         Some(spawn_heartbeat(token.clone(), DEFAULT_HEARTBEAT_SECS));
+                }
+                if live {
+                    guard.stats_stop = Some(spawn_stats_poller(
+                        Arc::clone(&self.inner),
+                        req.protocol.clone(),
+                        tunnel_name,
+                    ));
                 }
                 guard.tunnel = Some(session);
                 guard.status = VpnStatusSnapshot {
@@ -387,6 +466,12 @@ impl VpnManager {
                     session_token,
                     device_id,
                     stub: !live,
+                    bytes_rx: Some(0),
+                    bytes_tx: Some(0),
+                    rx_bps: Some(0),
+                    tx_bps: Some(0),
+                    packets_rx: None,
+                    packets_tx: None,
                 };
                 ConnectResult {
                     ok: true,
@@ -397,7 +482,9 @@ impl VpnManager {
             Err(err) => {
                 let mut guard = self.inner.lock();
                 stop_heartbeat(&guard.heartbeat_stop);
+                stop_flag(&guard.stats_stop);
                 guard.heartbeat_stop = None;
+                guard.stats_stop = None;
                 guard.tunnel = None;
                 let message = err.to_string();
                 guard.status = VpnStatusSnapshot {
@@ -409,6 +496,7 @@ impl VpnManager {
                     session_token: None,
                     device_id: None,
                     stub: true,
+                    ..VpnStatusSnapshot::default()
                 };
                 ConnectResult {
                     ok: false,
@@ -430,9 +518,12 @@ impl VpnManager {
                 };
             }
             stop_heartbeat(&guard.heartbeat_stop);
+            stop_flag(&guard.stats_stop);
             guard.heartbeat_stop = None;
+            guard.stats_stop = None;
             guard.status.state = ConnState::Disconnecting;
             guard.status.message = Some("Disconnecting…".into());
+            guard.status.clear_traffic();
             (
                 guard.tunnel.take(),
                 guard.status.session_token.clone(),

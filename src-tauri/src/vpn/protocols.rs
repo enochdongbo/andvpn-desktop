@@ -98,13 +98,13 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
         // ── Windows ──────────────────────────────────────────────
         ("windows", "WIREGUARD") => (
             BackendReadiness::Ready,
-            "elevate wireguard.exe /installtunnelservice (Wintun)",
-            "WireGuard for Windows (system)",
+            "elevate wireguard.exe /installtunnelservice (Wintun); bundled/app-data first",
+            "WireGuard (bundled / app-data / system / first-connect download)",
         ),
         ("windows", "OPENVPN") => (
             BackendReadiness::Ready,
             "elevate openvpn.exe --config --log (TAP/Wintun); wait for Initialization Sequence Completed",
-            "OpenVPN Community (system)",
+            "OpenVPN Community (bundled / app-data / system / first-connect download)",
         ),
         ("windows", "IPSEC") => (
             BackendReadiness::Ready,
@@ -113,8 +113,8 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
         ),
         ("windows", "V2RAY") => (
             BackendReadiness::Ready,
-            "spawn xray.exe run -c (JSON or vmess://); optional system/sidecar binary",
-            "Xray/V2Ray binary (optional download)",
+            "spawn xray.exe run -c (JSON or vmess://); bundled/app-data first",
+            "Xray/V2Ray (bundled / app-data / system / first-connect download)",
         ),
         ("windows", "SOFTETHER") => (
             BackendReadiness::Ready,

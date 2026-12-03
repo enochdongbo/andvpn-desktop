@@ -489,6 +489,45 @@ button {
   text-align: right;
 }
 
+/* Compact live traffic strip above the subscription card (no scrollbar at default size). */
+.traffic-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 28rem;
+  margin: 4px auto 0;
+  padding: 0 4px;
+}
+
+.traffic-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.75);
+  border: 1px solid rgba(71, 85, 105, 0.45);
+  font-size: 0.72rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.traffic-pill--muted {
+  opacity: 0.92;
+}
+
+.traffic-pill__label {
+  color: var(--andvpn-muted);
+  font-weight: 500;
+}
+
+.traffic-pill__value {
+  color: var(--andvpn-fg);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
 .section-title {
   font-family: var(--font-display);
   font-size: 1.35rem;
@@ -1235,6 +1274,29 @@ button {
   text-align: center;
   color: var(--andvpn-muted);
   font-size: 0.82rem;
+}
+
+.qr-consent {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  padding: 12px 8px 4px;
+  text-align: center;
+}
+
+.qr-consent__title {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.qr-allow {
+  width: auto;
+  min-width: 11rem;
+  height: 44px;
+  padding: 0 1.4rem;
+  font-size: 0.92rem;
+  border-radius: 999px;
 }
 
 .confirm-body p {

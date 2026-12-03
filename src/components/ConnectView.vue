@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
+import { formatDataBytes, formatRate } from "../services/trafficFormat";
 import type { ProtocolCapability, VpnStatusSnapshot } from "../types/andvpn";
 import { protoLabel } from "../types/andvpn";
 import SubscriptionCard from "./SubscriptionCard.vue";
@@ -111,6 +112,27 @@ const readinessText = computed(() => {
   if (r) return t("protocol.unavailable");
   return null;
 });
+
+const showTraffic = computed(
+  () =>
+    props.status.state === "connected" &&
+    (props.duration != null ||
+      props.status.bytesRx != null ||
+      props.status.bytesTx != null),
+);
+
+const rxRate = computed(() =>
+  props.status.rxBps != null ? formatRate(props.status.rxBps) : null,
+);
+const txRate = computed(() =>
+  props.status.txBps != null ? formatRate(props.status.txBps) : null,
+);
+const rxTotal = computed(() =>
+  props.status.bytesRx != null ? formatDataBytes(props.status.bytesRx) : null,
+);
+const txTotal = computed(() =>
+  props.status.bytesTx != null ? formatDataBytes(props.status.bytesTx) : null,
+);
 </script>
 
 <template>
@@ -230,10 +252,26 @@ const readinessText = computed(() => {
       </button>
     </div>
 
-    <div v-if="duration" class="meta-grid">
-      <div class="meta-item">
-        <span>{{ t("connect.duration") }}</span>
-        <span>{{ duration }}</span>
+    <div v-if="showTraffic" class="traffic-strip" data-testid="traffic-strip">
+      <div v-if="duration" class="traffic-pill">
+        <span class="traffic-pill__label">{{ t("connect.duration") }}</span>
+        <span class="traffic-pill__value">{{ duration }}</span>
+      </div>
+      <div v-if="rxRate" class="traffic-pill">
+        <span class="traffic-pill__label">↓ {{ t("connect.download") }}</span>
+        <span class="traffic-pill__value">{{ rxRate }}</span>
+      </div>
+      <div v-if="txRate" class="traffic-pill">
+        <span class="traffic-pill__label">↑ {{ t("connect.upload") }}</span>
+        <span class="traffic-pill__value">{{ txRate }}</span>
+      </div>
+      <div v-if="rxTotal" class="traffic-pill traffic-pill--muted">
+        <span class="traffic-pill__label">{{ t("connect.received") }}</span>
+        <span class="traffic-pill__value">{{ rxTotal }}</span>
+      </div>
+      <div v-if="txTotal" class="traffic-pill traffic-pill--muted">
+        <span class="traffic-pill__label">{{ t("connect.sent") }}</span>
+        <span class="traffic-pill__value">{{ txTotal }}</span>
       </div>
     </div>
 

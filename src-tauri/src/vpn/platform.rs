@@ -1,7 +1,7 @@
 //! Per-OS helper boundaries. Shared product surface (UI, .andvpn, session)
 //! lives above this; only native tunnel invocation differs.
 //!
-//! Slim install: orchestrator in-process; engines stay system / optional / appex.
+//! Lean install: orchestrator in-process; engines prefer sidecars / app-data / system.
 
 /// macOS: tunnels must run in a Packet Tunnel Network Extension companion
 /// (pattern from `andvpn-ios-macos`). The Tauri webview never owns the tunnel.
@@ -39,5 +39,5 @@ pub mod linux {
 pub mod windows {
     #[allow(dead_code)] // documented boundary for agents / future installers
     pub const HELPER_NOTE: &str =
-        "Elevate wireguard.exe / openvpn.exe / rasdial / vpncmd / optional xray — never bundle all engines in base MSI.";
+        "Elevate wireguard.exe / openvpn.exe / rasdial / vpncmd / xray — prefer app-data sidecars; base NSIS stays lean.";
 }

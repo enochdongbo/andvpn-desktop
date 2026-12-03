@@ -20,7 +20,7 @@ export default {
     plannedBanner:
       "本系统上 {protocol} 辅助尚未完成 — 连接时会说明缺少的系统引擎 / Network Extension。",
     engineMissingBanner:
-      "{protocol} 已接入 — 若连接提示缺少引擎，请安装系统客户端或可选 sidecar。",
+      "{protocol} 已接入 — AndVPN 优先使用内置或应用数据引擎，其次系统 PATH。",
     liveBanner: "系统隧道已建立。",
     needConfig: "请先在“配置”中导入 .andvpn，确保所选协议有配置。",
     profile: "配置",
@@ -33,6 +33,11 @@ export default {
     addProfile: "添加配置",
     importHint: "点击 + 或二维码按钮添加配置后即可连接。",
     duration: "时长",
+    download: "下载",
+    upload: "上传",
+    received: "已接收",
+    sent: "已发送",
+    packets: "数据包",
   },
   subscription: {
     title: "订阅",
@@ -70,13 +75,14 @@ export default {
     language: "语言",
     languageHint: "默认英文；中文文案已就绪。",
     protocols: "协议后端",
-    protocolsHint: "精简安装：引擎使用系统已装或可选组件，基础应用只负责编排。",
+    protocolsHint:
+      "精简安装：引擎按 应用包 → 应用数据 → 系统 PATH 查找。缺少 WireGuard / OpenVPN / Xray 时可在首次连接时下载到应用数据（各约 8–25 MB）。",
     about: "关于",
     aboutBody:
       "跨平台桌面端（Tauri + Rust + Vue），覆盖 Windows / macOS / Linux。基于 AndVPN API 的元协议客户端，而非仅 WireGuard。",
     privileges: "权限",
     privilegesBody:
-      "Windows 提权调用系统助手；macOS 使用 Network Extension 伴侣；Linux 调用 wg-quick / openvpn / nmcli / xray。",
+      "Windows 提权调用隧道助手（内置或按需下载）；macOS 使用 Network Extension 伴侣；Linux 调用 wg-quick / openvpn / nmcli / xray。",
     privacy: "隐私政策",
     privacyHint: "了解 AndVPN 如何处理你的数据。",
     privacyOpen: "在浏览器中打开",
@@ -120,8 +126,14 @@ export default {
     hint: "将摄像头对准 AndVPN 仪表盘上的二维码。",
     starting: "正在启动摄像头…",
     close: "关闭",
+    consentTitle: "AndVPN 摄像头权限",
+    consentBody:
+      "AndVPN 仅用摄像头扫描仪表盘二维码，不会上传画面。你也可以改为上传二维码图片。",
+    allowCamera: "允许使用摄像头",
     noCamera: "没有可用的摄像头，请改为上传二维码图片。",
-    denied: "摄像头权限被拒绝。请在 Windows 隐私设置中允许，或改为上传二维码图片。",
+    denied:
+      "摄像头权限被拒绝。请在 Windows 设置 → 隐私 → 相机 中允许 AndVPN，或改为上传二维码图片。",
+    inUse: "摄像头正被其他应用占用。请关闭后重试，或改为上传二维码图片。",
     cameraError: "无法启动摄像头，请改为上传二维码图片。",
     notFound: "该图片中未找到二维码。",
     uploadInstead: "改为上传二维码图片",

@@ -21,11 +21,9 @@ Windows Authenticode signing is optional in CI (Azure Trusted Signing or org PFX
 
 1. Download the `*-setup.exe` from the latest release.
 2. Run the installer (Windows x64; WebView2 is usually already present).
-3. Install engines separately (slim client — **not** bundled):
-   - [WireGuard for Windows](https://www.wireguard.com/install/)
-   - and/or **[OpenVPN Community](https://openvpn.net/community-downloads/)** (not OpenVPN Connect)
-4. From the AndVPN dashboard, download your multi-protocol **`.andvpn`** and import it in **Profiles** (file, paste / `andvpn://`, QR scan, or QR image upload).
-5. Pick **WireGuard** or **OpenVPN** → Connect → approve UAC.
+3. From the AndVPN dashboard, download your multi-protocol **`.andvpn`** and import it in **Profiles** (file, paste / `andvpn://`, QR scan, or QR image upload).
+4. Pick **WireGuard** / **OpenVPN** / **V2Ray** → Connect → approve UAC.
+5. Engines are **not** required to be pre-installed. AndVPN looks for bundled / app-data sidecars first, then system PATH. On first connect it can download WireGuard (~8–12 MB), OpenVPN (~5 MB), or Xray (~15–25 MB) into app data. You can still use a system install if you already have one.
 
 CI builds the NSIS installer on `v*` tags (or `workflow_dispatch` with a matching tag). Pushing `v0.1.0` publishes the release when Actions succeeds.
 
@@ -56,10 +54,13 @@ macOS Network Extension companion and Linux process helpers exist; **no macOS Re
 
 Without an imported config, **Locations** shows a **demo placeholder** list (Singapore / US East / Frankfurt). Real servers, endpoints, and protocol blobs come from your imported `.andvpn` (v1) or API-hydrated v2 manifest. Session start / heartbeat / end hit the live API at `vpn.andgroupco.com`.
 
-## Size strategy (slim client)
+## Size strategy (lean installer)
 
-- Base app = **orchestrator only** (Tauri + Vue + Rust session/import/status).
-- Prefer **system-installed** engines — do **not** embed WG+OpenVPN+Xray in the setup EXE.
+- Base app = **orchestrator** (Tauri + Vue + Rust session/import/status/traffic).
+- Engines are **not** embedded in the NSIS setup by default (keeps the installer small).
+- Resolution: **bundle resources → `%APPDATA%\…\engines\` → system PATH**.
+- Optional first-connect download into app data (honest size: WG ~8–12 MB, OpenVPN ~5 MB, Xray ~15–25 MB).
+- Drop portable binaries under `src-tauri/resources/engines/` if you want them shipped in a custom build.
 - Release profile uses `lto`, `strip`, `codegen-units=1`, `panic=abort`.
 
 ## Dev
@@ -83,16 +84,15 @@ npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis
 
 ### Quick test (Windows WireGuard)
 
-1. Install [WireGuard for Windows](https://www.wireguard.com/install/).
-2. Profiles → import multi-protocol `.andvpn` **or** a WG `.conf`.
-3. Connect → approve UAC → status shows live tunnel (`stub: false`).
+1. Profiles → import multi-protocol `.andvpn` **or** a WG `.conf`.
+2. Connect → approve UAC (first run may download the WireGuard engine into app data).
+3. Status shows live tunnel (`stub: false`) with Duration + RX/TX rates.
 
 ### Quick test (Windows OpenVPN)
 
-1. Install **[OpenVPN Community for Windows](https://openvpn.net/community-downloads/)** so `C:\Program Files\OpenVPN\bin\openvpn.exe` exists.
-2. Import a complete `.ovpn` / multi-protocol `.andvpn` with an OPENVPN entry.
-3. Select **OpenVPN** → Connect → approve the administrator prompt.
-4. App waits up to ~90s for `Initialization Sequence Completed`, then status is live (`stub: false`).
+1. Import a complete `.ovpn` / multi-protocol `.andvpn` with an OPENVPN entry (or keep a Community install on PATH).
+2. Select **OpenVPN** → Connect → approve the administrator prompt.
+3. App waits up to ~90s for `Initialization Sequence Completed`, then status is live (`stub: false`).
 
 ## Git identity
 

@@ -92,6 +92,14 @@ export interface VpnStatusSnapshot {
   message?: string | null;
   connectedSinceMs?: number | null;
   stub: boolean;
+  /** Session RX bytes while connected (when the backend can report them). */
+  bytesRx?: number | null;
+  bytesTx?: number | null;
+  /** Live rates in bytes/sec. */
+  rxBps?: number | null;
+  txBps?: number | null;
+  packetsRx?: number | null;
+  packetsTx?: number | null;
 }
 
 export interface ConnectRequest {
@@ -138,7 +146,7 @@ export interface OpenFilePayload {
 export const BASE_URL = "https://vpn.andgroupco.com";
 /** Same URL as Android `AndVPN.PRIVACY_POLICY_URL` / iOS `privacyPolicyURL`. */
 export const PRIVACY_POLICY_URL = `${BASE_URL}/privacy`;
-export const USER_AGENT = "AndVPN-Desktop/0.1.4";
+export const USER_AGENT = "AndVPN-Desktop/0.1.6";
 export const URI_SCHEME = "andvpn";
 export const CONFIG_VERSION = 1;
 
