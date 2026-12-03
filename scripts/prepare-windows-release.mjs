@@ -102,7 +102,7 @@ Windows-first slim client (orchestrator only). **VPN engines are not bundled** �
 - macOS/Linux helpers exist but NE / privilege paths are not full ship claims yet.
 - Authenticode: ${process.env.INSTALLER_SIGNED === "true" ? "**signed** (publisher identity from Azure Trusted Signing or org PFX)." : "**unsigned** this build — SmartScreen may show Publisher: Unknown until `docs/CODE_SIGNING.md` secrets are set and the release is rebuilt."}
 - Multiple profiles: every import is saved; switch or remove them in **Profiles**. Subscription expiry / days remaining sit at the bottom of Connect.
-- Single instance: launching AndVPN again focuses the running window (double-clicking a `.andvpn` file imports it there).
+- Single instance: launching AndVPN again focuses the running window (double-clicking a \`.andvpn\` file imports it there).
 - Protocol switcher: Connect → Protocol chip (chevron) → choose WireGuard / OpenVPN / V2Ray / IKEv2 / SoftEther / OpenConnect.
 
 ## Verify
