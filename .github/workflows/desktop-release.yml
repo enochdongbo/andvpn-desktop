@@ -38,6 +38,9 @@ jobs:
             exit 1
           fi
 
+      - name: Check synchronized app version
+        run: node scripts/set-version.mjs --check
+
       - name: Resolve tag / version
         id: meta
         env:
@@ -57,17 +60,11 @@ jobs:
             console.error(`::error::Tag must be vMAJOR.MINOR.PATCH (got "${tag}").`);
             process.exit(1);
           }
-          const config = JSON.parse(fs.readFileSync("src-tauri/tauri.conf.json", "utf8"));
-          if (config.version !== version) {
+          const cargo = fs.readFileSync("src-tauri/Cargo.toml", "utf8");
+          const canonicalVersion = cargo.match(/^version = "([^"]+)"$/m)?.[1];
+          if (canonicalVersion !== version) {
             console.error(
-              `::error::Tag ${tag} does not match tauri.conf.json version ${config.version}.`,
-            );
-            process.exit(1);
-          }
-          const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
-          if (pkg.version !== version) {
-            console.error(
-              `::error::Tag ${tag} does not match package.json version ${pkg.version}.`,
+              `::error::Tag ${tag} does not match Cargo.toml version ${canonicalVersion}.`,
             );
             process.exit(1);
           }

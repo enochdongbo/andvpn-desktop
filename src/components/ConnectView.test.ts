@@ -3,6 +3,7 @@ import { renderToString } from "vue/server-renderer";
 import { describe, expect, it } from "vitest";
 import { i18n } from "../i18n";
 import type { VpnStatusSnapshot } from "../types/andvpn";
+import { APP_VERSION } from "../version";
 import ConnectView from "./ConnectView.vue";
 
 const connectedStatus: VpnStatusSnapshot = {
@@ -30,7 +31,7 @@ async function renderConnectView(status: VpnStatusSnapshot) {
     canConnect: true,
     capability: null,
     configuredProtocolIds: ["V2RAY"],
-    appVersion: "0.1.12",
+    appVersion: APP_VERSION,
     windowPinned: false,
     canPinWindow: false,
     windowPinError: null,

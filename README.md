@@ -88,6 +88,19 @@ cargo check --manifest-path src-tauri/Cargo.toml
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 ```
 
+### App version
+
+`src-tauri/Cargo.toml` is the canonical version source. To bump the app version
+and update its package, Tauri, runtime, lockfile, and release-note metadata:
+
+```bash
+npm run version:set -- 0.1.14
+```
+
+If Cargo.toml was edited directly, synchronize the derived files with
+`npm run version:sync`. `npm run version:check` detects drift; frontend and
+Tauri builds and the release workflow run this check automatically.
+
 The UI uses Tailwind CSS app-wide through PostCSS. Shared colors and fonts are
 defined in `tailwind.config.js`; use Tailwind utilities for new or updated UI.
 Existing semantic component styles remain in Tailwind's `components` layer to

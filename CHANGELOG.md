@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.13
+
+- **Traffic clarity** — hides packet counts when a protocol cannot report them while preserving supported packet metrics and byte totals.
+- **Connect and profile polish** — removes the public OS-tunnel banner, adds breathing room around Connect, aligns the profile pill with header actions, and clarifies device-local profile removal.
+- **V2Ray-first exports** — generated multi-protocol configs and manifests select V2Ray when available and retain the existing preference when it is not.
+
 ## 0.1.12
 
 - **Compact cross-protocol traffic view** — shows received/sent session totals, local-day totals, live rates, and packet totals where supported; hides noisy backend details and avoids exposing API response bodies.
