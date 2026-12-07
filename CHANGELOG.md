@@ -5,6 +5,7 @@
 - **Traffic clarity** — hides packet counts when a protocol cannot report them while preserving supported packet metrics and byte totals.
 - **Connect and profile polish** — removes the public OS-tunnel banner, adds breathing room around Connect, aligns the profile pill with header actions, and clarifies device-local profile removal.
 - **V2Ray-first exports** — generated multi-protocol configs and manifests select V2Ray when available and retain the existing preference when it is not.
+- **Cross-platform downloads** — the release pipeline publishes Windows stable builds plus macOS and Linux preview installers, with platform-specific signed updater bundles and explicit preview limitations.
 
 ## 0.1.12
 

@@ -1,6 +1,6 @@
 name: Desktop release
 
-# Windows-first ship: NSIS installer only (no macOS/Linux gate).
+# Windows stable release plus clearly labeled macOS/Linux preview packages.
 on:
   push:
     tags:
@@ -249,9 +249,105 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  build-macos:
+    name: Build macOS ${{ matrix.arch }} preview
+    needs: validate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            target: x86_64-apple-darwin
+            runner: macos-15-intel
+          - arch: arm64
+            target: aarch64-apple-darwin
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - run: npm ci
+
+      - name: Build signed updater bundle and preview DMG
+        run: npm run tauri -- build --target ${{ matrix.target }} --bundles dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: andvpn-macos-${{ matrix.arch }}
+          path: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.tar.gz
+            src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.tar.gz.sig
+          if-no-files-found: error
+          retention-days: 7
+
+  build-linux:
+    name: Build Linux x64 preview
+    needs: validate
+    runs-on: ubuntu-22.04
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Install Tauri build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            curl \
+            file \
+            libayatana-appindicator3-dev \
+            libfuse2 \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            libxdo-dev \
+            librsvg2-dev \
+            patchelf \
+            wget
+
+      - run: npm ci
+
+      - name: Build signed updater bundle and preview installers
+        run: npm run tauri -- build --target x86_64-unknown-linux-gnu --bundles appimage,deb
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: andvpn-linux-x64
+          path: |
+            src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
+            src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage.sig
+            src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: Publish GitHub Release
-    needs: [validate, build]
+    needs: [validate, build, build-macos, build-linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -267,12 +363,27 @@ jobs:
           name: andvpn-windows-x64
           path: release-artifacts/andvpn-windows-x64
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: andvpn-macos-x64
+          path: release-artifacts/andvpn-macos-x64
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: andvpn-macos-arm64
+          path: release-artifacts/andvpn-macos-arm64
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: andvpn-linux-x64
+          path: release-artifacts/andvpn-linux-x64
+
       - name: Prepare release assets
         env:
           GITHUB_REF_NAME: ${{ needs.validate.outputs.tag }}
           INSTALLER_SIGNED: ${{ needs.build.outputs.signed }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: node scripts/prepare-windows-release.mjs release-artifacts release-assets
+        run: node scripts/prepare-desktop-release.mjs release-artifacts release-assets
 
       - uses: softprops/action-gh-release@v2
         with:
