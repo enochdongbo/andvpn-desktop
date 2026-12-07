@@ -282,7 +282,21 @@ jobs:
       - run: npm ci
 
       - name: Build signed updater bundle and preview DMG
-        run: npm run tauri -- build --target ${{ matrix.target }} --bundles dmg
+        run: npm run tauri -- build --target ${{ matrix.target }} --bundles app,dmg
+
+      - name: Verify macOS updater archive
+        shell: bash
+        run: |
+          bundle_dir="src-tauri/target/${{ matrix.target }}/release/bundle/macos"
+          archive="$(find "$bundle_dir" -maxdepth 1 -type f -name '*.app.tar.gz' -print -quit)"
+          if [ -z "$archive" ]; then
+            echo "::error::Tauri did not create a macOS updater archive. Build the app bundle target."
+            exit 1
+          fi
+          if [ ! -s "$archive.sig" ]; then
+            echo "::error::The macOS updater archive signature is missing or empty."
+            exit 1
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
