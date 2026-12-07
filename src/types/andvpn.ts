@@ -100,6 +100,9 @@ export interface VpnStatusSnapshot {
   txBps?: number | null;
   packetsRx?: number | null;
   packetsTx?: number | null;
+  /** Daily totals in the computer's local timezone. */
+  bytesRxToday?: number | null;
+  bytesTxToday?: number | null;
 }
 
 export interface ConnectRequest {

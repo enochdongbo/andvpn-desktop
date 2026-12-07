@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import en from "../i18n/locales/en";
+import fr from "../i18n/locales/fr";
 import zh from "../i18n/locales/zh";
 import {
   EMPTY_PROGRESS,
@@ -111,7 +112,7 @@ describe("last check status", () => {
     expect(describeLastCheck({ at: 1, result: "upToDate" }, "ready").key).toBe("update.statusReady");
   });
 
-  it("every status key exists in both locales", () => {
+  it("every status key exists in all locales", () => {
     const keys = [
       "update.statusNever",
       "update.statusChecking",
@@ -122,26 +123,31 @@ describe("last check status", () => {
       "update.statusInstalling",
       "update.statusFailed",
     ];
-    for (const key of keys) {
-      expect(typeof lookup(en, key)).toBe("string");
-      expect(typeof lookup(zh, key)).toBe("string");
+    for (const messages of [en, zh, fr]) {
+      for (const key of keys) {
+        expect(typeof lookup(messages, key)).toBe("string");
+      }
     }
   });
 });
 
 describe("locale parity", () => {
-  it("EN and zh-CN have identical key sets", () => {
-    expect(flatten(zh).sort()).toEqual(flatten(en).sort());
+  it("EN, zh-CN, and FR have identical key sets", () => {
+    for (const messages of [zh, fr]) {
+      expect(flatten(messages).sort()).toEqual(flatten(en).sort());
+    }
   });
 
-  it("EN and zh-CN use the same interpolation placeholders", () => {
-    for (const key of flatten(en)) {
-      expect(placeholders(lookup(zh, key)), key).toEqual(placeholders(lookup(en, key)));
+  it("all locales use the same interpolation placeholders", () => {
+    for (const messages of [zh, fr]) {
+      for (const key of flatten(en)) {
+        expect(placeholders(lookup(messages, key)), key).toEqual(placeholders(lookup(en, key)));
+      }
     }
   });
 
   it("has no raw braces that vue-i18n would fail to compile", () => {
-    for (const messages of [en, zh]) {
+    for (const messages of [en, zh, fr]) {
       for (const key of flatten(messages)) {
         const stripped = lookup(messages, key).replace(/\{(\w+|'[^']*')\}/g, "");
         expect(stripped, key).not.toMatch(/[{}]/);

@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
-import { formatDataBytes, formatRate } from "../services/trafficFormat";
+import {
+  formatDataBytes,
+  formatPacketCount,
+  formatRate,
+} from "../services/trafficFormat";
 import { shouldOfferV2RayFallback } from "../services/vpnApi";
 import type { ProtocolCapability, VpnStatusSnapshot } from "../types/andvpn";
 import { protoLabel } from "../types/andvpn";
@@ -20,6 +24,9 @@ const props = defineProps<{
   capability: ProtocolCapability | null;
   configuredProtocolIds?: readonly string[];
   appVersion: string;
+  windowPinned: boolean;
+  canPinWindow: boolean;
+  windowPinError: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -32,6 +39,7 @@ const emit = defineEmits<{
   addProfile: [];
   openPrivacy: [];
   fallbackV2ray: [];
+  togglePin: [];
 }>();
 
 const { t } = useI18n();
@@ -60,6 +68,7 @@ const actionLabel = computed(() =>
 
 /** Hide backend echo that duplicates the headline (e.g. both say "Ready to connect"). */
 const statusDetail = computed(() => {
+  if (props.status.state === "connected") return null;
   const msg = (props.status.message || "").trim();
   if (!msg) return null;
   const normalized = msg.toLowerCase().replace(/…/g, "...");
@@ -77,9 +86,6 @@ const statusDetail = computed(() => {
  * the no-profile hint now lives in the one-line status subtitle instead.
  */
 const banner = computed(() => {
-  if (props.status.state === "connected" && !props.status.stub) {
-    return t("connect.liveBanner");
-  }
   if (props.canConnect && props.capability?.readiness === "planned") {
     return t("connect.plannedBanner", {
       protocol: protoLabel(props.protocol),
@@ -118,10 +124,11 @@ const readinessText = computed(() => {
 
 const showTraffic = computed(
   () =>
-    props.status.state === "connected" &&
-    (props.duration != null ||
-      props.status.bytesRx != null ||
-      props.status.bytesTx != null),
+    props.status.state === "connected" ||
+    props.status.bytesRx != null ||
+    props.status.bytesTx != null ||
+    (props.status.bytesRxToday ?? 0) > 0 ||
+    (props.status.bytesTxToday ?? 0) > 0,
 );
 
 const rxRate = computed(() =>
@@ -134,7 +141,19 @@ const rxTotal = computed(() =>
   props.status.bytesRx != null ? formatDataBytes(props.status.bytesRx) : null,
 );
 const txTotal = computed(() =>
-  props.status.bytesTx != null ? formatDataBytes(props.status.bytesTx) : null,
+  props.status.bytesTx != null ? formatDataBytes(props.status.bytesTx) : "—",
+);
+const rxToday = computed(() =>
+  props.status.bytesRxToday != null ? formatDataBytes(props.status.bytesRxToday) : "—",
+);
+const txToday = computed(() =>
+  props.status.bytesTxToday != null ? formatDataBytes(props.status.bytesTxToday) : "—",
+);
+const rxPackets = computed(() =>
+  props.status.packetsRx != null ? formatPacketCount(props.status.packetsRx) : null,
+);
+const txPackets = computed(() =>
+  props.status.packetsTx != null ? formatPacketCount(props.status.packetsTx) : null,
 );
 
 const showV2RayFallback = computed(() =>
@@ -152,6 +171,21 @@ const showV2RayFallback = computed(() =>
     <div class="brand-row">
       <h1 class="brand">{{ t("brand") }}</h1>
       <div class="quick-actions">
+        <button
+          type="button"
+          class="icon-btn"
+          :class="{ pinned: windowPinned }"
+          :aria-label="windowPinned ? t('connect.unpinWindow') : t('connect.pinWindow')"
+          :aria-pressed="windowPinned"
+          :title="windowPinned ? t('connect.unpinWindow') : t('connect.pinWindow')"
+          :disabled="!canPinWindow"
+          data-testid="pin-window"
+          @click="emit('togglePin')"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 3H9l1 5-3 4v2h5v6l1 1 1-1v-6h5v-2l-3-4 1-5Z" />
+          </svg>
+        </button>
         <button
           type="button"
           class="icon-btn"
@@ -182,6 +216,7 @@ const showV2RayFallback = computed(() =>
         </button>
       </div>
     </div>
+    <p v-if="windowPinError" class="pin-error" role="alert">{{ windowPinError }}</p>
     <div class="tagline-row">
       <p class="tagline">{{ t("tagline") }}</p>
       <button
@@ -200,7 +235,6 @@ const showV2RayFallback = computed(() =>
     <p
       v-if="banner"
       class="banner"
-      :class="{ live: status.state === 'connected' && !status.stub }"
     >
       {{ banner }}
     </p>
@@ -209,6 +243,7 @@ const showV2RayFallback = computed(() =>
       {{ label }}
     </p>
     <p
+      v-if="status.state !== 'connected'"
       class="status-sub"
       :class="{ 'status-sub--hint': showHint }"
       data-testid="status-sub"
@@ -275,26 +310,52 @@ const showV2RayFallback = computed(() =>
       </button>
     </div>
 
-    <div v-if="showTraffic" class="traffic-strip" data-testid="traffic-strip">
-      <div v-if="duration" class="traffic-pill">
-        <span class="traffic-pill__label">{{ t("connect.duration") }}</span>
-        <span class="traffic-pill__value">{{ duration }}</span>
+    <div v-if="showTraffic" class="traffic-panel" data-testid="traffic-strip">
+      <div class="traffic-panel__heading">
+        <span>{{ t("connect.traffic") }}</span>
+        <span v-if="duration" class="traffic-duration">
+          {{ t("connect.duration") }} {{ duration }}
+        </span>
       </div>
-      <div v-if="rxRate" class="traffic-pill">
-        <span class="traffic-pill__label">↓ {{ t("connect.download") }}</span>
-        <span class="traffic-pill__value">{{ rxRate }}</span>
-      </div>
-      <div v-if="txRate" class="traffic-pill">
-        <span class="traffic-pill__label">↑ {{ t("connect.upload") }}</span>
-        <span class="traffic-pill__value">{{ txRate }}</span>
-      </div>
-      <div v-if="rxTotal" class="traffic-pill traffic-pill--muted">
-        <span class="traffic-pill__label">{{ t("connect.received") }}</span>
-        <span class="traffic-pill__value">{{ rxTotal }}</span>
-      </div>
-      <div v-if="txTotal" class="traffic-pill traffic-pill--muted">
-        <span class="traffic-pill__label">{{ t("connect.sent") }}</span>
-        <span class="traffic-pill__value">{{ txTotal }}</span>
+      <div class="traffic-grid">
+        <div class="traffic-direction">
+          <div class="traffic-direction__heading">
+            <span>↓ {{ t("connect.received") }}</span>
+            <span v-if="isOn" class="traffic-rate">{{ rxRate ?? "—" }}</span>
+          </div>
+          <div class="traffic-totals">
+            <span>
+              <small>{{ t("connect.session") }}</small>
+              {{ rxTotal }}
+            </span>
+            <span>
+              <small>{{ t("connect.today") }}</small>
+              {{ rxToday }}
+            </span>
+          </div>
+          <div v-if="rxPackets != null" class="traffic-packets">
+            {{ t("connect.packets") }} <strong>{{ rxPackets }}</strong>
+          </div>
+        </div>
+        <div class="traffic-direction">
+          <div class="traffic-direction__heading">
+            <span>↑ {{ t("connect.sent") }}</span>
+            <span v-if="isOn" class="traffic-rate">{{ txRate ?? "—" }}</span>
+          </div>
+          <div class="traffic-totals">
+            <span>
+              <small>{{ t("connect.session") }}</small>
+              {{ txTotal }}
+            </span>
+            <span>
+              <small>{{ t("connect.today") }}</small>
+              {{ txToday }}
+            </span>
+          </div>
+          <div v-if="txPackets != null" class="traffic-packets">
+            {{ t("connect.packets") }} <strong>{{ txPackets }}</strong>
+          </div>
+        </div>
       </div>
     </div>
 

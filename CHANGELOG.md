@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.12
+
+- **Compact cross-protocol traffic view** — shows received/sent session totals, local-day totals, live rates, and packet totals where supported; hides noisy backend details and avoids exposing API response bodies.
+- **Connect and profile polish** — removes the public OS-tunnel banner, hides unsupported packet counts instead of showing dashes, adds breathing room around the Connect control, aligns the profile pill with the header actions, and clarifies that removing a profile only removes it from this device.
+- **Protocol picker order** — V2Ray, OpenVPN, then WireGuard.
+- **Subscription card layout** — aligns the status and profile name on one row with the expiry/lifetime detail centered below; adds Tailwind CSS/PostCSS tooling and shared theme tokens.
+- **Pin window** — adds a desktop title-area control to keep the app above other windows.
+- **V2Ray defaults and traffic** — starts new profiles on V2Ray and correctly reads Xray traffic counters when unused outbounds omit values.
+- **Languages and About** — adds French alongside English and Chinese, and identifies EKD Digital as the app developer with a link to its website.
+
 ## 0.1.11
 
 - **V2Ray Windows System Proxy & Bundled Xray** — connecting V2Ray now bundles `xray.exe` in Windows releases (no runtime GitHub download needed behind restricted networks), configures Xray cleanly (supporting `vmess://`, `vless://`, and full Xray JSON with SNI, `http/1.1` ALPN for WebSocket+TLS, automatic HTTP inbound injection, dynamic free ports, and private CIDR direct bypass rules), verifies tunnel reachability before enabling WinINET (`HKCU\...\Internet Settings`) + `InternetSetOptionW` refresh (zero PowerShell/console flashes), and **always snapshots and restores** original proxy settings on disconnect, cancel, failure, quit, or crash recovery.

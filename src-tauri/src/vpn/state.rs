@@ -1,16 +1,22 @@
 //! In-process VPN status + meta-protocol orchestration.
 
-use super::backend::{select_backend, BackendError, ConnectParams, TunnelSession, VpnBackend};
+use super::backend::{
+    select_backend, BackendError, ConnectParams, TunnelSession, VpnBackend, XrayStatsApi,
+};
+use super::cleanup::cleanup_owned_orphans;
 use super::config_import::parse_and_resolve;
 use super::models::{
-    AndVpnConfig, AndVpnServerInfo, ProfilesResult, ProfilesState, ConnectRequest, ConnectResult, DemoServersResponse, ImportRequest,
-    ImportResult, ProtocolsResponse, VpnStatusSnapshotDto,
+    AndVpnConfig, AndVpnServerInfo, ConnectRequest, ConnectResult, DemoServersResponse,
+    ImportRequest, ImportResult, ProfilesResult, ProfilesState, ProtocolsResponse,
+    VpnStatusSnapshotDto,
 };
-use super::protocols::{all_capabilities, current_os};
 use super::profiles::ProfileStore;
+use super::protocols::{all_capabilities, current_os};
 use super::session::SessionClient;
-use super::cleanup::cleanup_owned_orphans;
-use super::traffic::{read_traffic, TrafficTracker};
+use super::traffic::{
+    load_daily_totals, local_date_key, read_traffic, save_daily_totals, DailyTrafficTotals,
+    TrafficTracker,
+};
 use chrono::Utc;
 use parking_lot::Mutex;
 use std::path::PathBuf;
@@ -97,6 +103,8 @@ impl VpnStatusSnapshot {
             tx_bps: self.tx_bps,
             packets_rx: self.packets_rx,
             packets_tx: self.packets_tx,
+            bytes_rx_today: None,
+            bytes_tx_today: None,
         }
     }
 
@@ -112,6 +120,7 @@ impl VpnStatusSnapshot {
 
 struct ManagerInner {
     status: VpnStatusSnapshot,
+    daily_traffic: DailyTrafficTotals,
     tunnel: Option<TunnelSession>,
     heartbeat_stop: Option<Arc<AtomicBool>>,
     stats_stop: Option<Arc<AtomicBool>>,
@@ -128,6 +137,7 @@ pub struct VpnManager {
     inner: Arc<Mutex<ManagerInner>>,
     /// Where `profiles.json` lives; `None` keeps profiles in memory only.
     store_path: Option<PathBuf>,
+    traffic_store_path: Option<PathBuf>,
 }
 
 impl Default for VpnManager {
@@ -150,20 +160,18 @@ fn spawn_heartbeat(session_token: String, interval_secs: u64) -> Arc<AtomicBool>
     let stop = Arc::new(AtomicBool::new(false));
     let stop_flag = Arc::clone(&stop);
     let interval = interval_secs.max(15);
-    thread::spawn(move || {
-        loop {
-            for _ in 0..interval {
-                if stop_flag.load(Ordering::SeqCst) {
-                    return;
-                }
-                thread::sleep(Duration::from_secs(1));
-            }
+    thread::spawn(move || loop {
+        for _ in 0..interval {
             if stop_flag.load(Ordering::SeqCst) {
                 return;
             }
-            if let Ok(client) = SessionClient::new() {
-                let _ = client.heartbeat(&session_token);
-            }
+            thread::sleep(Duration::from_secs(1));
+        }
+        if stop_flag.load(Ordering::SeqCst) {
+            return;
+        }
+        if let Ok(client) = SessionClient::new() {
+            let _ = client.heartbeat(&session_token);
         }
     });
     stop
@@ -173,24 +181,39 @@ fn spawn_stats_poller(
     manager: Arc<Mutex<ManagerInner>>,
     protocol: String,
     tunnel_name: Option<String>,
+    xray_stats_api: Option<XrayStatsApi>,
+    traffic_store_path: Option<PathBuf>,
 ) -> Arc<AtomicBool> {
     let stop = Arc::new(AtomicBool::new(false));
     let stop_flag = Arc::clone(&stop);
     thread::spawn(move || {
         let mut tracker = TrafficTracker::default();
+        let mut last_saved = std::time::Instant::now();
         while !stop_flag.load(Ordering::SeqCst) {
-            if let Some((rx, tx, prx, ptx)) =
-                read_traffic(&protocol, tunnel_name.as_deref())
+            if let Some(counters) =
+                read_traffic(&protocol, tunnel_name.as_deref(), xray_stats_api.as_ref())
             {
-                let snap = tracker.update(rx, tx, (prx, ptx));
+                let snap = tracker.update(counters);
                 let mut guard = manager.lock();
                 if guard.status.state == ConnState::Connected {
+                    let previous_rx = guard.status.bytes_rx.unwrap_or(0);
+                    let previous_tx = guard.status.bytes_tx.unwrap_or(0);
+                    let date = local_date_key();
+                    guard.daily_traffic.add(
+                        &date,
+                        snap.bytes_rx.saturating_sub(previous_rx),
+                        snap.bytes_tx.saturating_sub(previous_tx),
+                    );
                     guard.status.bytes_rx = Some(snap.bytes_rx);
                     guard.status.bytes_tx = Some(snap.bytes_tx);
                     guard.status.rx_bps = Some(snap.rx_bps);
                     guard.status.tx_bps = Some(snap.tx_bps);
                     guard.status.packets_rx = snap.packets_rx;
                     guard.status.packets_tx = snap.packets_tx;
+                    if last_saved.elapsed() >= Duration::from_secs(10) {
+                        save_daily_totals(traffic_store_path.as_deref(), &guard.daily_traffic);
+                        last_saved = std::time::Instant::now();
+                    }
                 }
             }
             for _ in 0..10 {
@@ -210,9 +233,14 @@ impl VpnManager {
             .as_deref()
             .map(ProfileStore::load)
             .unwrap_or_default();
+        let traffic_store_path = store_path
+            .as_ref()
+            .map(|path| path.with_file_name("traffic-totals.json"));
+        let daily_traffic = load_daily_totals(traffic_store_path.as_deref());
         Self {
             inner: Arc::new(Mutex::new(ManagerInner {
                 status: VpnStatusSnapshot::default(),
+                daily_traffic,
                 tunnel: None,
                 heartbeat_stop: None,
                 stats_stop: None,
@@ -221,7 +249,16 @@ impl VpnManager {
                 profiles,
             })),
             store_path,
+            traffic_store_path,
         }
+    }
+
+    fn status_dto(guard: &ManagerInner) -> VpnStatusSnapshotDto {
+        let mut dto = guard.status.to_dto();
+        let daily = guard.daily_traffic.for_today();
+        dto.bytes_rx_today = Some(daily.bytes_rx);
+        dto.bytes_tx_today = Some(daily.bytes_tx);
+        dto
     }
 
     /// Manager that persists profiles to `store_path` (loaded immediately).
@@ -282,7 +319,10 @@ impl VpnManager {
         match guard.profiles.select(id) {
             Ok(()) => {
                 let saved = self.persist(&guard.profiles);
-                let msg = saved.clone().err().unwrap_or_else(|| "Profile switched.".into());
+                let msg = saved
+                    .clone()
+                    .err()
+                    .unwrap_or_else(|| "Profile switched.".into());
                 self.profiles_result(saved.is_ok(), msg, &guard.profiles)
             }
             Err(e) => self.profiles_result(false, e.to_string(), &guard.profiles),
@@ -298,7 +338,10 @@ impl VpnManager {
         match guard.profiles.remove(id) {
             Ok(()) => {
                 let saved = self.persist(&guard.profiles);
-                let msg = saved.clone().err().unwrap_or_else(|| "Profile removed.".into());
+                let msg = saved
+                    .clone()
+                    .err()
+                    .unwrap_or_else(|| "Profile removed.".into());
                 self.profiles_result(saved.is_ok(), msg, &guard.profiles)
             }
             Err(e) => self.profiles_result(false, e.to_string(), &guard.profiles),
@@ -306,7 +349,8 @@ impl VpnManager {
     }
 
     pub fn status(&self) -> VpnStatusSnapshotDto {
-        self.inner.lock().status.to_dto()
+        let guard = self.inner.lock();
+        Self::status_dto(&guard)
     }
 
     pub fn protocols(&self) -> ProtocolsResponse {
@@ -389,7 +433,7 @@ impl VpnManager {
                 return ConnectResult {
                     ok: false,
                     message: "Already connected or connecting.".into(),
-                    status: guard.status.to_dto(),
+                    status: Self::status_dto(&guard),
                 };
             }
             // Stop any lingering background pollers while transitioning into Connecting.
@@ -413,7 +457,6 @@ impl VpnManager {
 
         let mut session_token = None;
         let mut device_id = None;
-        let mut session_note: Option<String> = None;
         if !cancel.load(Ordering::SeqCst) {
             if let Some(id) = req.device_id.as_deref() {
                 if !id.is_empty() {
@@ -423,14 +466,16 @@ impl VpnManager {
                             match client.start(id, &req.protocol, req.device_token.as_deref()) {
                                 Ok(token) => session_token = Some(token),
                                 Err(err) => {
-                                    session_note =
-                                        Some(format!("Session start skipped ({err}). Continuing."));
+                                    eprintln!(
+                                        "AndVPN session start failed; continuing with VPN connection: {err}"
+                                    );
                                 }
                             }
                         }
                         Err(err) => {
-                            session_note =
-                                Some(format!("Session client unavailable ({err}). Continuing."));
+                            eprintln!(
+                                "AndVPN session client unavailable; continuing with VPN connection: {err}"
+                            );
                         }
                     }
                 }
@@ -442,7 +487,7 @@ impl VpnManager {
             return ConnectResult {
                 ok: false,
                 message: "Connection cancelled.".into(),
-                status: guard.status.to_dto(),
+                status: Self::status_dto(&guard),
             };
         }
 
@@ -453,7 +498,7 @@ impl VpnManager {
                 return ConnectResult {
                     ok: false,
                     message: "Connection cancelled.".into(),
-                    status: guard.status.to_dto(),
+                    status: Self::status_dto(&guard),
                 };
             }
             guard.connect_cancel = None;
@@ -471,7 +516,7 @@ impl VpnManager {
             return ConnectResult {
                 ok: false,
                 message,
-                status: guard.status.to_dto(),
+                status: Self::status_dto(&guard),
             };
         }
 
@@ -500,20 +545,24 @@ impl VpnManager {
                         guard.connect_cancel = None;
                         let live = session.live;
                         let tunnel_name = session.tunnel_name.clone();
-                        let mut message = session.message.clone();
-                        if let Some(note) = session_note {
-                            message = format!("{message} ({note})");
-                        }
+                        let message = session.message.clone();
                         if let Some(ref token) = session_token {
                             guard.heartbeat_stop =
                                 Some(spawn_heartbeat(token.clone(), DEFAULT_HEARTBEAT_SECS));
                         }
-                        let is_proxy_only = req.protocol.eq_ignore_ascii_case("V2RAY");
-                        if live && !is_proxy_only {
+                        let xray_stats_api = session.xray_stats_api.clone();
+                        let has_traffic_source = if req.protocol.eq_ignore_ascii_case("V2RAY") {
+                            xray_stats_api.is_some()
+                        } else {
+                            cfg!(windows)
+                        };
+                        if live && has_traffic_source {
                             guard.stats_stop = Some(spawn_stats_poller(
                                 Arc::clone(&self.inner),
                                 req.protocol.clone(),
                                 tunnel_name,
+                                xray_stats_api,
+                                self.traffic_store_path.clone(),
                             ));
                         }
                         guard.tunnel = Some(session.clone());
@@ -526,17 +575,17 @@ impl VpnManager {
                             session_token,
                             device_id,
                             stub: !live,
-                            bytes_rx: if is_proxy_only { None } else { Some(0) },
-                            bytes_tx: if is_proxy_only { None } else { Some(0) },
-                            rx_bps: if is_proxy_only { None } else { Some(0) },
-                            tx_bps: if is_proxy_only { None } else { Some(0) },
+                            bytes_rx: if has_traffic_source { Some(0) } else { None },
+                            bytes_tx: if has_traffic_source { Some(0) } else { None },
+                            rx_bps: if has_traffic_source { Some(0) } else { None },
+                            tx_bps: if has_traffic_source { Some(0) } else { None },
                             packets_rx: None,
                             packets_tx: None,
                         };
                         return ConnectResult {
                             ok: true,
                             message,
-                            status: guard.status.to_dto(),
+                            status: Self::status_dto(&guard),
                         };
                     }
                 };
@@ -549,7 +598,7 @@ impl VpnManager {
                 ConnectResult {
                     ok: false,
                     message: "Connection cancelled.".into(),
-                    status: guard.status.to_dto(),
+                    status: Self::status_dto(&guard),
                 }
             }
             Err(BackendError::Cancelled) => {
@@ -560,7 +609,7 @@ impl VpnManager {
                 ConnectResult {
                     ok: false,
                     message: "Connection cancelled.".into(),
-                    status: guard.status.to_dto(),
+                    status: Self::status_dto(&guard),
                 }
             }
             Err(err) => {
@@ -572,7 +621,7 @@ impl VpnManager {
                     return ConnectResult {
                         ok: false,
                         message: "Connection cancelled.".into(),
-                        status: guard.status.to_dto(),
+                        status: Self::status_dto(&guard),
                     };
                 }
                 // Tear down any AndVPN Desktop orphans from the failed attempt;
@@ -583,7 +632,7 @@ impl VpnManager {
                     return ConnectResult {
                         ok: false,
                         message: "Connection cancelled.".into(),
-                        status: guard.status.to_dto(),
+                        status: Self::status_dto(&guard),
                     };
                 }
                 stop_heartbeat(&guard.heartbeat_stop);
@@ -607,7 +656,7 @@ impl VpnManager {
                 ConnectResult {
                     ok: false,
                     message,
-                    status: guard.status.to_dto(),
+                    status: Self::status_dto(&guard),
                 }
             }
         }
@@ -618,7 +667,7 @@ impl VpnManager {
     }
 
     fn disconnect_with_cleanup(&self, run_orphan_sweep: bool) -> ConnectResult {
-        let (attempt, handle, session_token, device_id) = {
+        let (attempt, handle, session_token, device_id, packets_rx, packets_tx) = {
             let mut guard = self.inner.lock();
             if guard.status.state == ConnState::Disconnected
                 && guard.tunnel.is_none()
@@ -627,7 +676,7 @@ impl VpnManager {
                 return ConnectResult {
                     ok: true,
                     message: "Already disconnected.".into(),
-                    status: guard.status.to_dto(),
+                    status: Self::status_dto(&guard),
                 };
             }
             // Abort any in-flight connect immediately without waiting 60s.
@@ -642,12 +691,13 @@ impl VpnManager {
             guard.stats_stop = None;
             guard.status.state = ConnState::Disconnecting;
             guard.status.message = Some("Disconnecting…".into());
-            guard.status.clear_traffic();
             (
                 attempt,
                 guard.tunnel.take(),
                 guard.status.session_token.clone(),
                 guard.status.device_id.clone(),
+                guard.status.packets_rx,
+                guard.status.packets_tx,
             )
         };
 
@@ -671,6 +721,7 @@ impl VpnManager {
 
         let mut guard = self.inner.lock();
         if guard.connect_attempt == attempt {
+            let last_session = guard.status.clone();
             guard.tunnel = None;
             guard.status = VpnStatusSnapshot {
                 message: Some(if let Some(ref e) = disconnect_err {
@@ -678,14 +729,24 @@ impl VpnManager {
                 } else {
                     "Disconnected".into()
                 }),
+                bytes_rx: last_session.bytes_rx,
+                bytes_tx: last_session.bytes_tx,
+                packets_rx,
+                packets_tx,
+                rx_bps: None,
+                tx_bps: None,
                 ..VpnStatusSnapshot::default()
             };
+            save_daily_totals(
+                self.traffic_store_path.as_deref(),
+                &guard.daily_traffic.for_today(),
+            );
         }
 
         ConnectResult {
             ok: disconnect_err.is_none(),
             message: guard.status.message.clone().unwrap_or_default(),
-            status: guard.status.to_dto(),
+            status: Self::status_dto(&guard),
         }
     }
 
@@ -716,26 +777,24 @@ fn name_bare_profile(cfg: &mut AndVpnConfig, file_name: Option<&str>) {
 }
 
 fn demo_placeholder_servers() -> Vec<AndVpnServerInfo> {
-    vec![
-        AndVpnServerInfo {
-            id: "vs.andgroupco.com".into(),
-            name: "Primary Server".into(),
-            location: "vs.andgroupco.com".into(),
-            region: "global".into(),
-            flag: "sg".into(),
-            endpoint: Some("vs.andgroupco.com".into()),
-            load: 0,
-            protocols: vec![
-                "WIREGUARD".into(),
-                "OPENVPN".into(),
-                "V2RAY".into(),
-                "IPSEC".into(),
-                "SOFTETHER".into(),
-                "OPENCONNECT".into(),
-            ],
-            is_current: true,
-        },
-    ]
+    vec![AndVpnServerInfo {
+        id: "vs.andgroupco.com".into(),
+        name: "Primary Server".into(),
+        location: "vs.andgroupco.com".into(),
+        region: "global".into(),
+        flag: "sg".into(),
+        endpoint: Some("vs.andgroupco.com".into()),
+        load: 0,
+        protocols: vec![
+            "WIREGUARD".into(),
+            "OPENVPN".into(),
+            "V2RAY".into(),
+            "IPSEC".into(),
+            "SOFTETHER".into(),
+            "OPENCONNECT".into(),
+        ],
+        is_current: true,
+    }]
 }
 
 /// Best-effort live list. Returns None when Clerk redirects / auth is required.
@@ -748,7 +807,11 @@ fn fetch_client_servers() -> Option<Vec<AndVpnServerInfo>> {
         .build()
         .ok()?;
     let url = format!("{BASE_URL}/api/client/servers");
-    let res = client.get(&url).header("Accept", "application/json").send().ok()?;
+    let res = client
+        .get(&url)
+        .header("Accept", "application/json")
+        .send()
+        .ok()?;
     let status = res.status().as_u16();
     if !(200..300).contains(&status) {
         return None;
@@ -821,7 +884,6 @@ fn fetch_client_servers() -> Option<Vec<AndVpnServerInfo>> {
     )
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -841,12 +903,27 @@ mod tests {
     #[test]
     fn importing_twice_keeps_both_profiles() {
         let m = VpnManager::default();
-        assert!(m.import_config(ImportRequest { raw: wg_conf("1.1.1.1"), name: None }).ok);
+        assert!(
+            m.import_config(ImportRequest {
+                raw: wg_conf("1.1.1.1"),
+                name: None
+            })
+            .ok
+        );
         std::thread::sleep(std::time::Duration::from_millis(1100)); // unique local-* id
-        assert!(m.import_config(ImportRequest { raw: wg_conf("2.2.2.2"), name: None }).ok);
+        assert!(
+            m.import_config(ImportRequest {
+                raw: wg_conf("2.2.2.2"),
+                name: None
+            })
+            .ok
+        );
         let state = m.profiles();
         assert_eq!(state.profiles.len(), 2);
-        assert_eq!(state.active_id.as_deref(), Some(state.profiles[1].device_id.as_str()));
+        assert_eq!(
+            state.active_id.as_deref(),
+            Some(state.profiles[1].device_id.as_str())
+        );
     }
 
     #[test]
@@ -944,6 +1021,7 @@ mod tests {
                 config_path: None,
                 log_path: None,
                 process_id: None,
+                xray_stats_api: None,
                 message: "Connected".into(),
                 live: false,
             })
@@ -1071,10 +1149,7 @@ mod tests {
         let lines: Vec<&str> = lib_src.lines().collect();
         for (i, line) in lines.iter().enumerate() {
             if line.trim() == "#[tauri::command]" {
-                let next = lines
-                    .get(i + 1)
-                    .map(|l| l.trim())
-                    .unwrap_or("");
+                let next = lines.get(i + 1).map(|l| l.trim()).unwrap_or("");
                 assert!(
                     next.starts_with("async fn "),
                     "Tauri command at lib.rs:{} must be `async fn` to avoid freezing the UI thread; found: `{next}`",

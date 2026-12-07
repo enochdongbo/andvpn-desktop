@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useI18n } from "vue-i18n";
 import AddProfileSheet from "./components/AddProfileSheet.vue";
 import ConfirmSheet from "./components/ConfirmSheet.vue";
@@ -40,7 +42,10 @@ const status = ref<VpnStatusSnapshot>({
 const demoServers = ref<AndVpnServerInfo[]>([]);
 const capabilities = ref<ProtocolCapability[]>([]);
 const selectedServerId = ref<string | null>(null);
-const selectedProtocol = ref("WIREGUARD");
+const selectedProtocol = ref("V2RAY");
+const windowPinned = ref(false);
+const windowPinError = ref<string | null>(null);
+const canPinWindow = isTauri();
 const profilesState = ref<ProfilesState>(EMPTY_PROFILES);
 const importError = ref<string | null>(null);
 const protocolPickerOpen = ref(false);
@@ -353,6 +358,19 @@ function openPrivacy() {
   void vpnApi.openExternal(PRIVACY_POLICY_URL);
 }
 
+async function toggleWindowPin() {
+  if (!canPinWindow) return;
+  const next = !windowPinned.value;
+  try {
+    await getCurrentWindow().setAlwaysOnTop(next);
+    windowPinned.value = next;
+    windowPinError.value = null;
+  } catch (error) {
+    console.error("Could not change window pin state", error);
+    windowPinError.value = t("connect.pinError");
+  }
+}
+
 /** One-time move of the old single `andvpn.importedConfig` into the profile store. */
 async function migrateLegacyConfig() {
   const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
@@ -437,7 +455,11 @@ onUnmounted(() => {
       :capability="selectedCapability ?? null"
       :configured-protocol-ids="configuredProtocolIds"
       :app-version="APP_VERSION"
+      :window-pinned="windowPinned"
+      :can-pin-window="canPinWindow"
+      :window-pin-error="windowPinError"
       @toggle="toggleConnect"
+      @toggle-pin="toggleWindowPin"
       @pick-protocol="protocolPickerOpen = true"
       @pick-server="tab = 'servers'"
       @pick-profile="tab = 'profiles'"

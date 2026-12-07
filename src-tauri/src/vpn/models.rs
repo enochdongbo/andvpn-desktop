@@ -157,6 +157,10 @@ pub struct VpnStatusSnapshotDto {
     pub packets_rx: Option<u64>,
     #[serde(default)]
     pub packets_tx: Option<u64>,
+    #[serde(default)]
+    pub bytes_rx_today: Option<u64>,
+    #[serde(default)]
+    pub bytes_tx_today: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

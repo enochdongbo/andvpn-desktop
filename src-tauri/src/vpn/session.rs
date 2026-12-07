@@ -10,8 +10,8 @@ use thiserror::Error;
 pub enum SessionError {
     #[error("HTTP error: {0}")]
     Http(#[from] reqwest::Error),
-    #[error("Session API returned HTTP {status}: {body}")]
-    Api { status: u16, body: String },
+    #[error("Session API returned HTTP {status}")]
+    Api { status: u16 },
     #[error("Session response missing sessionToken/sessionId")]
     MissingToken,
 }
@@ -48,17 +48,18 @@ impl SessionClient {
         }
         let response = req.send()?;
         let status = response.status().as_u16();
-        let body = response.text()?;
         if !(200..300).contains(&status) {
-            return Err(SessionError::Api { status, body });
+            return Err(SessionError::Api { status });
         }
+        let body = response.text()?;
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct StartBody {
             session_token: Option<String>,
             session_id: Option<String>,
         }
-        let parsed: StartBody = serde_json::from_str(&body).map_err(|_| SessionError::MissingToken)?;
+        let parsed: StartBody =
+            serde_json::from_str(&body).map_err(|_| SessionError::MissingToken)?;
         parsed
             .session_token
             .or(parsed.session_id)
@@ -83,10 +84,21 @@ impl SessionClient {
         let url = format!("{BASE_URL}{path}");
         let response = self.http.post(&url).json(payload).send()?;
         let status = response.status().as_u16();
-        let body = response.text()?;
         if !(200..300).contains(&status) {
-            return Err(SessionError::Api { status, body });
+            return Err(SessionError::Api { status });
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn api_error_does_not_expose_response_body() {
+        let err = SessionError::Api { status: 502 }.to_string();
+        assert_eq!(err, "Session API returned HTTP 502");
+        assert!(!err.contains("<html>"));
     }
 }

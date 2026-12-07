@@ -54,29 +54,13 @@ impl VpnBackend for WindowsOpenVpnBackend {
 
         // Prefer native DCO first (fast static interface setup, avoids TAP DHCP stalls),
         // and fall back automatically to `--disable-dco` (TAP) if DCO driver init fails.
-        match attempt_openvpn(
-            &exe,
-            &cwd,
-            &dir,
-            &profile,
-            false,
-            overall_deadline,
-            cancel,
-        ) {
+        match attempt_openvpn(&exe, &cwd, &dir, &profile, false, overall_deadline, cancel) {
             Err(AttemptError::DcoDriverFallback)
                 if overall_deadline.saturating_duration_since(Instant::now())
                     >= Duration::from_secs(10)
                     && !cancel.load(Ordering::SeqCst) =>
             {
-                match attempt_openvpn(
-                    &exe,
-                    &cwd,
-                    &dir,
-                    &profile,
-                    true,
-                    overall_deadline,
-                    cancel,
-                ) {
+                match attempt_openvpn(&exe, &cwd, &dir, &profile, true, overall_deadline, cancel) {
                     Ok(session) => Ok(session),
                     Err(AttemptError::DcoDriverFallback) => Err(BackendError::message(
                         "AndVPN could not initialize a Windows OpenVPN tunnel adapter.",
@@ -208,6 +192,7 @@ fn attempt_openvpn(
                 config_path: Some(config_path.display().to_string()),
                 log_path: Some(log_path.display().to_string()),
                 process_id: Some(pid),
+                xray_stats_api: None,
                 message: "Tunnel connected.".into(),
                 live: true,
             });
@@ -440,8 +425,7 @@ fn startup_failure(log: &str) -> Option<String> {
     let lower = log.to_ascii_lowercase();
     if lower.contains("auth_failed") {
         return Some(
-            "AndVPN rejected the profile credentials or client certificate (AUTH_FAILED)."
-                .into(),
+            "AndVPN rejected the profile credentials or client certificate (AUTH_FAILED).".into(),
         );
     }
     if lower.contains("options error:") {

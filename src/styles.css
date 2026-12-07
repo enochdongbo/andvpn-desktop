@@ -1,3 +1,8 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
 :root {
   --andvpn-primary: #2563eb;
   --andvpn-primary-dark: #1d4ed8;
@@ -47,7 +52,9 @@ button {
   background: none;
   color: inherit;
 }
+}
 
+@layer components {
 .app-shell {
   height: 100%;
   min-height: 100%;
@@ -138,12 +145,12 @@ button {
 .connect-wrap {
   display: grid;
   place-items: center;
-  margin: 12px 0 14px;
+  margin: 14px 0;
 }
 
 .connect-btn {
   /* Scales with window height so Connect never needs a scrollbar. */
-  --connect-size: clamp(96px, 20vh, 156px);
+  --connect-size: clamp(96px, 18vh, 156px);
   width: var(--connect-size);
   height: var(--connect-size);
   border-radius: 50%;
@@ -203,7 +210,7 @@ button {
   flex-wrap: wrap;
   gap: 8px;
   justify-content: center;
-  margin-bottom: 10px;
+  margin-bottom: 6px;
 }
 
 .selector-chip {
@@ -481,12 +488,6 @@ button {
   overflow: hidden;
 }
 
-.banner.live {
-  background: rgba(34, 197, 94, 0.12);
-  border-color: rgba(34, 197, 94, 0.4);
-  color: #86efac;
-}
-
 .status-label.failed {
   color: var(--andvpn-destructive);
 }
@@ -518,40 +519,98 @@ button {
   text-align: right;
 }
 
-/* Compact live traffic strip above the subscription card (no scrollbar at default size). */
-.traffic-strip {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  max-width: 28rem;
-  margin: 4px auto 0;
-  padding: 0 4px;
+.traffic-panel {
+  width: min(100%, 28rem);
+  margin: 2px auto 0;
+  padding: 6px 8px;
+  border: 1px solid rgba(71, 85, 105, 0.55);
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.55);
 }
 
-.traffic-pill {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: rgba(30, 41, 59, 0.75);
-  border: 1px solid rgba(71, 85, 105, 0.45);
+.traffic-panel__heading,
+.traffic-direction__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.traffic-panel__heading {
+  margin-bottom: 6px;
+  color: var(--andvpn-muted);
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.traffic-duration {
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.traffic-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.traffic-direction {
+  min-width: 0;
+  padding: 5px 6px;
+  border-radius: 9px;
+  background: rgba(30, 41, 59, 0.78);
+}
+
+.traffic-direction__heading {
+  color: var(--andvpn-fg);
   font-size: 0.72rem;
-  line-height: 1.2;
+  font-weight: 650;
+}
+
+.traffic-rate {
+  color: #86efac;
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.traffic-totals {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 3px;
+}
+
+.traffic-totals > span {
+  min-width: 0;
+  color: var(--andvpn-fg);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
   white-space: nowrap;
 }
 
-.traffic-pill--muted {
-  opacity: 0.92;
-}
-
-.traffic-pill__label {
+.traffic-totals small {
+  display: block;
+  margin-bottom: 1px;
   color: var(--andvpn-muted);
+  font-size: 0.62rem;
   font-weight: 500;
 }
 
-.traffic-pill__value {
+.traffic-packets {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 3px;
+  color: var(--andvpn-muted);
+  font-size: 0.62rem;
+}
+
+.traffic-packets strong {
   color: var(--andvpn-fg);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -796,6 +855,8 @@ button {
 
 /* ── Connect layout: subscription card pinned to the bottom ───────────── */
 .connect-view {
+  --header-action-size: 36px;
+  --header-action-gap: 8px;
   display: flex;
   flex-direction: column;
 }
@@ -806,7 +867,7 @@ button {
 
 .connect-foot {
   margin-top: auto;
-  padding-top: 8px;
+  padding-top: 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -838,12 +899,12 @@ button {
 
 .quick-actions {
   display: inline-flex;
-  gap: 8px;
+  gap: var(--header-action-gap);
 }
 
 .icon-btn {
-  width: 36px;
-  height: 36px;
+  width: var(--header-action-size);
+  height: var(--header-action-size);
   display: inline-grid;
   place-items: center;
   border-radius: 12px;
@@ -856,6 +917,21 @@ button {
 .icon-btn:hover {
   border-color: var(--andvpn-primary);
   background: rgba(37, 99, 235, 0.16);
+}
+
+.icon-btn.pinned {
+  border-color: var(--andvpn-primary);
+  background: rgba(37, 99, 235, 0.2);
+  color: #93c5fd;
+}
+
+.icon-btn.pinned svg {
+  fill: currentColor;
+}
+
+.icon-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .icon-btn:focus-visible {
@@ -873,11 +949,20 @@ button {
   stroke-linejoin: round;
 }
 
+.pin-error {
+  margin: 0 0 4px;
+  color: #fca5a5;
+  font-size: 0.74rem;
+  text-align: center;
+}
+
 .profile-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   flex-shrink: 0;
+  width: calc(3 * var(--header-action-size) + 2 * var(--header-action-gap));
   max-width: 50%;
   padding: 5px 12px;
   border-radius: 999px;
@@ -894,22 +979,15 @@ button {
 }
 
 .profile-pill__name {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Subscription strip — slim single row (Android-style bottom bar). */
+/* Keep subscription tone colors data-driven; layout is composed with Tailwind utilities. */
 .sub-card {
   --tone: var(--andvpn-muted);
-  width: min(100%, 28rem);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 7px 12px;
-  border-radius: 12px;
-  text-align: left;
   background: color-mix(in srgb, var(--tone) 10%, rgba(30, 41, 59, 0.75));
   border: 1px solid color-mix(in srgb, var(--tone) 35%, rgba(71, 85, 105, 0.45));
 }
@@ -926,64 +1004,6 @@ button {
   --tone: var(--andvpn-destructive);
 }
 
-.sub-card__main {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.sub-card__headline {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--tone);
-  font-size: 0.88rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.sub-card__glyph {
-  display: inline-grid;
-  place-items: center;
-  min-width: 1.3em;
-  height: 1.3em;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--tone) 18%, transparent);
-  font-size: 0.8em;
-  line-height: 1;
-}
-
-.sub-card__detail {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--andvpn-muted);
-  font-size: 0.74rem;
-}
-
-.sub-card__profile {
-  flex-shrink: 1;
-  min-width: 0;
-  max-width: 42%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--andvpn-fg);
-  font-size: 0.76rem;
-  font-weight: 600;
-  opacity: 0.85;
-}
-
-.sub-card__cta {
-  flex-shrink: 0;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: var(--andvpn-primary);
-  color: #fff;
-  font-size: 0.78rem;
-  font-weight: 650;
-}
 .privacy-link {
   padding: 4px 10px;
   color: var(--andvpn-muted);
@@ -1484,4 +1504,5 @@ button {
 
 .qr-alt {
   margin: 0 auto;
+}
 }

@@ -2,7 +2,6 @@
 import { computed } from "vue";
 import { useI18n } from "vue-i18n";
 import {
-  ALL_PROTOCOL_IDS,
   PROTO_LABELS,
   protoLabel,
   type ProtocolCapability,
@@ -23,11 +22,20 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
+const protocolOrder = [
+  "V2RAY",
+  "OPENVPN",
+  "WIREGUARD",
+  "IPSEC",
+  "OPENCONNECT",
+  "SOFTETHER",
+] as const;
+
 const rows = computed(() => {
   const capsById = new Map(
     props.capabilities.map((c) => [c.id.toUpperCase(), c]),
   );
-  return ALL_PROTOCOL_IDS.map((id) => {
+  return protocolOrder.map((id) => {
     const cap = capsById.get(id);
     const configured =
       props.configuredIds.length === 0

@@ -2,9 +2,7 @@
 //! Never elevates `wireguard.exe` directly (no WireGuard-branded UAC).
 
 use super::windows_common::{run_elevated_wait, run_elevated_wait_cancellable};
-use super::{
-    is_wireguard_config, BackendError, ConnectParams, TunnelSession, VpnBackend,
-};
+use super::{is_wireguard_config, BackendError, ConnectParams, TunnelSession, VpnBackend};
 use crate::vpn::engines;
 use crate::vpn::helper::sanitize_user_error;
 use crate::vpn::win_process::silent_command;
@@ -68,6 +66,7 @@ impl VpnBackend for WindowsWireGuardBackend {
                             config_path: Some(path.display().to_string()),
                             log_path: None,
                             process_id: None,
+                            xray_stats_api: None,
                             message: if message.contains("WireGuard") {
                                 message.replace("WireGuard tunnel is up.", "Tunnel is up.")
                             } else {
@@ -119,8 +118,7 @@ impl VpnBackend for WindowsWireGuardBackend {
 
 fn try_uninstall(exe: &Path, tunnel_name: &str) -> Result<(), BackendError> {
     let args = format!("/uninstalltunnelservice \"{tunnel_name}\"");
-    run_elevated_wait(exe, &args)
-        .map_err(|e| BackendError::message(sanitize_user_error(&e)))
+    run_elevated_wait(exe, &args).map_err(|e| BackendError::message(sanitize_user_error(&e)))
 }
 
 fn unique_tunnel_name() -> String {

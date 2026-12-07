@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { describeExpiry, formatExpiry, localeTagFor } from "./expiry";
 import en from "../i18n/locales/en";
+import fr from "../i18n/locales/fr";
 import zh from "../i18n/locales/zh";
 
 const NOW = Date.parse("2026-12-04T00:00:00Z");
@@ -8,7 +9,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const iso = (ms: number) => new Date(ms).toISOString();
 
 /** Tiny translator over the real locale files so copy changes are covered. */
-function translator(messages: typeof en | typeof zh) {
+function translator(messages: typeof en | typeof zh | typeof fr) {
   return (key: string, params: Record<string, unknown> = {}) => {
     const value = key
       .split(".")
@@ -80,6 +81,17 @@ describe("formatExpiry", () => {
     expect(text.headline).toBe("剩余 27 天");
     expect(text.detail).toContain("到期日");
     expect(formatExpiry(describeExpiry(null, NOW), tz, "zh-CN").headline).toBe("无到期时间");
+  });
+
+  it("formats expiry text and dates in French", () => {
+    const tf = translator(fr);
+    const text = formatExpiry(
+      describeExpiry("2026-12-31T12:00:00Z", NOW),
+      tf,
+      localeTagFor("fr"),
+    );
+    expect(text.headline).toBe("27 jours restants");
+    expect(text.detail).toContain("déc.");
   });
 });
 

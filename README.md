@@ -42,6 +42,19 @@ On Connect, open the **Protocol** chip (chevron) to pick any of the six — same
 
 macOS Network Extension companion and Linux process helpers exist; **no macOS Release asset yet**.
 
+## Data usage
+
+The Connect screen shows received and sent data for the current connection and
+the current local day. Rates update while connected; packet counts appear when
+the active tunnel exposes them. Daily byte totals are stored locally in
+`traffic-totals.json` under AndVPN app data and reset at local midnight. They
+are not sent to the session API.
+
+Windows tunnel protocols use their own adapter counters. V2Ray uses Xray's
+StatsService over a loopback-only API listener, so its totals do not include
+unrelated computer traffic. Packet counts are not exposed by WireGuard's
+transfer command or Xray's StatsService and are shown as unavailable there.
+
 ## Profiles, expiry, privacy (0.1.4)
 
 - **Multiple profiles** — every imported `.andvpn` is saved (`profiles.json` in the app data dir) and never overwrites another. Switch or remove them in **Profiles**; switching while connected asks to disconnect first.
@@ -75,6 +88,11 @@ cargo check --manifest-path src-tauri/Cargo.toml
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 ```
 
+The UI uses Tailwind CSS app-wide through PostCSS. Shared colors and fonts are
+defined in `tailwind.config.js`; use Tailwind utilities for new or updated UI.
+Existing semantic component styles remain in Tailwind's `components` layer to
+preserve the current design as those screens are updated.
+
 Local Windows installer (same shape as CI):
 
 ```bash
@@ -86,7 +104,7 @@ npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis
 
 1. Profiles → import multi-protocol `.andvpn` **or** a WG `.conf`.
 2. Connect → approve **AndVPN** once if Windows asks for the network helper (first run may also download an AndVPN engine into app data).
-3. Status shows live tunnel (`stub: false`) with Duration + RX/TX rates.
+3. Status shows the live tunnel (`stub: false`) with Duration, connection/day totals, and RX/TX rates.
 
 ### Quick test (Windows OpenVPN)
 

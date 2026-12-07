@@ -4,11 +4,9 @@
 //! Always snapshots and restores Windows system proxy settings on disconnect,
 //! failure, cancel, quit, or crash recovery.
 
-use super::windows_common::{
-    elevated_taskkill, path_from_env, process_alive, unique_session_id,
-};
+use super::windows_common::{elevated_taskkill, path_from_env, process_alive, unique_session_id};
 use super::windows_proxy;
-use super::{BackendError, ConnectParams, TunnelSession, VpnBackend};
+use super::{BackendError, ConnectParams, TunnelSession, VpnBackend, XrayStatsApi};
 use crate::vpn::engines;
 use crate::vpn::helper::sanitize_user_error;
 use crate::vpn::win_process::{apply_no_window, silent_command};
@@ -24,6 +22,7 @@ use std::time::{Duration, Instant};
 
 const DEFAULT_SOCKS_PORT: u16 = 10808;
 const DEFAULT_HTTP_PORT: u16 = 10809;
+const DEFAULT_STATS_API_PORT: u16 = 10085;
 const STARTUP_WAIT_TIMEOUT: Duration = Duration::from_secs(10);
 const PROXY_PROBE_TIMEOUT: Duration = Duration::from_secs(8);
 
@@ -34,6 +33,7 @@ pub struct WindowsV2RayBackend;
 pub struct PreparedXrayConfig {
     pub json: String,
     pub http_port: u16,
+    pub stats_api_port: Option<u16>,
     #[allow(dead_code)]
     pub socks_port: u16,
     pub has_proxy_outbound: bool,
@@ -54,9 +54,8 @@ impl VpnBackend for WindowsV2RayBackend {
             return Err(BackendError::Cancelled);
         }
 
-        let exe = engines::ensure_xray().map_err(|e| {
-            BackendError::message(format!("{e} ({})", BackendError::XrayMissing))
-        })?;
+        let exe = engines::ensure_xray()
+            .map_err(|e| BackendError::message(format!("{e} ({})", BackendError::XrayMissing)))?;
         if cancel.load(Ordering::SeqCst) {
             return Err(BackendError::Cancelled);
         }
@@ -64,12 +63,16 @@ impl VpnBackend for WindowsV2RayBackend {
 
         let socks_port = pick_local_port(DEFAULT_SOCKS_PORT, None)?;
         let http_port = pick_local_port(DEFAULT_HTTP_PORT, Some(socks_port))?;
-        let prepared = prepare_xray_config_with_ports(
+        let stats_api_port =
+            pick_local_port_excluding(DEFAULT_STATS_API_PORT, &[socks_port, http_port])?;
+        let stats_api_port = supports_xray_stats_api(&exe).then_some(stats_api_port);
+        let prepared = prepare_xray_config_with_optional_stats_port(
             &params.config,
             &params.endpoint,
             params.port,
             socks_port,
             http_port,
+            stats_api_port,
         )?;
 
         let dir = xray_session_dir()?;
@@ -165,8 +168,7 @@ impl VpnBackend for WindowsV2RayBackend {
             return Err(BackendError::message(sanitize_user_error(&err)));
         }
 
-        let mut message =
-            format!("Connected via V2Ray (Windows system proxy on {proxy_target}).");
+        let mut message = format!("Connected via V2Ray (Windows system proxy on {proxy_target}).");
         if let Some(note) = install_note {
             message = format!("{note} {message}");
         }
@@ -177,6 +179,10 @@ impl VpnBackend for WindowsV2RayBackend {
             config_path: Some(config_path.display().to_string()),
             log_path: Some(log_path.display().to_string()),
             process_id: Some(pid),
+            xray_stats_api: prepared.stats_api_port.map(|port| XrayStatsApi {
+                executable: exe,
+                port,
+            }),
             message,
             live: true,
         })
@@ -223,7 +229,11 @@ fn xray_session_dir() -> Result<PathBuf, BackendError> {
 }
 
 fn pick_local_port(preferred: u16, exclude: Option<u16>) -> Result<u16, BackendError> {
-    if Some(preferred) != exclude {
+    pick_local_port_excluding(preferred, exclude.as_slice())
+}
+
+fn pick_local_port_excluding(preferred: u16, excluded: &[u16]) -> Result<u16, BackendError> {
+    if !excluded.contains(&preferred) {
         if let Ok(listener) = TcpListener::bind(("127.0.0.1", preferred)) {
             if let Ok(addr) = listener.local_addr() {
                 return Ok(addr.port());
@@ -236,6 +246,10 @@ fn pick_local_port(preferred: u16, exclude: Option<u16>) -> Result<u16, BackendE
         .local_addr()
         .map_err(|e| BackendError::message(e.to_string()))?
         .port();
+    if excluded.contains(&port) {
+        drop(listener);
+        return pick_local_port_excluding(0, excluded);
+    }
     Ok(port)
 }
 
@@ -265,9 +279,7 @@ fn probe_http_proxy_tunnel(
         }
         let log = read_log(log_path);
         let detail = extract_xray_error_line(&log).unwrap_or_else(|| e.to_string());
-        BackendError::message(format!(
-            "V2Ray could not reach the remote server: {detail}"
-        ))
+        BackendError::message(format!("V2Ray could not reach the remote server: {detail}"))
     })?;
 
     if cancel.load(Ordering::SeqCst) {
@@ -323,8 +335,7 @@ fn summarize_xray_failure(log: &str) -> String {
     if let Some(err) = extract_xray_error_line(log) {
         return format!("V2Ray failed to start: {err}");
     }
-    "Xray exited before opening its local proxy. Check that the V2Ray profile is valid."
-        .into()
+    "Xray exited before opening its local proxy. Check that the V2Ray profile is valid.".into()
 }
 
 fn cleanup_files(config: &Path, log: &Path) {
@@ -356,6 +367,42 @@ pub fn prepare_xray_config_with_ports(
     socks_port: u16,
     http_port: u16,
 ) -> Result<PreparedXrayConfig, BackendError> {
+    prepare_xray_config_with_stats_port(
+        raw,
+        endpoint_fallback,
+        port_fallback,
+        socks_port,
+        http_port,
+        DEFAULT_STATS_API_PORT,
+    )
+}
+
+fn prepare_xray_config_with_stats_port(
+    raw: &str,
+    endpoint_fallback: &str,
+    port_fallback: i32,
+    socks_port: u16,
+    http_port: u16,
+    stats_api_port: u16,
+) -> Result<PreparedXrayConfig, BackendError> {
+    prepare_xray_config_with_optional_stats_port(
+        raw,
+        endpoint_fallback,
+        port_fallback,
+        socks_port,
+        http_port,
+        Some(stats_api_port),
+    )
+}
+
+fn prepare_xray_config_with_optional_stats_port(
+    raw: &str,
+    endpoint_fallback: &str,
+    port_fallback: i32,
+    socks_port: u16,
+    http_port: u16,
+    stats_api_port: Option<u16>,
+) -> Result<PreparedXrayConfig, BackendError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Err(BackendError::EmptyConfig);
@@ -367,23 +414,25 @@ pub fn prepare_xray_config_with_ports(
         trimmed.replace("\\n", "\n")
     };
 
-    if let Some(link) = first_share_link(&normalized) {
-        let json = json_from_share_link(link, endpoint_fallback, port_fallback, socks_port, http_port)?;
-        return Ok(PreparedXrayConfig {
-            json,
-            http_port,
+    let mut value: serde_json::Value = if let Some(link) = first_share_link(&normalized) {
+        let json = json_from_share_link(
+            link,
+            endpoint_fallback,
+            port_fallback,
             socks_port,
-            has_proxy_outbound: true,
-        });
-    }
-
-    // Strip trailing // comments that session-enhance may append.
-    let json_candidate = strip_trailing_line_comments(&normalized);
-    let mut value: serde_json::Value = serde_json::from_str(json_candidate.trim()).map_err(|e| {
-        BackendError::message(format!(
-            "V2Ray config is neither valid JSON nor a vmess:// / vless:// link: {e}"
-        ))
-    })?;
+            http_port,
+        )?;
+        serde_json::from_str(&json)
+            .map_err(|e| BackendError::message(format!("Could not prepare V2Ray config: {e}")))?
+    } else {
+        // Strip trailing // comments that session-enhance may append.
+        let json_candidate = strip_trailing_line_comments(&normalized);
+        serde_json::from_str(json_candidate.trim()).map_err(|e| {
+            BackendError::message(format!(
+                "V2Ray config is neither valid JSON nor a vmess:// / vless:// link: {e}"
+            ))
+        })?
+    };
     if let Some(obj) = value.as_object_mut() {
         obj.remove("_andvpn");
         if obj.get("log").is_none() {
@@ -398,6 +447,9 @@ pub fn prepare_xray_config_with_ports(
     }
 
     let chosen_http_port = ensure_http_inbound(&mut value, http_port);
+    if let Some(stats_api_port) = stats_api_port {
+        enable_xray_stats_api(&mut value, stats_api_port)?;
+    }
     let has_proxy_outbound = value
         .get("outbounds")
         .and_then(|o| o.as_array())
@@ -414,15 +466,70 @@ pub fn prepare_xray_config_with_ports(
         })
         .unwrap_or(false);
 
-    let json = serde_json::to_string_pretty(&value)
-        .map_err(|e| BackendError::message(e.to_string()))?;
+    let json =
+        serde_json::to_string_pretty(&value).map_err(|e| BackendError::message(e.to_string()))?;
 
     Ok(PreparedXrayConfig {
         json,
         http_port: chosen_http_port,
+        stats_api_port,
         socks_port,
         has_proxy_outbound,
     })
+}
+
+fn supports_xray_stats_api(executable: &Path) -> bool {
+    executable
+        .file_name()
+        .map(|name| !name.to_string_lossy().eq_ignore_ascii_case("v2ray.exe"))
+        .unwrap_or(true)
+}
+
+fn enable_xray_stats_api(
+    value: &mut serde_json::Value,
+    stats_api_port: u16,
+) -> Result<(), BackendError> {
+    let root = value
+        .as_object_mut()
+        .ok_or_else(|| BackendError::message("V2Ray config root must be a JSON object."))?;
+    ensure_object_field(root, "stats")?;
+
+    let policy = ensure_object_field(root, "policy")?;
+    let system = ensure_object_field(policy, "system")?;
+    system.insert("statsOutboundUplink".into(), serde_json::json!(true));
+    system.insert("statsOutboundDownlink".into(), serde_json::json!(true));
+
+    let api = ensure_object_field(root, "api")?;
+    api.entry("tag")
+        .or_insert_with(|| serde_json::json!("andvpn-api"));
+    api.insert(
+        "listen".into(),
+        serde_json::json!(format!("127.0.0.1:{stats_api_port}")),
+    );
+    let services = api
+        .entry("services")
+        .or_insert_with(|| serde_json::json!([]))
+        .as_array_mut()
+        .ok_or_else(|| BackendError::message("V2Ray api.services must be a JSON array."))?;
+    if !services.iter().any(|service| service == "StatsService") {
+        services.push(serde_json::json!("StatsService"));
+    }
+    Ok(())
+}
+
+fn ensure_object_field<'a>(
+    object: &'a mut serde_json::Map<String, serde_json::Value>,
+    field: &str,
+) -> Result<&'a mut serde_json::Map<String, serde_json::Value>, BackendError> {
+    let value = object
+        .entry(field.to_string())
+        .or_insert_with(|| serde_json::json!({}));
+    if value.is_null() {
+        *value = serde_json::json!({});
+    }
+    value
+        .as_object_mut()
+        .ok_or_else(|| BackendError::message(format!("V2Ray {field} must be a JSON object.")))
 }
 
 fn ensure_http_inbound(value: &mut serde_json::Value, fallback_http_port: u16) -> u16 {
@@ -608,9 +715,8 @@ fn json_from_share_link(
 ) -> Result<String, BackendError> {
     if let Some(raw_b64) = link.strip_prefix("vmess://") {
         let decoded = decode_b64(raw_b64.trim())?;
-        let v: serde_json::Value = serde_json::from_str(&decoded).map_err(|e| {
-            BackendError::message(format!("Invalid vmess:// JSON payload: {e}"))
-        })?;
+        let v: serde_json::Value = serde_json::from_str(&decoded)
+            .map_err(|e| BackendError::message(format!("Invalid vmess:// JSON payload: {e}")))?;
         let address = v
             .get("add")
             .and_then(|x| x.as_str())
@@ -862,7 +968,61 @@ mod tests {
         assert!(!prep.has_proxy_outbound);
         let v: serde_json::Value = serde_json::from_str(&prep.json).unwrap();
         let inbounds = v["inbounds"].as_array().unwrap();
-        assert!(inbounds.iter().any(|i| i["protocol"] == "http" && i["port"] == 18089));
+        assert!(inbounds
+            .iter()
+            .any(|i| i["protocol"] == "http" && i["port"] == 18089));
+    }
+
+    #[test]
+    fn enables_loopback_traffic_stats_and_preserves_existing_api_settings() {
+        let raw = r#"{
+          "inbounds": [],
+          "outbounds": [{"protocol": "freedom", "tag": "direct"}],
+          "api": {
+            "tag": "existing-api",
+            "listen": "0.0.0.0:8080",
+            "services": ["HandlerService"]
+          },
+          "policy": {
+            "system": {"statsInboundUplink": true}
+          }
+        }"#;
+        let prep =
+            prepare_xray_config_with_stats_port(raw, "x", 443, 18088, 18089, 18090).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&prep.json).unwrap();
+        assert_eq!(value["api"]["tag"], "existing-api");
+        assert_eq!(value["api"]["listen"], "127.0.0.1:18090");
+        assert!(value["api"]["services"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!("StatsService")));
+        assert_eq!(value["policy"]["system"]["statsInboundUplink"], true);
+        assert_eq!(value["policy"]["system"]["statsOutboundUplink"], true);
+        assert_eq!(value["policy"]["system"]["statsOutboundDownlink"], true);
+        assert_eq!(value["stats"], serde_json::json!({}));
+    }
+
+    #[test]
+    fn legacy_v2ray_binary_skips_xray_specific_stats_config() {
+        let raw = r#"{
+          "inbounds": [],
+          "outbounds": [{"protocol": "freedom", "tag": "direct"}]
+        }"#;
+        let prep = prepare_xray_config_with_optional_stats_port(
+            raw,
+            "x",
+            443,
+            18088,
+            18089,
+            None,
+        )
+        .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&prep.json).unwrap();
+
+        assert_eq!(prep.stats_api_port, None);
+        assert!(value.get("api").is_none());
+        assert!(!supports_xray_stats_api(Path::new("v2ray.exe")));
+        assert!(supports_xray_stats_api(Path::new("xray.exe")));
     }
 
     #[test]
@@ -885,7 +1045,8 @@ mod tests {
         let app_dir = appdata.join("com.ekddigital.andvpn.desktop");
         engines::init(app_dir.clone(), None);
 
-        let profiles_raw = fs::read_to_string(app_dir.join("profiles.json")).expect("profiles.json");
+        let profiles_raw =
+            fs::read_to_string(app_dir.join("profiles.json")).expect("profiles.json");
         let parsed: serde_json::Value = serde_json::from_str(&profiles_raw).expect("valid json");
         let v2ray_blob = parsed["profiles"][0]["protocols"]
             .as_array()
@@ -914,11 +1075,22 @@ mod tests {
         assert!(session.live);
         let proxy_addr = session.tunnel_name.as_deref().expect("proxy addr");
         let curl_out = silent_command("curl.exe")
-            .args(["-sS", "--max-time", "12", "-x", &format!("http://{proxy_addr}"), "https://api.ipify.org"])
+            .args([
+                "-sS",
+                "--max-time",
+                "12",
+                "-x",
+                &format!("http://{proxy_addr}"),
+                "https://api.ipify.org",
+            ])
             .output()
             .expect("curl");
         let ip = String::from_utf8_lossy(&curl_out.stdout).trim().to_string();
-        assert!(curl_out.status.success(), "curl failed: {}", String::from_utf8_lossy(&curl_out.stderr));
+        assert!(
+            curl_out.status.success(),
+            "curl failed: {}",
+            String::from_utf8_lossy(&curl_out.stderr)
+        );
         assert_eq!(ip, "31.97.41.230");
 
         backend.disconnect(&session).expect("disconnect restore");

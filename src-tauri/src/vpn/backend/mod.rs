@@ -5,13 +5,13 @@
 //! may download into app data on first connect. UI + .andvpn + session API
 //! are shared across OSes.
 
-mod pending;
-#[cfg(all(test, windows))]
-mod smoke_report;
 #[cfg(target_os = "linux")]
 mod linux_process;
 #[cfg(target_os = "macos")]
 mod macos_ne;
+mod pending;
+#[cfg(all(test, windows))]
+mod smoke_report;
 #[cfg(windows)]
 mod windows_common;
 #[cfg(windows)]
@@ -34,6 +34,7 @@ mod windows_v2ray;
 mod windows_wg;
 
 use super::protocols::{capability_for, BackendReadiness};
+use std::path::PathBuf;
 use thiserror::Error;
 
 pub use pending::PendingBackend;
@@ -102,12 +103,19 @@ pub struct ConnectParams {
 }
 
 #[derive(Debug, Clone)]
+pub struct XrayStatsApi {
+    pub executable: PathBuf,
+    pub port: u16,
+}
+
+#[derive(Debug, Clone)]
 pub struct TunnelSession {
     pub protocol: String,
     pub tunnel_name: Option<String>,
     pub config_path: Option<String>,
     pub log_path: Option<String>,
     pub process_id: Option<u32>,
+    pub xray_stats_api: Option<XrayStatsApi>,
     pub message: String,
     /// True when a real OS tunnel was brought up.
     pub live: bool,
@@ -147,7 +155,9 @@ pub fn select_backend(protocol: &str) -> Box<dyn VpnBackend> {
                 "OPENVPN" => return Box::new(windows_ovpn::WindowsOpenVpnBackend::default()),
                 "V2RAY" => return Box::new(windows_v2ray::WindowsV2RayBackend::default()),
                 "IPSEC" => return Box::new(windows_ipsec::WindowsIkev2Backend::default()),
-                "SOFTETHER" => return Box::new(windows_softether::WindowsSoftEtherBackend::default()),
+                "SOFTETHER" => {
+                    return Box::new(windows_softether::WindowsSoftEtherBackend::default())
+                }
                 "OPENCONNECT" => {
                     return Box::new(windows_openconnect::WindowsOpenConnectBackend::default())
                 }
@@ -229,7 +239,14 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn windows_all_six_are_ready_backends() {
-        for p in ["WIREGUARD", "OPENVPN", "V2RAY", "IPSEC", "SOFTETHER", "OPENCONNECT"] {
+        for p in [
+            "WIREGUARD",
+            "OPENVPN",
+            "V2RAY",
+            "IPSEC",
+            "SOFTETHER",
+            "OPENCONNECT",
+        ] {
             let backend = select_backend(p);
             let err = backend
                 .connect(&ConnectParams {

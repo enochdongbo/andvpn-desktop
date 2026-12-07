@@ -2,12 +2,12 @@
 //! Parses AndVPN OpenConnect profiles (`server=`, `user=`, …) and connects
 //! non-interactively with `--passwd-on-stdin` when a password is present.
 
-use crate::vpn::win_process::{apply_no_window, silent_command};
 use super::windows_common::{
     elevated_taskkill, find_executable, process_alive, quote_arg, start_elevated_pid,
     temp_engine_dir, unique_session_id,
 };
 use super::{BackendError, ConnectParams, TunnelSession, VpnBackend};
+use crate::vpn::win_process::{apply_no_window, silent_command};
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
@@ -153,6 +153,7 @@ impl VpnBackend for WindowsOpenConnectBackend {
             config_path: Some(conf_path.display().to_string()),
             log_path: Some(wrapper_path.display().to_string()),
             process_id: Some(pid),
+            xray_stats_api: None,
             message: "OpenConnect tunnel process started.".into(),
             live: true,
         })

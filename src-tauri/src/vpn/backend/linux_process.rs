@@ -7,9 +7,7 @@
 //!   `ANDVPN_ALLOW_ROOTLESS=1` forces a best-effort attempt (still no `sudo`).
 //! - Never call bare `sudo` / blocking password helpers from the GUI process.
 
-use super::{
-    is_wireguard_config, BackendError, ConnectParams, TunnelSession, VpnBackend,
-};
+use super::{is_wireguard_config, BackendError, ConnectParams, TunnelSession, VpnBackend};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -148,6 +146,7 @@ impl VpnBackend for LinuxWireGuardBackend {
             config_path: Some(path.display().to_string()),
             log_path: None,
             process_id: None,
+            xray_stats_api: None,
             message: format!("wg-quick up via {}", exe.display()),
             live: true,
         })
@@ -232,15 +231,20 @@ impl VpnBackend for LinuxOpenVpnBackend {
                 config_path: Some(config_path.display().to_string()),
                 log_path: Some(log_path.display().to_string()),
                 process_id: Some(pid),
+                xray_stats_api: None,
                 message: "OpenVPN tunnel connected (linux process helper).".into(),
                 live: true,
             });
         }
         // Leave process running only if still alive and no fatal; otherwise kill.
-        if log.to_ascii_lowercase().contains("exiting due to fatal error")
+        if log
+            .to_ascii_lowercase()
+            .contains("exiting due to fatal error")
             || log.to_ascii_lowercase().contains("auth_failed")
         {
-            let _ = Command::new("kill").args(["-TERM", &pid.to_string()]).output();
+            let _ = Command::new("kill")
+                .args(["-TERM", &pid.to_string()])
+                .output();
             let _ = fs::remove_file(&config_path);
             return Err(BackendError::message(format!(
                 "OpenVPN failed to start. Log: {}",
@@ -254,6 +258,7 @@ impl VpnBackend for LinuxOpenVpnBackend {
             config_path: Some(config_path.display().to_string()),
             log_path: Some(log_path.display().to_string()),
             process_id: Some(pid),
+            xray_stats_api: None,
             message: format!(
                 "OpenVPN process started (pid {pid}); watch {} for 'Initialization Sequence Completed'.",
                 log_path.display()
@@ -354,6 +359,7 @@ impl VpnBackend for LinuxOpenConnectBackend {
             config_path: Some(conf_path.display().to_string()),
             log_path: None,
             process_id: Some(pid),
+            xray_stats_api: None,
             message: "OpenConnect tunnel process started (linux).".into(),
             live: true,
         })
@@ -361,7 +367,9 @@ impl VpnBackend for LinuxOpenConnectBackend {
 
     fn disconnect(&self, session: &TunnelSession) -> Result<(), BackendError> {
         if let Some(pid) = session.process_id {
-            let _ = Command::new("kill").args(["-TERM", &pid.to_string()]).output();
+            let _ = Command::new("kill")
+                .args(["-TERM", &pid.to_string()])
+                .output();
         }
         if let Some(path) = session.config_path.as_deref() {
             let _ = fs::remove_file(path);
@@ -470,6 +478,7 @@ impl VpnBackend for LinuxV2RayBackend {
             config_path: Some(config_path.display().to_string()),
             log_path: None,
             process_id: Some(pid),
+            xray_stats_api: None,
             message: "Xray process started (linux local proxy).".into(),
             live: true,
         })
@@ -477,7 +486,9 @@ impl VpnBackend for LinuxV2RayBackend {
 
     fn disconnect(&self, session: &TunnelSession) -> Result<(), BackendError> {
         if let Some(pid) = session.process_id {
-            let _ = Command::new("kill").args(["-TERM", &pid.to_string()]).output();
+            let _ = Command::new("kill")
+                .args(["-TERM", &pid.to_string()])
+                .output();
         }
         if let Some(path) = session.config_path.as_deref() {
             let _ = fs::remove_file(path);
@@ -508,7 +519,9 @@ mod tests {
             .unwrap_err();
         // Empty may hit EmptyConfig only if binary exists; else NotReady missing binary.
         match err {
-            BackendError::EmptyConfig | BackendError::NotReady { .. } | BackendError::Message(_) => {}
+            BackendError::EmptyConfig
+            | BackendError::NotReady { .. }
+            | BackendError::Message(_) => {}
             other => panic!("unexpected {other}"),
         }
     }

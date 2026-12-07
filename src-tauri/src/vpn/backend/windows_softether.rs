@@ -78,6 +78,7 @@ impl VpnBackend for WindowsSoftEtherBackend {
             config_path: Some(marker.display().to_string()),
             log_path: None,
             process_id: None,
+            xray_stats_api: None,
             message: "SoftEther client account connected.".into(),
             live: true,
         })
@@ -163,13 +164,14 @@ fn parse_softether(
                 s
             }
         };
-        let port = json_string_prop(&normalized, "port", "")
-            .parse()
-            .unwrap_or(if port_fallback > 0 {
-                port_fallback
-            } else {
-                443
-            });
+        let port =
+            json_string_prop(&normalized, "port", "")
+                .parse()
+                .unwrap_or(if port_fallback > 0 {
+                    port_fallback
+                } else {
+                    443
+                });
         return Ok(SoftEtherAccount {
             account,
             hub,

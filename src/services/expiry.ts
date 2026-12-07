@@ -81,5 +81,7 @@ export function formatExpiry(
 }
 
 export function localeTagFor(locale: string): string {
-  return locale === "zh" ? "zh-CN" : "en-US";
+  if (locale === "zh") return "zh-CN";
+  if (locale === "fr") return "fr-FR";
+  return "en-US";
 }

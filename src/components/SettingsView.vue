@@ -72,6 +72,10 @@ function choose(next: AppLocale) {
   setLocale(next);
 }
 
+function openCompanyWebsite() {
+  void vpnApi.openExternal("https://ekddigital.com");
+}
+
 const checkBusy = computed(() =>
   ["checking", "downloading", "installing"].includes(props.updatePhase),
 );
@@ -135,12 +139,24 @@ const checkLabel = computed(() => {
         >
           中文
         </button>
+        <button
+          type="button"
+          class="lang-btn"
+          :class="{ active: locale === 'fr' }"
+          @click="choose('fr')"
+        >
+          FR
+        </button>
       </div>
     </div>
 
     <div class="settings-block">
       <h3>{{ t("settings.about") }}</h3>
       <p>{{ t("settings.aboutBody") }}</p>
+      <button type="button" class="link-row" @click="openCompanyWebsite">
+        <span class="link-row__url">{{ t("settings.companyWebsite") }}</span>
+        <span class="link-row__cta">{{ t("settings.websiteOpen") }} ↗</span>
+      </button>
     </div>
 
     <div class="settings-block">

@@ -68,6 +68,7 @@ impl VpnBackend for WindowsIkev2Backend {
             config_path: None,
             log_path: None,
             process_id: None,
+            xray_stats_api: None,
             message: "IKEv2 VPN profile connected via Windows RAS.".into(),
             live: true,
         })
@@ -79,9 +80,8 @@ impl VpnBackend for WindowsIkev2Backend {
             "rasdial.exe {name} /disconnect; \
              Remove-VpnConnection -Name {name} -Force -ErrorAction SilentlyContinue"
         );
-        run_powershell(&script, false).map_err(|e| {
-            BackendError::message(format!("IKEv2 disconnect failed: {e}"))
-        })?;
+        run_powershell(&script, false)
+            .map_err(|e| BackendError::message(format!("IKEv2 disconnect failed: {e}")))?;
         Ok(())
     }
 }
@@ -113,9 +113,7 @@ fn parse_ikev2_config(raw: &str, endpoint_fallback: &str) -> Result<Ikev2Creds, 
             let p = json_string_prop(&normalized, "psk", "");
             let p2 = json_string_prop(&normalized, "sharedSecret", "");
             let p3 = json_string_prop(&normalized, "SharedSecret", "");
-            [p, p2, p3]
-                .into_iter()
-                .find(|s| !s.is_empty())
+            [p, p2, p3].into_iter().find(|s| !s.is_empty())
         };
         return Ok(Ikev2Creds {
             host,
