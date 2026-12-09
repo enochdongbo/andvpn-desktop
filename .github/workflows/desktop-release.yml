@@ -1,6 +1,6 @@
 name: Desktop release
 
-# Production release: Windows x64, macOS x64+arm64, Linux AppImage+deb.
+# Production release: Windows x64, macOS x64+arm64 (Developer ID + notarized), Linux AppImage+deb.
 on:
   push:
     tags:
@@ -37,6 +37,49 @@ jobs:
             echo "::error::Add the TAURI_SIGNING_PRIVATE_KEY repository secret (in-app updater signing) before publishing a release."
             exit 1
           fi
+
+      - name: Require Apple Developer ID + notarization secrets
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          missing=0
+          require() {
+            local name="$1" value="$2"
+            if [ -z "$value" ]; then
+              echo "::error::Missing repository secret $name — see docs/CODE_SIGNING.md (macOS)."
+              missing=1
+            fi
+          }
+          require APPLE_CERTIFICATE "$APPLE_CERTIFICATE"
+          require APPLE_CERTIFICATE_PASSWORD "$APPLE_CERTIFICATE_PASSWORD"
+          require APPLE_TEAM_ID "$APPLE_TEAM_ID"
+
+          apple_id_password="${APPLE_PASSWORD:-$APPLE_APP_SPECIFIC_PASSWORD}"
+          has_apple_id=0
+          if [ -n "$APPLE_ID" ] && [ -n "$apple_id_password" ]; then
+            has_apple_id=1
+          fi
+          has_api_key=0
+          if [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_API_ISSUER" ] && [ -n "$APPLE_API_KEY_P8" ]; then
+            has_api_key=1
+          fi
+          if [ "$has_apple_id" -eq 0 ] && [ "$has_api_key" -eq 0 ]; then
+            echo "::error::Notarization credentials missing. Set either APPLE_ID + APPLE_PASSWORD (or APPLE_APP_SPECIFIC_PASSWORD) + APPLE_TEAM_ID, or APPLE_API_KEY + APPLE_API_ISSUER + APPLE_API_KEY_P8 + APPLE_TEAM_ID. See docs/CODE_SIGNING.md."
+            missing=1
+          fi
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::Refusing to publish an unsigned/un-notarized macOS DMG (Chrome downloads show 'damaged' / Move to Trash). Add secrets, then re-run."
+            exit 1
+          fi
+          echo "Apple Developer ID certificate + notarization credentials are present."
 
       - name: Check synchronized app version
         run: node scripts/set-version.mjs --check
@@ -266,6 +309,14 @@ jobs:
     env:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -281,8 +332,68 @@ jobs:
 
       - run: npm ci
 
-      - name: Build signed updater bundle and DMG
+      - name: Materialize App Store Connect API key (optional path)
+        id: api_key
+        if: env.APPLE_API_KEY_P8 != ''
+        shell: bash
+        run: |
+          key_path="${RUNNER_TEMP}/AuthKey_${APPLE_API_KEY}.p8"
+          printf '%s' "$APPLE_API_KEY_P8" > "$key_path"
+          # Support base64-encoded .p8 contents as well as raw PEM.
+          if ! grep -q "BEGIN PRIVATE KEY" "$key_path"; then
+            base64 --decode < "$key_path" > "${key_path}.decoded" && mv "${key_path}.decoded" "$key_path"
+          fi
+          chmod 600 "$key_path"
+          echo "path=$key_path" >> "$GITHUB_OUTPUT"
+
+      - name: Build Developer ID signed + notarized app and DMG
+        env:
+          # Tauri reads APPLE_PASSWORD; APPLE_APP_SPECIFIC_PASSWORD is a clearer alias.
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD || secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_API_KEY_PATH: ${{ steps.api_key.outputs.path }}
         run: npm run tauri -- build --target ${{ matrix.target }} --bundles app,dmg
+
+      - name: Verify codesign, staple, and Gatekeeper assessment
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          target="${{ matrix.target }}"
+          app="$(find "src-tauri/target/${target}/release/bundle/macos" -maxdepth 1 -type d -name '*.app' -print -quit)"
+          dmg="$(find "src-tauri/target/${target}/release/bundle/dmg" -maxdepth 1 -type f -name '*.dmg' -print -quit)"
+          if [ -z "$app" ] || [ -z "$dmg" ]; then
+            echo "::error::Missing .app or .dmg after build."
+            exit 1
+          fi
+
+          echo "== codesign --verify (app) =="
+          codesign --verify --deep --strict --verbose=2 "$app"
+          echo "== codesign -dv (app) =="
+          codesign -dv --verbose=4 "$app" 2>&1 | tee /tmp/codesign-app.txt
+          if ! grep -q "Authority=Developer ID Application" /tmp/codesign-app.txt; then
+            echo "::error::App is not signed with Developer ID Application (adhoc/unsigned builds show as damaged after Chrome download)."
+            exit 1
+          fi
+          if ! grep -qi "Runtime Version\|flags=.*runtime" /tmp/codesign-app.txt; then
+            echo "::warning::Hardened Runtime flag not clearly reported; continuing with stapler/spctl checks."
+          fi
+
+          echo "== stapler validate (app) =="
+          xcrun stapler validate "$app"
+          echo "== stapler validate (dmg) =="
+          xcrun stapler validate "$dmg"
+
+          echo "== spctl --assess (app) =="
+          spctl --assess --type execute --verbose=4 "$app" 2>&1 | tee /tmp/spctl-app.txt
+          echo "== spctl --assess (dmg) =="
+          # Disk images use open type; accept "accepted" / notarized.
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg" 2>&1 | tee /tmp/spctl-dmg.txt || {
+            echo "::error::Gatekeeper rejected the DMG. Notarization/staple failed — refusing to publish."
+            exit 1
+          }
+
+          echo "notarized=true" >> "$GITHUB_OUTPUT"
+          echo "macOS ${{ matrix.arch }}: Developer ID signed, notarized, and stapled."
 
       - name: Verify macOS updater archive
         shell: bash
@@ -297,6 +408,16 @@ jobs:
             echo "::error::The macOS updater archive signature is missing or empty."
             exit 1
           fi
+          # Confirm the updater tarball still contains a signed .app (DMG packaging must not strip codesign).
+          tmp="$(mktemp -d)"
+          tar -xzf "$archive" -C "$tmp"
+          nested_app="$(find "$tmp" -maxdepth 2 -type d -name '*.app' -print -quit)"
+          if [ -z "$nested_app" ]; then
+            echo "::error::Updater archive has no .app bundle."
+            exit 1
+          fi
+          codesign --verify --deep --strict "$nested_app"
+          rm -rf "$tmp"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -396,6 +517,7 @@ jobs:
         env:
           GITHUB_REF_NAME: ${{ needs.validate.outputs.tag }}
           INSTALLER_SIGNED: ${{ needs.build.outputs.signed }}
+          MACOS_NOTARIZED: "true"
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: node scripts/prepare-desktop-release.mjs release-artifacts release-assets
 

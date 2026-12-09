@@ -16,27 +16,28 @@ AndVPN is **not** a VPN protocol — it orchestrates system / app-data engines f
 | macOS Intel / Apple Silicon | `AndVPN_<version>_x64.dmg`, `AndVPN_<version>_arm64.dmg` |
 | Linux x64 | `AndVPN_<version>_x64.AppImage`, `AndVPN_<version>_x64.deb` |
 
-Windows Authenticode signing is optional in CI (Azure Trusted Signing or org PFX). Without those secrets, SmartScreen shows **Publisher: Unknown** — see [`docs/CODE_SIGNING.md`](docs/CODE_SIGNING.md). macOS Apple Developer ID / notarization is likewise optional; Gatekeeper may require **Open Anyway** until those secrets exist.
+**First-time users (no Terminal):** download the installer for your OS → open it → launch AndVPN → import your `.andvpn` → Connect (defaults to **V2Ray** when available).
+
+Signing details for maintainers: [`docs/CODE_SIGNING.md`](docs/CODE_SIGNING.md). Production macOS releases are **Developer ID signed + Apple notarized** (CI fails if notarization secrets are missing). Windows Authenticode uses Azure Trusted Signing when those secrets exist.
 
 ### End-user install (Windows)
 
-1. Download the `*-setup.exe` from the latest release.
-2. Run the installer (Windows x64; WebView2 is usually already present).
-3. From the AndVPN dashboard, download your multi-protocol **`.andvpn`** and import it in **Profiles**.
-4. Pick **WireGuard** / **OpenVPN** / **V2Ray** → Connect. Windows may ask **once** to allow **AndVPN** (AndVPN Helper).
-5. Engines stay internal. AndVPN uses bundled / app-data copies first (optional first-connect download into app data).
+1. Download `AndVPN_<version>_x64-setup.exe` from the latest release.
+2. Double-click the installer (Windows x64; WebView2 is usually already present).
+3. Open AndVPN → import your **`.andvpn`** in **Profiles** → **Connect** (V2Ray is the default when the profile includes it).
+4. Windows may ask **once** to allow **AndVPN** (AndVPN Helper).
 
 ### End-user install (macOS)
 
-1. Download the DMG for your CPU, open it, drag AndVPN to Applications.
-2. Install engines as needed: `brew install wireguard-tools openvpn openconnect` (V2Ray/Xray can download on first connect).
-3. Connect may ask for **administrator** approval once for WireGuard / OpenVPN / OpenConnect.
+1. Download the DMG for your Mac (`arm64` for Apple Silicon, `x64` for Intel).
+2. Open the DMG → drag **AndVPN** to **Applications** → open AndVPN from Applications.
+3. Import your **`.andvpn`** → **Connect**. V2Ray needs no Homebrew tools; WireGuard / OpenVPN / OpenConnect may ask for administrator approval once.
 
 ### End-user install (Linux)
 
-1. Download the AppImage (`chmod +x`) or install the `.deb`.
-2. Install engines as needed: `wireguard-tools`, `openvpn`, `openconnect`, and `policykit-1` (`pkexec`). Xray can download on first V2Ray connect.
-3. Connect elevates via **pkexec** (or root). Interactive `sudo` from the GUI is refused on purpose.
+1. **Ubuntu / Debian (preferred):** download `AndVPN_<version>_x64.deb` → double-click (or open with Software Install).
+2. **Other distros:** download the AppImage → open it from your file manager (mark executable in Properties if your desktop asks once).
+3. Import your **`.andvpn`** → **Connect**. V2Ray needs no extra packages; other protocols may prompt via **pkexec** once.
 
 CI builds installers on `v*` tags (or `workflow_dispatch` with a matching tag).
 
@@ -55,11 +56,10 @@ On Connect, open the **Protocol** chip (chevron) to pick any protocol present in
 
 ## Residual OS limits
 
-- macOS / Linux WireGuard, OpenVPN, and OpenConnect need a **one-time admin** approval (osascript / pkexec) or root.
-- macOS DMGs may be unsigned / not notarized without Apple Developer ID secrets.
+- macOS / Linux WireGuard, OpenVPN, and OpenConnect need a **one-time admin** approval (osascript / pkexec) or root; **V2Ray** does not.
 - IKEv2 and SoftEther are Windows-ready; macOS/Linux remain planned.
 - V2Ray applies a best-effort system HTTP proxy; some desktop environments may need manual proxy settings.
-- **OpenVPN on filtered Wi‑Fi** — AndVPN tries profile UDP remotes, then TCP `9443`. If both are blocked, switch to **V2Ray** (supported product path). Optional TCP-over-SSH is advanced and **disabled by default**; enable only via an explicit `%LOCALAPPDATA%\AndVPN\openvpn-ssh-fallback.json` (`enabled` + `sshHost`) — never ships personal keys/hosts and never starts SSH silently.
+- **OpenVPN on filtered Wi‑Fi** — AndVPN tries profile UDP remotes, then TCP `9443`. If both are blocked, use **V2Ray** (default / one-click fallback). Optional TCP-over-SSH is advanced and **disabled by default**.
 
 ## Data usage
 

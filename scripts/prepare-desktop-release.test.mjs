@@ -9,6 +9,10 @@ import test from "node:test";
 const execFileAsync = promisify(execFile);
 const repositoryRoot = path.resolve(import.meta.dirname, "..");
 const scriptPath = path.join(repositoryRoot, "scripts", "prepare-desktop-release.mjs");
+const appVersion = JSON.parse(
+  await readFile(path.join(repositoryRoot, "src-tauri", "tauri.conf.json"), "utf8"),
+).version;
+const versionPattern = appVersion.replaceAll(".", "\\.");
 
 async function createReleaseFixture() {
   const root = await mkdtemp(path.join(os.tmpdir(), "andvpn-release-test-"));
@@ -48,14 +52,16 @@ async function createReleaseFixture() {
     root,
     artifactRoot,
     outputRoot,
-    async run() {
+    async run(extraEnv = {}) {
       return execFileAsync(process.execPath, [scriptPath, artifactRoot, outputRoot], {
         cwd: repositoryRoot,
         env: {
           ...process.env,
-          GITHUB_REF_NAME: "v0.1.16",
+          GITHUB_REF_NAME: `v${appVersion}`,
           GITHUB_REPOSITORY: "enochdongbo/andvpn-desktop",
           INSTALLER_SIGNED: "false",
+          MACOS_NOTARIZED: "true",
+          ...extraEnv,
         },
       });
     },
@@ -77,22 +83,30 @@ test("prepares installers and updater manifest entries for every desktop target"
     "linux-x86_64",
     "windows-x86_64",
   ]);
-  assert.match(manifest.platforms["darwin-aarch64"].url, /AndVPN_0\.1\.16_arm64\.app\.tar\.gz$/);
-  assert.match(manifest.platforms["linux-x86_64"].url, /AndVPN_0\.1\.16_x64\.AppImage$/);
+  assert.match(
+    manifest.platforms["darwin-aarch64"].url,
+    new RegExp(`AndVPN_${versionPattern}_arm64\\.app\\.tar\\.gz$`),
+  );
+  assert.match(
+    manifest.platforms["linux-x86_64"].url,
+    new RegExp(`AndVPN_${versionPattern}_x64\\.AppImage$`),
+  );
   assert.match(manifest.platforms["windows-x86_64"].signature, /signature-andvpn-windows-x64/);
 
   const assets = await readdir(fixture.outputRoot);
-  assert.ok(assets.includes("AndVPN_0.1.16_x64.dmg"));
-  assert.ok(assets.includes("AndVPN_0.1.16_arm64.dmg"));
-  assert.ok(assets.includes("AndVPN_0.1.16_x64.deb"));
-  assert.ok(assets.includes("AndVPN_0.1.16_x64.AppImage"));
+  assert.ok(assets.includes(`AndVPN_${appVersion}_x64.dmg`));
+  assert.ok(assets.includes(`AndVPN_${appVersion}_arm64.dmg`));
+  assert.ok(assets.includes(`AndVPN_${appVersion}_x64.deb`));
+  assert.ok(assets.includes(`AndVPN_${appVersion}_x64.AppImage`));
   assert.ok(assets.includes("SHA256SUMS.txt"));
   const releaseNotes = await readFile(path.join(fixture.root, "RELEASE_NOTES.md"), "utf8");
   assert.match(releaseNotes, /Production — Windows \/ macOS \/ Linux/);
-  assert.match(releaseNotes, /Gatekeeper|unsigned \/ not notarized/i);
+  assert.match(releaseNotes, /Developer ID signed \+ notarized \+ stapled/i);
+  assert.match(releaseNotes, /Ubuntu \/ Debian/i);
   assert.doesNotMatch(releaseNotes, /preview DMGs/i);
   assert.doesNotMatch(releaseNotes, /Linux builds are previews/);
   assert.doesNotMatch(releaseNotes, /hostingervps|auto-starts SSH/i);
+  assert.doesNotMatch(releaseNotes, /xattr -cr/);
 });
 
 test("fails when a required updater signature is absent", async (t) => {

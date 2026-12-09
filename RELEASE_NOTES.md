@@ -2,7 +2,17 @@
 
 **Production — Windows / macOS / Linux**
 
-- **Settings hub:** V2Box-inspired tunnel, DNS, routing, and geo panels (prefs persist; reconnect to apply live-session changes).
-- **V2Ray:** merge safe DNS + routing domain strategy / managed rules into Xray on connect when enabled.
-- Still production tunnels on Win/macOS/Linux; residual limits unchanged (admin elevation, Gatekeeper, IKEv2/SoftEther planned on non-Windows).
-- Not yet: OS WFP kill-switch, geo.dat download I/O, subscription HTTP fetch, speed-test runner.
+### Install (no Terminal)
+
+- **Windows:** download `AndVPN_0.1.18_x64-setup.exe` → double-click → launch.
+- **macOS:** download `AndVPN_0.1.18_arm64.dmg` (Apple Silicon) or `_x64.dmg` (Intel) → Open → drag to Applications → launch. Requires notarized build (see signing secrets).
+- **Linux (Ubuntu/Debian):** download `AndVPN_0.1.18_x64.deb` → open/install. Other distros: AppImage.
+
+### Connect
+
+- Import your `.andvpn` → **Connect**. Defaults to **V2Ray** when available (works on filtered networks without Homebrew/`pkexec`).
+- Settings hub: V2Box-inspired tunnel, DNS, routing, and geo panels (prefs persist).
+
+### Maintainers
+
+Apple Developer ID + notarization secrets are **required** for Mac release publish — see `docs/CODE_SIGNING.md`.

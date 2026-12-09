@@ -4,6 +4,9 @@
 
 - **V2Box-inspired Settings** — tunnel, DNS, routing, and geo controls in AndVPN chrome (sectioned hub; prefs persist across launches).
 - **V2Ray connect merge** — safe DNS object + routing domain strategy / managed rules prepend into Xray config on connect when enabled (does not strip imported full-JSON routing unless the user opts into AndVPN-managed rules).
+- **macOS notarization CI** — Developer ID codesign + `notarytool` + staple on `.app`/`.dmg`; release fails loudly without Apple secrets (no more Chrome “damaged / Move to Trash” as Latest).
+- **First-run protocol** — prefer **V2Ray** when the profile includes it so Connect works without admin tools / filtered-Wi‑Fi OpenVPN traps.
+- **Install docs** — double-click paths for Win/mac/Linux (`.deb` preferred on Ubuntu); Terminal/`xattr` only in advanced signing docs.
 - **Follow-ups (not in this release)** — Windows WFP kill-switch / route enforce, geo.dat download I/O, subscription HTTP fetch wiring, and speed-test probe runner.
 
 ## 0.1.17

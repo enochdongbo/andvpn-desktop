@@ -158,8 +158,12 @@ function syncSelectionToActive() {
   selectedServerId.value =
     cfg.servers?.find((s) => s.isCurrent)?.id ?? cfg.servers?.[0]?.id ?? null;
   const configured = configuredProtocols(cfg);
+  // Prefer V2Ray when the profile includes it — works on filtered Wi‑Fi without
+  // admin tools; OpenVPN/WireGuard remain one click away in the protocol picker.
   const preferred = cfg.activeProtocol?.toUpperCase();
-  if (preferred && configured.includes(preferred)) {
+  if (configured.includes("V2RAY")) {
+    selectedProtocol.value = "V2RAY";
+  } else if (preferred && configured.includes(preferred)) {
     selectedProtocol.value = preferred;
   } else if (configured[0]) {
     selectedProtocol.value = configured[0];
@@ -354,10 +358,14 @@ function selectServer(id: string) {
   selectedServerId.value = id;
   const server = servers.value.find((s) => s.id === id);
   if (server?.protocols?.length) {
-    const preferred = server.protocols.find((p) =>
-      configuredProtocolIds.value.includes(p.toUpperCase()),
-    );
-    selectedProtocol.value = preferred ?? server.protocols[0];
+    const available = server.protocols
+      .map((p) => p.toUpperCase())
+      .filter((p) => configuredProtocolIds.value.includes(p));
+    const preferred =
+      available.find((p) => p === "V2RAY") ??
+      available[0] ??
+      server.protocols[0]?.toUpperCase();
+    if (preferred) selectedProtocol.value = preferred;
   }
   tab.value = "connect";
 }

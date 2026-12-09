@@ -228,15 +228,15 @@ This release ships production installers for all three desktop platforms.
 3. Import a multi-protocol **\`.andvpn\`** in **Profiles**, pick a protocol → Connect → approve AndVPN Helper UAC once.
 
 ### macOS
-1. Download the DMG for your CPU (\`x64\` or \`arm64\`), open it, drag AndVPN to Applications.
-2. Gatekeeper may warn until Apple Developer ID notarization secrets are configured — use **Open Anyway** in System Settings → Privacy & Security when needed.
-3. Install system engines as needed: \`wireguard-tools\`, \`openvpn\`, and/or \`openconnect\` (Homebrew). Xray can download into app data on first V2Ray connect.
-4. Connect may ask for **administrator** approval once (osascript) for WireGuard / OpenVPN / OpenConnect.
+1. Download the DMG for your CPU (\`arm64\` Apple Silicon or \`x64\` Intel).
+2. Open the DMG → drag **AndVPN** to **Applications** → open AndVPN from Applications (notarized builds: double-click only after a Chrome download).
+3. Import your \`.andvpn\` → **Connect** (defaults to **V2Ray** when available — no Homebrew required).
+4. WireGuard / OpenVPN / OpenConnect may ask for administrator approval once.
 
 ### Linux
-1. Download the AppImage (chmod +x) or install the \`.deb\`.
-2. Install engines as needed: \`wireguard-tools\`, \`openvpn\`, \`openconnect\`, and optionally \`policykit-1\` (\`pkexec\`). Xray can download on first V2Ray connect.
-3. Connect elevates via **pkexec** (or root / \`ANDVPN_ALLOW_ROOTLESS=1\`). Interactive \`sudo\` from the GUI is refused on purpose.
+1. **Ubuntu / Debian:** download \`${linuxDebName}\` → open / double-click to install.
+2. **Other distros:** download \`${linuxAppImageName}\` and open it (mark executable in file Properties only if your desktop asks once).
+3. Import your \`.andvpn\` → **Connect** (defaults to **V2Ray**). Other protocols may prompt via **pkexec** once.
 
 ## Protocol status
 
@@ -250,8 +250,7 @@ This release ships production installers for all three desktop platforms.
 
 ## Residual OS limits
 
-- macOS DMGs may be **unsigned / not notarized** without Apple Developer ID secrets (Gatekeeper prompt).
-- WireGuard / OpenVPN / OpenConnect on macOS/Linux need a **one-time admin** approval (or root/pkexec).
+- WireGuard / OpenVPN / OpenConnect on macOS/Linux need a **one-time admin** approval (or root/pkexec); **V2Ray** does not.
 - IKEv2 and SoftEther remain Windows-ready; macOS/Linux slots are planned.
 - V2Ray sets a best-effort system HTTP proxy; some desktop environments may need manual proxy settings.
 
@@ -266,7 +265,13 @@ Compare with \`SHA256SUMS.txt\`. \`.sig\` files and \`latest.json\` are used by 
 Windows Authenticode: ${
   process.env.INSTALLER_SIGNED === "true"
     ? "**signed** (publisher identity from Azure Trusted Signing or organization PFX)."
-    : "**unsigned** — SmartScreen may show Publisher: Unknown until signing secrets are configured."
+    : "**unsigned** — SmartScreen may show Publisher: Unknown until Azure Trusted Signing secrets are configured (see docs/CODE_SIGNING.md)."
+}
+
+macOS Gatekeeper: ${
+  process.env.MACOS_NOTARIZED === "true"
+    ? "**Developer ID signed + notarized + stapled** — Chrome download → Open DMG → Applications → launch."
+    : "**blocked in CI** until Apple notarization secrets are set (see docs/CODE_SIGNING.md)."
 }
 `;
 await writeFile(
