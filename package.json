@@ -1,7 +1,7 @@
 {
   "name": "andvpn-desktop",
   "private": true,
-  "version": "0.1.20",
+  "version": "0.1.21",
   "type": "module",
   "description": "AndVPN cross-platform desktop client (Tauri + Vue)",
   "scripts": {

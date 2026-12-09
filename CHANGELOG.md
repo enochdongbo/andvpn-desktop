@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.21
+
+- **Settings hub** — V2Box-style hub with focused network/app sub-pages and back navigation (was missing from the v0.1.20 tag).
+- **OS locale detect** — pick UI language from `navigator` language tags on first run when `andvpn.locale` is unset; Settings Appearance overrides stay sticky.
+- Carries 0.1.20 Mac **Install AndVPN** unsigned DMG path (open Install AndVPN from the DMG, not AndVPN.app first).
+
 ## 0.1.20
 
 - **macOS Install AndVPN (unsigned interim)** — unsigned DMGs embed a branded **Install AndVPN** app that copies AndVPN to Applications, clears quarantine on that install *before* launch, then opens AndVPN. Fixes Gatekeeper “damaged / Move to Trash” when users opened AndVPN.app from the DMG (in-app sheet never ran).
