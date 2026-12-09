@@ -184,6 +184,15 @@ html[data-platform="macos"] .view {
   padding-top: 12px;
 }
 
+/* Indent top titles past traffic lights (Overlay titleBarStyle). */
+html[data-platform="macos"] .view > .section-title:first-child,
+html[data-platform="macos"] .profiles-head,
+html[data-platform="macos"] .settings-hub-head,
+html[data-platform="macos"] .settings-sub-head {
+  padding-left: 72px;
+  box-sizing: border-box;
+}
+
 .brand-row {
   display: flex;
   align-items: center;
@@ -191,6 +200,11 @@ html[data-platform="macos"] .view {
   gap: 10px;
   margin-bottom: 2px;
   -webkit-app-region: drag;
+}
+
+html[data-platform="macos"] .brand-row {
+  /* Indent brand past traffic lights (Overlay + trafficLightPosition) */
+  padding-left: 72px;
 }
 
 .brand-row .quick-actions,
