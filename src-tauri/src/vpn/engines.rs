@@ -110,6 +110,7 @@ fn app_engines_root() -> Option<PathBuf> {
 }
 
 /// Parent of the engines folder (app data dir). Used for OpenVPN failure logs etc.
+#[cfg_attr(windows, allow(dead_code))]
 pub fn app_data_dir() -> Option<PathBuf> {
     ENGINES_ROOT.get().and_then(|p| p.parent().map(PathBuf::from))
 }
