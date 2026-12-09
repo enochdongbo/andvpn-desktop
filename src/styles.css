@@ -1514,6 +1514,20 @@ button {
   min-width: 0;
 }
 
+.profile-main-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.profile-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
 .profile-name-row {
   display: flex;
   align-items: center;

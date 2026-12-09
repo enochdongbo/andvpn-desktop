@@ -8,7 +8,7 @@ Goal: bring V2Box-class tunnel/DNS/routing/subscription/speed-test controls into
 
 | V2Box area | Screenshots | AndVPN target | Status |
 |---|---|---|---|
-| Config list / headers | `01.01.*` | Compact Profiles rows + Ping All + Sort by + Connect picker | **Done** (0.1.22–0.1.23) |
+| Config list / headers | `01.01.*` | Compact Profiles rows + Ping All + Sort by + Connect picker | **Done** (0.1.22–0.1.24) |
 | Device / settings sections | `02.01.*` | Settings hub sections | **Done** (AndVPN sectioned hub) |
 | Appearance / theme / nav | `02.02.01` | Theme + nav polish | Remaining (keep AndVPN chrome) |
 | Tunnel core (sleep, mux, memory) | `03.01.01` | Advanced tunnel options | Remaining (mux / sleep later) |
@@ -31,7 +31,7 @@ Goal: bring V2Box-class tunnel/DNS/routing/subscription/speed-test controls into
 
 | ID | Capability extracted | AndVPN |
 |---|---|---|
-| `01.01.01`–`01.01.02` | Config list, Sort by Ping, Ping All, ms badges | Compact Profiles — done (0.1.23) |
+| `01.01.01`–`01.01.02` | Config list, Sort by Ping, Ping All, ms badges | Compact Profiles — done (0.1.24) |
 | `02.01.01`–`02.01.02` | Device + settings sections | Settings hub — done |
 | `02.02.01` | Theme / nav style | Remaining (preserve AndVPN chrome) |
 | `03.01.01` | Persist / TUN / mux / sleep / memory | Remaining |
