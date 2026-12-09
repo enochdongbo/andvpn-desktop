@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.30
+
+- **Mac bottom nav fix** — optional update marquee made a 3-row `auto 1fr auto` grid assign `1fr` to the tab bar (tall “pillar” active state, labels high, empty space below). Shell is now a column flex with a stable `.app-main`; nav stays compact and centered when switching Connect/Profiles/Servers/Settings.
+- **Mac chrome polish** — slightly taller Overlay title-bar padding; Settings hub rows and view padding tightened so hub content is not clipped above the tab bar.
+- Carries 0.1.29 AND proto badge + bundled WireGuard/OpenVPN/Xray and Node 24 Actions bumps.
+
 ## 0.1.29
 
 - **Profiles proto strip** — badge shows **AND** (AndVPN brand) instead of **V2**; label centered in the strip (flex outer + rotated inner).

@@ -626,68 +626,105 @@ onUnmounted(() => {
       @open="onMarqueeOpen"
       @dismiss="up.dismiss()"
     />
-    <ConnectView
-      v-if="tab === 'connect'"
-      :status="status"
-      :protocol="selectedProtocol"
-      :server-name="selectedServer?.name ?? '—'"
-      :busy="busy"
-      :duration="duration"
-      :profile-name="profileName"
-      :expires-at="fullConfig?.expiresAt"
-      :now="now"
-      :can-connect="canConnect"
-      :capability="selectedCapability ?? null"
-      :configured-protocol-ids="configuredProtocolIds"
-      :app-version="APP_VERSION"
-      :window-pinned="windowPinned"
-      :can-pin-window="canPinWindow"
-      :window-pin-error="windowPinError"
-      :network-settings="networkSettings"
-      @toggle="toggleConnect"
-      @toggle-pin="toggleWindowPin"
-      @pick-protocol="protocolPickerOpen = true"
-      @pick-server="tab = 'servers'"
-      @pick-profile="tab = 'profiles'"
-      @import-profile="openAddSheet"
-      @scan-qr="openQrSheet"
-      @add-profile="openAddSheet"
-      @open-privacy="openPrivacy"
-      @fallback-v2ray="switchToV2RayAndConnect"
-    />
-    <ProfilesView
-      v-else-if="tab === 'profiles'"
-      :profiles="profilesState.profiles"
-      :active-id="profilesState.activeId"
-      :tunnel-up="tunnelUp"
-      :import-error="importError"
-      :now="now"
-      :pings="profilePings"
-      :pinging-all="pingingAll"
-      @select="requestSwitch"
-      @remove="requestRemove"
-      @rename="runRename"
-      @ping="runProfilePing"
-      @ping-all="runPingAll"
-      @import-text="onImportText"
-    />
-    <ServersView
-      v-else-if="tab === 'servers'"
-      :servers="servers"
-      :selected-id="selectedServerId"
-      @select="selectServer"
-    />
-    <SettingsView
-      v-else
-      :capabilities="capabilities"
-      :app-version="APP_VERSION"
-      :update-phase="up.phase"
-      :last-check="up.lastCheck"
-      @open-privacy="openPrivacy"
-      @check-updates="up.checkNow(true)"
-      @update-now="updateNowFromSettings"
-      @restart-for-update="up.reopen()"
-    />
+    <main class="app-main">
+      <ConnectView
+        v-if="tab === 'connect'"
+        :status="status"
+        :protocol="selectedProtocol"
+        :server-name="selectedServer?.name ?? '—'"
+        :busy="busy"
+        :duration="duration"
+        :profile-name="profileName"
+        :expires-at="fullConfig?.expiresAt"
+        :now="now"
+        :can-connect="canConnect"
+        :capability="selectedCapability ?? null"
+        :configured-protocol-ids="configuredProtocolIds"
+        :app-version="APP_VERSION"
+        :window-pinned="windowPinned"
+        :can-pin-window="canPinWindow"
+        :window-pin-error="windowPinError"
+        :network-settings="networkSettings"
+        @toggle="toggleConnect"
+        @toggle-pin="toggleWindowPin"
+        @pick-protocol="protocolPickerOpen = true"
+        @pick-server="tab = 'servers'"
+        @pick-profile="tab = 'profiles'"
+        @import-profile="openAddSheet"
+        @scan-qr="openQrSheet"
+        @add-profile="openAddSheet"
+        @open-privacy="openPrivacy"
+        @fallback-v2ray="switchToV2RayAndConnect"
+      />
+      <ProfilesView
+        v-else-if="tab === 'profiles'"
+        :profiles="profilesState.profiles"
+        :active-id="profilesState.activeId"
+        :tunnel-up="tunnelUp"
+        :import-error="importError"
+        :now="now"
+        :pings="profilePings"
+        :pinging-all="pingingAll"
+        @select="requestSwitch"
+        @remove="requestRemove"
+        @rename="runRename"
+        @ping="runProfilePing"
+        @ping-all="runPingAll"
+        @import-text="onImportText"
+      />
+      <ServersView
+        v-else-if="tab === 'servers'"
+        :servers="servers"
+        :selected-id="selectedServerId"
+        @select="selectServer"
+      />
+      <SettingsView
+        v-else
+        :capabilities="capabilities"
+        :app-version="APP_VERSION"
+        :update-phase="up.phase"
+        :last-check="up.lastCheck"
+        @open-privacy="openPrivacy"
+        @check-updates="up.checkNow(true)"
+        @update-now="updateNowFromSettings"
+        @restart-for-update="up.reopen()"
+      />
+    </main>
+
+    <nav class="bottom-nav" aria-label="Primary">
+      <button
+        type="button"
+        class="nav-btn"
+        :class="{ active: tab === 'connect' }"
+        @click="tab = 'connect'"
+      >
+        {{ t("nav.connect") }}
+      </button>
+      <button
+        type="button"
+        class="nav-btn"
+        :class="{ active: tab === 'profiles' }"
+        @click="tab = 'profiles'"
+      >
+        {{ t("nav.profiles") }}
+      </button>
+      <button
+        type="button"
+        class="nav-btn"
+        :class="{ active: tab === 'servers' }"
+        @click="tab = 'servers'"
+      >
+        {{ t("nav.servers") }}
+      </button>
+      <button
+        type="button"
+        class="nav-btn"
+        :class="{ active: tab === 'settings' }"
+        @click="tab = 'settings'"
+      >
+        {{ t("nav.settings") }}
+      </button>
+    </nav>
 
     <ProtocolPicker
       :open="protocolPickerOpen"
@@ -742,40 +779,5 @@ onUnmounted(() => {
       @continue="continueInstallAllow"
       @open-settings="openInstallAllowSettings"
     />
-
-    <nav class="bottom-nav" aria-label="Primary">
-      <button
-        type="button"
-        class="nav-btn"
-        :class="{ active: tab === 'connect' }"
-        @click="tab = 'connect'"
-      >
-        {{ t("nav.connect") }}
-      </button>
-      <button
-        type="button"
-        class="nav-btn"
-        :class="{ active: tab === 'profiles' }"
-        @click="tab = 'profiles'"
-      >
-        {{ t("nav.profiles") }}
-      </button>
-      <button
-        type="button"
-        class="nav-btn"
-        :class="{ active: tab === 'servers' }"
-        @click="tab = 'servers'"
-      >
-        {{ t("nav.servers") }}
-      </button>
-      <button
-        type="button"
-        class="nav-btn"
-        :class="{ active: tab === 'settings' }"
-        @click="tab = 'settings'"
-      >
-        {{ t("nav.settings") }}
-      </button>
-    </nav>
   </div>
 </template>

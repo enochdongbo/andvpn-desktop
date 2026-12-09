@@ -1,26 +1,24 @@
-## AndVPN Desktop 0.1.29
+## AndVPN Desktop 0.1.30
 
 **Production — Windows / macOS / Linux**
 
-### Profiles chrome + self-contained engines
+### Mac navigation + chrome
 
-- Profiles proto strip badge: **AND** (AndVPN brand) instead of **V2**; label centered in the strip.
-- **OpenVPN + WireGuard tools + Xray** ship inside the app (per-OS ABI) — no Homebrew/apt “install … first” for Ready protocols.
-- Mac/Win/Linux Connect uses bundled engines (bundle → app-data sidecar → PATH).
-- Includes Node 24 Actions runtime fix from `207c744`.
+- Fixes the macOS bottom tab bar stretching into a tall “pillar” (and jumping) when the update marquee is hidden — Connect / Profiles / Servers / Settings stay compact and evenly spaced.
+- Overlay title-bar padding and Settings hub spacing polished so page titles and hub rows clear traffic lights and the tab bar.
 
 ### Also in this line
 
+- **0.1.29:** AND proto badge + self-contained WireGuard/OpenVPN/Xray; Node 24 Actions.
 - **0.1.28:** Self-contained OpenVPN + Xray; Mac openvpn-not-found fix.
-- **0.1.27:** Language / Appearance split, update marquee, Mac chrome.
-- **0.1.25–0.1.26:** Profile Share sheet.
-- Same-version updater guard; Install AndVPN on unsigned Mac DMGs.
+- **0.1.27:** Language / Appearance split, update marquee, Mac Overlay chrome.
+- Profile Share sheet; same-version updater guard; Install AndVPN on unsigned Mac DMGs.
 
 ### Install
 
-- **Windows:** `AndVPN_0.1.29_x64-setup.exe`
-- **macOS:** `AndVPN_0.1.29_arm64.dmg` / `_x64.dmg` → **Install AndVPN**
-- **Linux:** `AndVPN_0.1.29_x64.deb` or AppImage
+- **Windows:** `AndVPN_0.1.30_x64-setup.exe`
+- **macOS:** `AndVPN_0.1.30_arm64.dmg` / `_x64.dmg` → **Install AndVPN**
+- **Linux:** `AndVPN_0.1.30_x64.deb` or AppImage
 
 ### Maintainers
 
