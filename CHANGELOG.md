@@ -1,10 +1,15 @@
 # Changelog
 
+## 0.1.17
+
+- **OpenVPN usable-tunnel gate (Windows)** — do not claim Connected on the first ready marker; require an 8s post-ready stability window. Soft-reset / connection-reset flaps abort with honest failure copy and one-click **V2Ray** fallback (avoids Connected + black-hole `redirect-gateway` routes).
+- **Prefer reachable public TCP `9443`** — when the OpenVPN host accepts TCP `9443`, use it first and do **not** exclusive-bind a localhost SSH forward (flaky forwards were marking Connected while Google/ChatGPT timed out). Local forward remains for blocked nets only.
+- **SSH assist** — skip starting/using TCP-over-SSH when direct OpenVPN TCP is already reachable.
+
 ## 0.1.16
 
 - **OpenVPN readiness on muted logs** — CLI `--mute 0` plus PUSH_REPLY/route success markers so Connected is detected when profile `mute 20` hides Initialization Sequence Completed.
 - **OpenVPN TCP-forward proto** — when localhost forward is live, force `proto tcp` and prefer `127.0.0.1` first.
-
 - **OpenVPN security model (Windows)** — production path remains profile remotes + TCP `9443` (never nginx `:443`); reuse an already-listening localhost forward when present. Optional TCP-over-SSH assist is **off by default**, requires explicit `enabled` + `sshHost` in `%LOCALAPPDATA%\AndVPN\openvpn-ssh-fallback.json` (or env), validates host/IP, binds localhost only, never hardcodes personal jump hosts or keys, and never auto-discovers `~/.ssh/config`. Networks that block OpenVPN should use **V2Ray**.
 
 ## 0.1.15

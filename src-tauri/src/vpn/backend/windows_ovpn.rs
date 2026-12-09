@@ -2,9 +2,13 @@
 //! Never elevates `openvpn.exe` directly (no OpenVPN-branded UAC).
 //!
 //! # Production path (all subscribers)
-//! Profile remotes in authored order, then TCP `9443` last-resort (never nginx `:443`).
-//! Prefer `ovpn-dco`, fall back to `--disable-dco` (TAP). If a localhost TCP forward is
-//! already listening, prepend it. On networks that block OpenVPN entirely, use **V2Ray**.
+//! Prefer reachable public TCP `9443` when the probe succeeds (UDP is often filtered).
+//! Otherwise: profile remotes in authored order, then TCP `9443` last-resort
+//! (never nginx `:443`). A localhost TCP forward is used **only** when direct OpenVPN
+//! TCP is unreachable — never exclusively when public `9443` works (flaky SSH forwards
+//! can report Connected then black-hole traffic). Prefer `ovpn-dco`, fall back to
+//! `--disable-dco` (TAP). Require a short post-ready stability window before Connected.
+//! On networks that block OpenVPN entirely, use **V2Ray**.
 //!
 //! # Optional TCP-over-SSH (advanced)
 //! Disabled by default. See `windows_ovpn_ssh` — requires explicit user config; never
@@ -19,6 +23,7 @@ use crate::vpn::cleanup::cleanup_owned_orphans;
 use crate::vpn::engines;
 use crate::vpn::helper::sanitize_user_error;
 use std::fs;
+use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -26,6 +31,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Profile remotes first, then optional TCP fallbacks; 60s surfaces unreachable errors cleanly.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(60);
+/// Hold after the latest ready marker with no reset before claiming Connected.
+const STABILITY_WINDOW: Duration = Duration::from_secs(8);
+/// Soft-reset flaps after a ready marker → abort (avoids Connected + blackhole routes).
+const MAX_POST_READY_FLAPS: u32 = 1;
 const READY_MARKER: &str = "Initialization Sequence Completed";
 /// Profile `mute 20` can suppress the ready marker; these are equally conclusive.
 const READY_MARKERS_EXTRA: &[&str] = &[
@@ -38,6 +47,9 @@ const READY_MARKERS_EXTRA: &[&str] = &[
 const REMOTE_CONNECT_TIMEOUT_SECS: u32 = 8;
 /// Local SSH/TCP forwards used by some OpenVPN Connect profiles (e.g. 127.0.0.1:19443).
 const LOCAL_TCP_FORWARD_PORTS: &[u16] = &[19443, 1194, 1195, 9443];
+/// Probe budget for public OpenVPN TCP before deciding to use a local forward.
+const DIRECT_TCP_PROBE_MS: u64 = 1200;
+const OPENVPN_TCP_FALLBACK_PORT: u16 = 9443;
 
 #[derive(Default)]
 pub struct WindowsOpenVpnBackend;
@@ -188,6 +200,11 @@ fn attempt_openvpn(
         }
     };
 
+    let mut ready_hold_since: Option<Instant> = None;
+    let mut last_phase = TunnelPhase::Starting;
+    let mut flaps_after_ready: u32 = 0;
+    let mut ever_ready = false;
+
     loop {
         if cancel.load(Ordering::SeqCst) {
             let _ = elevated_taskkill(pid);
@@ -198,7 +215,11 @@ fn attempt_openvpn(
         if Instant::now() >= deadline {
             let _ = elevated_taskkill(pid);
             let log = read_log(&log_path);
-            let detail = summarize_timeout(&log);
+            let detail = if ever_ready {
+                unstable_tunnel_detail()
+            } else {
+                summarize_timeout(&log)
+            };
             preserve_failure_artifacts(&config_path, &log_path, &log);
             cleanup_files(&config_path, &log_path);
             cleanup_owned_orphans();
@@ -226,23 +247,50 @@ fn attempt_openvpn(
         }
 
         let log = read_log(&log_path);
-        if openvpn_log_shows_ready(&log) {
-
-            if cancel.load(Ordering::SeqCst) {
+        let phase = latest_tunnel_phase(&log);
+        if matches!(phase, TunnelPhase::Ready) && matches!(last_phase, TunnelPhase::Ready) {
+            // still ready — hold timer continues
+        } else if matches!(phase, TunnelPhase::Ready) {
+            ever_ready = true;
+            ready_hold_since = Some(Instant::now());
+        } else if matches!(phase, TunnelPhase::Restarting)
+            && matches!(last_phase, TunnelPhase::Ready)
+        {
+            flaps_after_ready = flaps_after_ready.saturating_add(1);
+            ready_hold_since = None;
+            if flaps_after_ready > MAX_POST_READY_FLAPS {
                 let _ = elevated_taskkill(pid);
+                preserve_failure_artifacts(&config_path, &log_path, &log);
                 cleanup_files(&config_path, &log_path);
-                return Err(AttemptError::Terminal(BackendError::Cancelled));
+                cleanup_owned_orphans();
+                return Err(AttemptError::Terminal(BackendError::message(format!(
+                    "AndVPN OpenVPN tunnel kept resetting after connect — not usable.{}",
+                    unstable_tunnel_detail()
+                ))));
             }
-            return Ok(TunnelSession {
-                protocol: "OPENVPN".into(),
-                tunnel_name: Some(format!("andvpn-ovpn-{session_id}")),
-                config_path: Some(config_path.display().to_string()),
-                log_path: Some(log_path.display().to_string()),
-                process_id: Some(pid),
-                xray_stats_api: None,
-                message: "Tunnel connected.".into(),
-                live: true,
-            });
+        } else if !matches!(phase, TunnelPhase::Ready) {
+            ready_hold_since = None;
+        }
+        last_phase = phase;
+
+        if let Some(since) = ready_hold_since {
+            if since.elapsed() >= STABILITY_WINDOW {
+                if cancel.load(Ordering::SeqCst) {
+                    let _ = elevated_taskkill(pid);
+                    cleanup_files(&config_path, &log_path);
+                    return Err(AttemptError::Terminal(BackendError::Cancelled));
+                }
+                return Ok(TunnelSession {
+                    protocol: "OPENVPN".into(),
+                    tunnel_name: Some(format!("andvpn-ovpn-{session_id}")),
+                    config_path: Some(config_path.display().to_string()),
+                    log_path: Some(log_path.display().to_string()),
+                    process_id: Some(pid),
+                    xray_stats_api: None,
+                    message: "Tunnel connected.".into(),
+                    live: true,
+                });
+            }
         }
 
         if !disable_dco && is_dco_driver_failure(&log) {
@@ -266,9 +314,11 @@ fn attempt_openvpn(
     }
 }
 
-/// Profile prep: keep authored remotes first (standalone OpenVPN Connect parity).
-/// Optionally prepend a live local TCP forward, then append TCP 9443 as a last-resort
-/// fallback. Port 443 is nginx (V2Ray WSS), not OpenVPN — never inject it.
+/// Profile prep for all subscribers.
+/// - If public OpenVPN TCP `9443` is reachable: prefer it ahead of blocked UDP remotes.
+/// - Else if a localhost TCP forward is listening: use it exclusively (SSH assist path).
+/// - Else: profile remotes first, then TCP `9443` last-resort.
+/// Port 443 is nginx (V2Ray WSS), not OpenVPN — never inject it.
 pub fn prepare_openvpn_config(config: &str) -> Result<String, BackendError> {
     let prepared = if config.contains('\n') {
         config.to_string()
@@ -304,7 +354,9 @@ pub fn prepare_openvpn_config(config: &str) -> Result<String, BackendError> {
         return Ok(prepared);
     }
 
-    Ok(rewrite_remotes_profile_first(&prepared, host))
+    let direct_tcp_ok = tcp_connect_ok(host, OPENVPN_TCP_FALLBACK_PORT, DIRECT_TCP_PROBE_MS);
+    let local_forward = detect_local_tcp_forward();
+    Ok(rewrite_remotes(&prepared, host, local_forward, direct_tcp_ok))
 }
 
 fn is_loopback_host(host: &str) -> bool {
@@ -337,9 +389,13 @@ fn collect_remotes(profile: &str) -> Vec<RemoteLine> {
     out
 }
 
-/// Keep profile remotes in authored order (matches standalone OpenVPN clients).
-/// Prepend a reachable local TCP forward when present; append TCP 9443 last.
-fn rewrite_remotes_profile_first(profile: &str, host: &str) -> String {
+/// Rewrite remotes: prefer reachable public TCP, else exclusive local forward, else profile+9443.
+fn rewrite_remotes(
+    profile: &str,
+    host: &str,
+    local_forward: Option<u16>,
+    direct_tcp_ok: bool,
+) -> String {
     let mut body = String::new();
     let mut kept_remotes: Vec<String> = Vec::new();
 
@@ -359,15 +415,37 @@ fn rewrite_remotes_profile_first(profile: &str, host: &str) -> String {
     let mut out = body.trim_end().to_string();
     out.push('\n');
 
-    if let Some(port) = detect_local_tcp_forward() {
-        // Force TCP when a local forward is live (standalone 002-tcp-via-ssh parity).
+    // Local forward is an assist for blocked nets only. When public TCP works, using a
+    // flaky SSH forward exclusively can mark Connected then black-hole all traffic.
+    if !direct_tcp_ok {
+        if let Some(port) = local_forward {
+            out = force_proto_tcp(out);
+            out.push_str(&format!(
+                "\n# AndVPN: direct OpenVPN TCP unreachable; using local TCP forward\n\
+                 remote 127.0.0.1 {port} tcp-client\n"
+            ));
+            return out;
+        }
+    }
+
+    if direct_tcp_ok {
+        // UDP remotes often waste the whole connect budget on filtered networks.
         out = force_proto_tcp(out);
         out.push_str(&format!(
-            "\n# AndVPN: local TCP forward detected (OpenVPN Connect SSH-tunnel parity)\n\
-             remote 127.0.0.1 {port} tcp-client\n"
+            "\n# AndVPN: public OpenVPN TCP {OPENVPN_TCP_FALLBACK_PORT} reachable — prefer it first\n\
+             remote {host} {OPENVPN_TCP_FALLBACK_PORT} tcp-client\n"
         ));
-        // Prefer the forward only — blocked UDP remotes waste the connect budget
-        // and can leave a working TCP session after a soft reset.
+        out.push_str("# AndVPN: remaining profile remotes\n");
+        for r in &kept_remotes {
+            let lower = r.to_ascii_lowercase();
+            if lower.contains(&format!(" {OPENVPN_TCP_FALLBACK_PORT} "))
+                && (lower.contains("tcp") || ends_with_tcp_proto(&lower))
+            {
+                continue;
+            }
+            out.push_str(r);
+            out.push('\n');
+        }
         return out;
     }
 
@@ -389,6 +467,73 @@ fn rewrite_remotes_profile_first(profile: &str, host: &str) -> String {
     }
 
     out
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TunnelPhase {
+    Starting,
+    Ready,
+    Restarting,
+}
+
+/// Walk the log chronologically; the last ready vs soft-reset wins.
+fn latest_tunnel_phase(log: &str) -> TunnelPhase {
+    let mut phase = TunnelPhase::Starting;
+    for line in log.lines() {
+        let lower = line.to_ascii_lowercase();
+        if lower.contains("initialization sequence completed") {
+            phase = TunnelPhase::Ready;
+            continue;
+        }
+        // Soft reset after ready leaves redirect-gateway routes while the data channel is dead.
+        if matches!(phase, TunnelPhase::Ready | TunnelPhase::Restarting)
+            && (lower.contains("connection reset")
+                || lower.contains("sigusr1")
+                || lower.contains("process restarting"))
+        {
+            phase = TunnelPhase::Restarting;
+        }
+    }
+    if matches!(phase, TunnelPhase::Starting) && openvpn_log_shows_ready(log) {
+        // Mute-suppressed ready markers: do not claim Ready if the session already reset.
+        let lower = log.to_ascii_lowercase();
+        if lower.contains("connection reset")
+            || lower.contains("sigusr1")
+            || lower.contains("process restarting")
+        {
+            return TunnelPhase::Restarting;
+        }
+        return TunnelPhase::Ready;
+    }
+    phase
+}
+
+fn unstable_tunnel_detail() -> String {
+    " OpenVPN briefly came up then kept resetting (routes can black-hole traffic). \
+     Prefer V2Ray on this network. \
+     Diagnostics: %LOCALAPPDATA%\\AndVPN\\OpenVPN\\last-failure.log"
+        .into()
+}
+
+fn tcp_connect_ok(host: &str, port: u16, timeout_ms: u64) -> bool {
+    let host = host.trim();
+    if host.is_empty() || is_loopback_host(host) {
+        return false;
+    }
+    let Ok(addrs) = (host, port).to_socket_addrs() else {
+        return false;
+    };
+    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+    for addr in addrs {
+        let remain = deadline.saturating_duration_since(Instant::now());
+        if remain.is_zero() {
+            break;
+        }
+        if TcpStream::connect_timeout(&addr, remain).is_ok() {
+            return true;
+        }
+    }
+    false
 }
 
 fn force_proto_tcp(profile: String) -> String {
@@ -636,14 +781,13 @@ mod tests {
     }
 
     #[test]
-    fn prepare_keeps_profile_remotes_before_tcp_fallback() {
+    fn rewrite_profile_first_when_direct_tcp_closed() {
         let profile = "client\nproto udp\nremote vpn.example.com 1194 udp\n";
-        let out = prepare_openvpn_config(profile).unwrap();
+        let out = rewrite_remotes(profile, "vpn.example.com", None, false);
         let remotes: Vec<_> = out
             .lines()
             .map(str::trim)
             .filter(|l| l.to_ascii_lowercase().starts_with("remote "))
-            .filter(|l| !l.contains("127.0.0.1"))
             .collect();
         assert_eq!(remotes[0], "remote vpn.example.com 1194 udp");
         assert!(
@@ -654,16 +798,51 @@ mod tests {
     }
 
     #[test]
-    fn prepare_keeps_explicit_443_if_profile_had_it() {
+    fn rewrite_prefers_public_tcp_when_direct_ok() {
+        let profile = "client\nproto udp\nremote vpn.example.com 1194 udp\nremote vpn.example.com 9443 tcp-client\n";
+        let out = rewrite_remotes(profile, "vpn.example.com", Some(19443), true);
+        let remotes: Vec<_> = out
+            .lines()
+            .map(str::trim)
+            .filter(|l| l.to_ascii_lowercase().starts_with("remote "))
+            .collect();
+        assert_eq!(remotes[0], "remote vpn.example.com 9443 tcp-client");
+        assert!(remotes.iter().any(|r| r.contains("1194")));
+        assert!(
+            !remotes.iter().any(|r| r.contains("127.0.0.1")),
+            "must not exclusive-bind local forward when public TCP works: {remotes:?}"
+        );
+        assert_eq!(
+            remotes
+                .iter()
+                .filter(|r| r.contains("9443") && r.contains("tcp-client"))
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn rewrite_uses_local_forward_only_when_direct_blocked() {
+        let profile = "client\nproto udp\nremote vpn.example.com 1194 udp\n";
+        let out = rewrite_remotes(profile, "vpn.example.com", Some(19443), false);
+        let remotes: Vec<_> = out
+            .lines()
+            .map(str::trim)
+            .filter(|l| l.to_ascii_lowercase().starts_with("remote "))
+            .collect();
+        assert_eq!(remotes, vec!["remote 127.0.0.1 19443 tcp-client"]);
+    }
+
+    #[test]
+    fn rewrite_keeps_explicit_443_if_profile_had_it() {
         let profile = "client\nremote vpn.example.com 443 tcp-client\n";
-        let out = prepare_openvpn_config(profile).unwrap();
+        let out = rewrite_remotes(profile, "vpn.example.com", None, false);
         assert!(out.contains("remote vpn.example.com 443 tcp-client"));
         assert!(out.contains("remote vpn.example.com 9443 tcp-client"));
         let remotes: Vec<_> = out
             .lines()
             .map(str::trim)
             .filter(|l| l.to_ascii_lowercase().starts_with("remote "))
-            .filter(|l| !l.contains("127.0.0.1"))
             .collect();
         assert_eq!(remotes[0], "remote vpn.example.com 443 tcp-client");
     }
@@ -677,10 +856,10 @@ mod tests {
     }
 
     #[test]
-    fn prepare_dedupes_existing_tcp_fallbacks() {
+    fn rewrite_dedupes_existing_tcp_fallbacks() {
         let profile =
             "client\nremote vpn.example.com 1194 udp\nremote vpn.example.com 9443 tcp-client\n";
-        let out = prepare_openvpn_config(profile).unwrap();
+        let out = rewrite_remotes(profile, "vpn.example.com", None, false);
         assert_eq!(
             out.to_ascii_lowercase()
                 .matches("remote vpn.example.com 9443 tcp-client")
@@ -691,9 +870,34 @@ mod tests {
             .lines()
             .map(str::trim)
             .filter(|l| l.to_ascii_lowercase().starts_with("remote "))
-            .filter(|l| !l.contains("127.0.0.1"))
             .collect();
         assert_eq!(remotes[0], "remote vpn.example.com 1194 udp");
+    }
+
+    #[test]
+    fn latest_phase_ready_then_reset_is_restarting() {
+        let log = "\
+Initialization Sequence Completed\n\
+Data Channel: cipher 'AES-256-GCM'\n\
+Connection reset, restarting [-1]\n\
+SIGUSR1[soft,connection-reset] received, process restarting\n";
+        assert_eq!(latest_tunnel_phase(log), TunnelPhase::Restarting);
+    }
+
+    #[test]
+    fn latest_phase_reset_then_ready_is_ready() {
+        let log = "\
+Initialization Sequence Completed\n\
+Connection reset, restarting [-1]\n\
+Initialization Sequence Completed\n";
+        assert_eq!(latest_tunnel_phase(log), TunnelPhase::Ready);
+    }
+
+    #[test]
+    fn unstable_detail_suggests_v2ray() {
+        let msg = unstable_tunnel_detail();
+        assert!(msg.to_ascii_lowercase().contains("v2ray"));
+        assert!(msg.to_ascii_lowercase().contains("reset"));
     }
 
     #[test]

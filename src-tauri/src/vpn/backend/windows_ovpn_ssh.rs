@@ -92,7 +92,15 @@ pub fn ensure_openvpn_ssh_forward(
     let mut cfg = load_config();
     sanitize_ports(&mut cfg);
 
-    // Safe for everyone: reuse a forward the user (or Desktop strip) already started.
+    // Direct OpenVPN TCP reachable — prefer it over any local forward / SSH assist.
+    // A flaky existing forward can report Connected then black-hole traffic.
+    let direct_ok = tcp_open_host(&remote_host, cfg.remote_port, DIRECT_PROBE_MS);
+    if direct_ok {
+        return Ok(None);
+    }
+
+    // Safe for everyone: reuse a forward the user (or Desktop strip) already started,
+    // but only when public OpenVPN TCP is unreachable.
     if tcp_open("127.0.0.1", cfg.local_port, 200) {
         return Ok(Some(format!(
             "(using existing local TCP forward 127.0.0.1:{})",
@@ -114,11 +122,6 @@ pub fn ensure_openvpn_ssh_forward(
         ));
     }
     validate_ssh_host(&ssh_host).map_err(BackendError::message)?;
-
-    // Direct OpenVPN TCP reachable — no need for SSH.
-    if tcp_open_host(&remote_host, cfg.remote_port, DIRECT_PROBE_MS) {
-        return Ok(None);
-    }
 
     if cancel.load(Ordering::SeqCst) {
         return Err(BackendError::Cancelled);
