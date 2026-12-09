@@ -9,6 +9,7 @@ import {
 } from "../services/profiles";
 import type { AndVpnConfig } from "../types/andvpn";
 import ImportConfigView from "./ImportConfigView.vue";
+import ShareProfileSheet from "./ShareProfileSheet.vue";
 
 export type PingUi =
   | { status: "idle" }
@@ -58,6 +59,7 @@ const sortBy = ref<ProfileSort>(loadSort());
 const editingId = ref<string | null>(null);
 const draftName = ref("");
 const renameError = ref<string | null>(null);
+const shareProfile = ref<AndVpnConfig | null>(null);
 
 watch(sortBy, (next) => {
   try {
@@ -307,6 +309,32 @@ const localCount = computed(() => props.profiles.length);
           </button>
           <button
             type="button"
+            class="profile-icon-btn"
+            data-testid="profile-share"
+            :title="t('share.title')"
+            :aria-label="`${t('share.title')}: ${cfg.deviceName || cfg.deviceId}`"
+            @click.stop="shareProfile = cfg"
+          >
+            <svg class="profile-share-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M4 12v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+              />
+              <path
+                d="M12 4v11M8 8l4-4 4 4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
             class="profile-icon-btn danger"
             :aria-label="`${t('profiles.remove')}: ${cfg.deviceName || cfg.deviceId}`"
             :title="t('profiles.remove')"
@@ -321,6 +349,12 @@ const localCount = computed(() => props.profiles.length);
     <ImportConfigView
       :error="importError"
       @import-text="(raw, name) => emit('importText', raw, name)"
+    />
+
+    <ShareProfileSheet
+      :open="!!shareProfile"
+      :profile="shareProfile"
+      @close="shareProfile = null"
     />
   </section>
 </template>

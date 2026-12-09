@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.25
+
+- **Profile Share** — V2Box-style Share action on each Profiles row opens a compact sheet with QR, Copy URI, Copy JSON, and Export `.andvpn` (desktop). Uses protocol share links when the stored blob is already a URI; otherwise encodes a full `andvpn://` deep link.
+- Carries 0.1.24 compact Profiles denser rows + Ping All / Sort by.
+
 ## 0.1.24
 
 - **Profiles denser V2Box rows** — ping pill sits in-row beside host (not in the action rail); Sort by Default/Name/Ping + Ping All toolbar; thinner rows; host:port primary meta line.
