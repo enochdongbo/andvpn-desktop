@@ -273,14 +273,14 @@ export default {
   },
   share: {
     title: "Partager",
-    copyUri: "Copier l’URI",
-    copyJson: "Copier le JSON",
+    copyUri: "Copier Uri Code",
+    copyJson: "Copier v2ray json",
     exportFile: "Exporter le fichier .andvpn",
     qrAlt: "Code QR de ce profil",
     qrLoading: "Génération du QR…",
     qrFailed: "Impossible de générer un code QR pour ce profil.",
     qrCrowded:
-      "Cet URI est volumineux — le QR peut être difficile à scanner. Préférez Copier l’URI ou Exporter.",
+      "Cet URI est volumineux — le QR peut être difficile à scanner. Préférez Copier Uri Code ou Exporter.",
     copiedUri: "URI copié.",
     copiedJson: "JSON copié.",
     exported: "Fichier enregistré.",

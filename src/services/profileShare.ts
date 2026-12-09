@@ -44,12 +44,14 @@ export function profileShareJson(config: AndVpnConfig): string {
 }
 
 /**
- * Protocol-native JSON when the preferred entry is V2Ray / raw JSON;
- * otherwise the full AndVPN profile (V2Box “Copy v2ray json” analogue).
+ * V2Box “Copy v2ray json”: prefer the V2Ray (or preferred) protocol config blob
+ * when it is real JSON/text; otherwise the full AndVPN profile JSON.
  */
 export function profileShareConfigText(config: AndVpnConfig): string {
-  const entry = preferredProtocolEntry(config);
-  const blob = entry?.config?.trim() ?? "";
+  const entries = (config.protocols ?? []).filter((p) => Boolean(p.config?.trim()));
+  const v2 =
+    entries.find((p) => p.protocol.toUpperCase() === "V2RAY") ?? preferredProtocolEntry(config);
+  const blob = v2?.config?.trim() ?? "";
   if (!blob || SHARE_URI_RE.test(blob)) return profileShareJson(config);
   if (blob.startsWith("{") || blob.startsWith("[")) {
     try {

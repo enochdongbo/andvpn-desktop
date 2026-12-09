@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.26
+
+- **Share sheet polish** — match V2Box confirmed UX: curved row Share icon, circular close, **Copy Uri Code** + **Copy v2ray json** labels (en/zh/fr), QR + optional Export `.andvpn`.
+- Carries 0.1.25 Profile Share.
+
 ## 0.1.25
 
 - **Profile Share** — V2Box-style Share action on each Profiles row opens a compact sheet with QR, Copy URI, Copy JSON, and Export `.andvpn` (desktop). Uses protocol share links when the stored blob is already a URI; otherwise encodes a full `andvpn://` deep link.

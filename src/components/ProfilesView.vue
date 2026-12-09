@@ -316,20 +316,10 @@ const localCount = computed(() => props.profiles.length);
             @click.stop="shareProfile = cfg"
           >
             <svg class="profile-share-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <!-- V2Box-style curved share arrow -->
               <path
-                d="M4 12v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-              />
-              <path
-                d="M12 4v11M8 8l4-4 4 4"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
+                d="M15 6V3l6 6-6 6v-3.1c-5.05 0-8.55 1.55-11 4.9 1-4.85 4-9.55 11-10.8z"
+                fill="currentColor"
               />
             </svg>
           </button>

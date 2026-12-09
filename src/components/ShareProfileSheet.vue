@@ -29,10 +29,6 @@ const payload = computed(() =>
   props.profile ? profileSharePayload(props.profile) : null,
 );
 
-const titleName = computed(
-  () => props.profile?.deviceName || props.profile?.deviceId || "",
-);
-
 function showFlash(key: string) {
   flash.value = t(key);
   if (flashTimer) clearTimeout(flashTimer);
@@ -113,14 +109,17 @@ function onExport() {
     <div class="picker-sheet share-sheet" role="dialog" :aria-label="t('share.title')">
       <header class="picker-head">
         <h2>{{ t("share.title") }}</h2>
-        <button type="button" class="picker-done" @click="emit('close')">
-          {{ t("qr.close") }}
+        <button
+          type="button"
+          class="share-close"
+          :aria-label="t('qr.close')"
+          @click="emit('close')"
+        >
+          ×
         </button>
       </header>
 
       <div class="share-body">
-        <p class="share-name" :title="titleName">{{ titleName }}</p>
-
         <div class="share-qr-wrap" aria-live="polite">
           <img
             v-if="qrDataUrl"
