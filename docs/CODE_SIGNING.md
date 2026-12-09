@@ -6,25 +6,29 @@ Paid **Apple Developer ID + notarization** and **Azure Trusted Signing** are
 **optional** for publishing. When those secrets are missing, CI still builds and
 publishes installers.
 
-Users never run a separate Terminal helper. AndVPN handles install permission
-inside the normal flow:
+Users never open Terminal. Install permission stays inside the normal branded flow:
 
 1. **Windows NSIS** — post-install hook unblocks installed binaries (MOTW).
-2. **App first launch** — background clear of quarantine (macOS `xattr`) /
-   Zone.Identifier (Windows) / `+exec` (Linux AppImage).
-3. **AndVPN UI** — first-run sheet with **Continue anyway** and optional
-   **Open system settings** (Privacy & Security / SmartScreen).
+2. **macOS unsigned DMG** — primary action is **Install AndVPN** (shell-wrapped
+   `.app` in the DMG). It copies `AndVPN.app` to `/Applications`, clears
+   quarantine on that writable install (`xattr` cannot clear attributes on a
+   read-only DMG volume), then launches AndVPN. Do **not** open `AndVPN.app`
+   directly from the disk image until notarization is live.
+3. **App first launch** — background clear of quarantine / Zone.Identifier /
+   `+exec`, plus AndVPN **Continue anyway** (optional Open system settings).
 
 Flip `INTERIM_UNSIGNED_INSTALL` in `src-tauri/src/install_allow.rs` to `false`
-once Apple + Azure signing are always present in release CI — the sheet and
-background clears become no-ops.
+once Apple + Azure signing are always present in release CI — the sheet,
+background clears, and DMG Install AndVPN embedding become unnecessary.
 
 Honest limits without paid signing:
 
-- **macOS:** Gatekeeper may block the *first* open before the UI can run
-  (“damaged” / Move to Trash). User uses **Privacy & Security → Open Anyway**
-  (or right-click → Open) once; then AndVPN clears quarantine so later launches
-  are normal.
+- **macOS:** Without Developer ID + notarization, Gatekeeper can still show
+  “damaged” / Move to Trash if the user opens `AndVPN.app` from the DMG before
+  quarantine is cleared. **Install AndVPN** is the supported path (1–2 clicks).
+  If Install AndVPN itself is blocked once, use **Privacy & Security → Open
+  Anyway** for *Install AndVPN*, then continue — it clears AndVPN for later
+  launches. This does **not** fully silence Gatekeeper.
 - **Windows:** SmartScreen may require **More info → Run anyway** on the
   unsigned installer once. Publisher stays **Unknown** until Azure/PFX signing.
 - This does **not** permanently bypass Apple notarization or Authenticode.
@@ -116,9 +120,9 @@ Application** signing **and** Apple notarization (stapled ticket), macOS may sho
 > **“AndVPN.app is damaged and can’t be opened. You should move it to the Trash.”**
 
 **Production goal:** every Mac release is signed, notarized, and stapled so
-users only double-click. Until the paid Apple membership is renewed, CI
-**soft-skips** notarization and publishes unsigned DMGs; the in-app interim
-path above is the supported install UX.
+users only double-click AndVPN. Until the paid Apple membership is renewed, CI
+**soft-skips** notarization, publishes unsigned DMGs that embed **Install
+AndVPN**, and keeps the in-app Continue anyway sheet.
 
 Tauri signs the `.app` with hardened runtime + entitlements, notarizes via
 `notarytool`, staples the ticket, then builds the `.dmg` from the already-signed
@@ -199,7 +203,8 @@ For each Mac arch the job:
 6. Re-checks codesign inside the updater `.app.tar.gz`
 
 When secrets are **missing**, those Gatekeeper checks are skipped and unsigned
-DMGs still publish.
+DMGs still publish. CI then runs `scripts/macos/pack-dmg-with-installer.sh` so
+both arm64 and x64 DMGs contain **Install AndVPN.app** next to AndVPN.
 
 ### Always required (separate from Apple/Azure)
 

@@ -2,7 +2,8 @@ name: Desktop release
 
 # Production release: Windows x64, macOS x64+arm64, Linux AppImage+deb.
 # Apple notarization + Azure Trusted Signing are used when secrets exist; otherwise
-# unsigned installers still publish; in-app Continue anyway handles Gatekeeper/SmartScreen (docs/CODE_SIGNING.md).
+# unsigned installers still publish. macOS unsigned DMGs embed Install AndVPN.app
+# (clears quarantine before first open). In-app Continue anyway remains (docs/CODE_SIGNING.md).
 on:
   push:
     tags:
@@ -59,7 +60,7 @@ jobs:
           require() {
             local name="$1" value="$2"
             if [ -z "$value" ]; then
-              echo "::warning::Missing repository secret $name — macOS ships unsigned; in-app Continue anyway (docs/CODE_SIGNING.md)."
+              echo "::warning::Missing repository secret $name — macOS ships unsigned DMG + Install AndVPN (docs/CODE_SIGNING.md)."
               missing=1
             fi
           }
@@ -77,13 +78,13 @@ jobs:
             has_api_key=1
           fi
           if [ "$has_apple_id" -eq 0 ] && [ "$has_api_key" -eq 0 ]; then
-            echo "::warning::Notarization credentials missing (APPLE_ID+password or API key). Interim: unsigned DMG + in-app allow-install."
+            echo "::warning::Notarization credentials missing (APPLE_ID+password or API key). Interim: unsigned DMG + Install AndVPN."
             missing=1
           fi
           if [ "$missing" -ne 0 ]; then
             echo "apple_ready=false" >> "$GITHUB_OUTPUT"
             echo "macos_notarized=false" >> "$GITHUB_OUTPUT"
-            echo "Apple secrets incomplete — continuing with unsigned macOS + in-app allow-install."
+            echo "Apple secrets incomplete — continuing with unsigned macOS + Install AndVPN."
           else
             echo "apple_ready=true" >> "$GITHUB_OUTPUT"
             echo "macos_notarized=true" >> "$GITHUB_OUTPUT"
@@ -374,6 +375,22 @@ jobs:
         if: needs.validate.outputs.apple_ready != 'true'
         run: npm run tauri -- build --target ${{ matrix.target }} --bundles app,dmg
 
+      - name: Embed Install AndVPN in unsigned DMG
+        if: needs.validate.outputs.apple_ready != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x scripts/macos/*.sh
+          bash scripts/macos/pack-dmg-with-installer.sh --from-tauri-target "${{ matrix.target }}"
+          dmg="$(find "src-tauri/target/${{ matrix.target }}/release/bundle/dmg" -maxdepth 1 -type f -name '*.dmg' -print -quit)"
+          mp="$(mktemp -d)"
+          hdiutil attach "$dmg" -mountpoint "$mp" -nobrowse -readonly -quiet
+          test -d "$mp/Install AndVPN.app"
+          test -x "$mp/Install AndVPN.app/Contents/MacOS/Install AndVPN"
+          test -d "$mp/AndVPN.app"
+          hdiutil detach "$mp" -quiet
+          echo "Unsigned DMG includes Install AndVPN.app (quarantine cleared on install before launch)."
+
       - name: Verify codesign, staple, and Gatekeeper assessment
         id: verify
         if: needs.validate.outputs.apple_ready == 'true'
@@ -420,7 +437,7 @@ jobs:
       - name: Note unsigned macOS interim path
         if: needs.validate.outputs.apple_ready != 'true'
         run: |
-          echo "::warning::Apple secrets missing — publishing unsigned DMG. In-app Continue anyway + background quarantine clear handle first open (docs/CODE_SIGNING.md)."
+          echo "::warning::Apple secrets missing — publishing unsigned DMG with Install AndVPN.app (clears quarantine before launch). In-app Continue anyway remains (docs/CODE_SIGNING.md)."
 
       - name: Verify macOS updater archive
         shell: bash

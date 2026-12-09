@@ -110,12 +110,13 @@ test("prepares installers and updater manifest entries for every desktop target"
   assert.doesNotMatch(releaseNotes, /Allow-AndVPN-Install/);
 });
 
-test("unsigned interim release notes mention in-app Continue anyway", async (t) => {
+test("unsigned interim release notes point at Install AndVPN", async (t) => {
   const fixture = await createReleaseFixture();
   t.after(() => rm(fixture.root, { recursive: true, force: true }));
 
   await fixture.run({ MACOS_NOTARIZED: "false", INSTALLER_SIGNED: "false" });
   const releaseNotes = await readFile(path.join(fixture.root, "RELEASE_NOTES.md"), "utf8");
+  assert.match(releaseNotes, /Install AndVPN/i);
   assert.match(releaseNotes, /Continue anyway/i);
   assert.match(releaseNotes, /unsigned interim/i);
   assert.doesNotMatch(releaseNotes, /Allow-AndVPN-Install/);

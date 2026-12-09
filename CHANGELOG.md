@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.20
+
+- **macOS Install AndVPN (unsigned interim)** — unsigned DMGs embed a branded **Install AndVPN** app that copies AndVPN to Applications, clears quarantine on that install *before* launch, then opens AndVPN. Fixes Gatekeeper “damaged / Move to Trash” when users opened AndVPN.app from the DMG (in-app sheet never ran).
+- Keeps `INTERIM_UNSIGNED_INSTALL` + in-app **Continue anyway**; soft-skip Apple secrets unchanged.
+- Docs / release notes: Mac users open **Install AndVPN** from the DMG first until notarized.
+
 ## 0.1.19
 
 - **In-app allow-install (unsigned interim)** — first launch clears quarantine / MOTW / +exec in the background and shows AndVPN **Continue anyway** (optional Open system settings). No separate helper scripts for users.

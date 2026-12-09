@@ -228,10 +228,16 @@ This release ships production installers for all three desktop platforms.
 3. Import a multi-protocol **\`.andvpn\`** in **Profiles**, pick a protocol → Connect → approve AndVPN Helper UAC once.
 
 ### macOS
-1. Download the DMG for your CPU (\`arm64\` Apple Silicon or \`x64\` Intel).
+${
+  process.env.MACOS_NOTARIZED === "true"
+    ? `1. Download the DMG for your CPU (\`arm64\` Apple Silicon or \`x64\` Intel).
 2. Open the DMG → drag **AndVPN** to **Applications** → open AndVPN.
-3. On first open AndVPN clears quarantine in the background and offers **Continue anyway**. If macOS still blocks before the UI: **Privacy & Security → Open Anyway**, then reopen AndVPN.
-4. Import your \`.andvpn\` → **Connect** (defaults to **V2Ray** when available — no Homebrew required).
+3. Import your \`.andvpn\` → **Connect** (defaults to **V2Ray** when available — no Homebrew required).`
+    : `1. Download the DMG for your CPU (\`arm64\` Apple Silicon or \`x64\` Intel).
+2. Open the DMG → double-click **Install AndVPN** (do not open AndVPN.app from the disk image first).
+3. Install AndVPN copies the app to Applications, clears download quarantine on that install, and launches AndVPN. Tap **Continue anyway** if shown.
+4. If Install AndVPN is blocked once: **Privacy & Security → Open Anyway**, then run Install AndVPN again. Import your \`.andvpn\` → **Connect** (defaults to **V2Ray** when available — no Homebrew required).`
+}
 
 ### Linux
 1. **Ubuntu / Debian:** download \`${linuxDebName}\` → open / double-click to install.
@@ -271,7 +277,7 @@ Windows Authenticode: ${
 macOS Gatekeeper: ${
   process.env.MACOS_NOTARIZED === "true"
     ? "**Developer ID signed + notarized + stapled** — Chrome download → Open DMG → Applications → launch."
-    : "**unsigned interim** — AndVPN clears quarantine on launch and shows **Continue anyway**; if macOS blocks first open use Privacy & Security → Open Anyway. Paid Apple notarization later (see docs/CODE_SIGNING.md)."
+    : "**unsigned interim** — open **Install AndVPN** from the DMG (clears quarantine before launch); AndVPN may still show **Continue anyway**. Opening AndVPN.app directly from the DMG can show “damaged”. Paid Apple notarization later (see docs/CODE_SIGNING.md)."
 }
 `;
 await writeFile(

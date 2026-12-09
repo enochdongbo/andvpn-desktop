@@ -1,12 +1,12 @@
-## AndVPN Desktop 0.1.19
+## AndVPN Desktop 0.1.20
 
 **Production — Windows / macOS / Linux**
 
 ### Install (AndVPN UI — no Terminal helpers)
 
-- **Windows:** download `AndVPN_0.1.19_x64-setup.exe` → if SmartScreen: More info → Run anyway → launch → **Continue anyway** if shown.
-- **macOS:** download `AndVPN_0.1.19_arm64.dmg` or `_x64.dmg` → drag to Applications → open. If blocked before UI: Privacy & Security → Open Anyway → reopen → **Continue anyway**. Quarantine clears in the background.
-- **Linux (Ubuntu/Debian):** download `AndVPN_0.1.19_x64.deb` → open/install. Other distros: AppImage.
+- **Windows:** download `AndVPN_0.1.20_x64-setup.exe` → if SmartScreen: More info → Run anyway → launch → **Continue anyway** if shown.
+- **macOS:** download `AndVPN_0.1.20_arm64.dmg` or `_x64.dmg` → open DMG → double-click **Install AndVPN** (do not open AndVPN.app from the disk image). Install AndVPN copies to Applications, clears quarantine, and launches AndVPN → **Continue anyway** if shown. If Install AndVPN is blocked once: Privacy & Security → Open Anyway, then run it again.
+- **Linux (Ubuntu/Debian):** download `AndVPN_0.1.20_x64.deb` → open/install. Other distros: AppImage.
 
 ### Connect
 
@@ -15,4 +15,4 @@
 
 ### Maintainers
 
-Apple notarization + Azure Trusted Signing are **optional** for publish. Updater minisign key remains required. See `docs/CODE_SIGNING.md`.
+Apple notarization + Azure Trusted Signing remain **optional** for publish. Updater minisign key remains required. See `docs/CODE_SIGNING.md`.
