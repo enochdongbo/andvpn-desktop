@@ -3,6 +3,15 @@ import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { localeTagFor } from "../services/expiry";
 import {
+  loadNetworkSettings,
+  patchNetworkSettings,
+  type DnsQueryStrategy,
+  type DomainStrategy,
+  type NetworkSettings,
+  type SpeedTestMethod,
+  type SubUserAgent,
+} from "../services/networkSettings";
+import {
   describeLastCheck,
   formatCheckTime,
   type LastCheck,
@@ -33,6 +42,7 @@ const helperStatus = ref<vpnApi.HelperStatusInfo>({
   label: "Unavailable",
 });
 const helperBusy = ref(false);
+const net = ref<NetworkSettings>(loadNetworkSettings());
 
 const helperLabel = computed(() => {
   switch (helperStatus.value.status) {
@@ -44,6 +54,12 @@ const helperLabel = computed(() => {
       return t("settings.helperUnavailable");
   }
 });
+
+function persist(
+  patch: Parameters<typeof patchNetworkSettings>[0],
+) {
+  net.value = patchNetworkSettings(patch, net.value);
+}
 
 async function refreshHelper() {
   try {
@@ -65,6 +81,7 @@ async function grantHelper() {
 }
 
 onMounted(() => {
+  net.value = loadNetworkSettings();
   void refreshHelper();
 });
 
@@ -101,11 +118,229 @@ const checkLabel = computed(() => {
   if (props.updatePhase === "checking") return t("update.checking");
   return statusFailed.value ? t("update.retry") : t("update.check");
 });
+
+const dnsSummary = computed(() =>
+  net.value.dns.servers
+    .filter((s) => s.enabled)
+    .map((s) => s.address)
+    .join(" · "),
+);
 </script>
 
 <template>
   <section class="view">
     <h2 class="section-title">{{ t("settings.title") }}</h2>
+
+    <div class="settings-block" data-testid="settings-tunnel">
+      <h3>{{ t("settings.tunnel") }}</h3>
+      <p>{{ t("settings.tunnelHint") }}</p>
+      <label class="settings-toggle">
+        <span>
+          <strong>{{ t("settings.killSwitch") }}</strong>
+          <small>{{ t("settings.killSwitchHint") }}</small>
+        </span>
+        <input
+          type="checkbox"
+          :checked="net.tunnel.killSwitch"
+          data-testid="settings-kill-switch"
+          @change="persist({ tunnel: { killSwitch: ($event.target as HTMLInputElement).checked } })"
+        />
+      </label>
+      <label class="settings-toggle">
+        <span>
+          <strong>{{ t("settings.enforceRoutes") }}</strong>
+          <small>{{ t("settings.enforceRoutesHint") }}</small>
+        </span>
+        <input
+          type="checkbox"
+          :checked="net.tunnel.enforceRoutes"
+          @change="persist({ tunnel: { enforceRoutes: ($event.target as HTMLInputElement).checked } })"
+        />
+      </label>
+      <label class="settings-toggle">
+        <span>
+          <strong>{{ t("settings.includeAllNetworks") }}</strong>
+          <small>{{ t("settings.includeAllNetworksHint") }}</small>
+        </span>
+        <input
+          type="checkbox"
+          :checked="net.tunnel.includeAllNetworks"
+          @change="persist({ tunnel: { includeAllNetworks: ($event.target as HTMLInputElement).checked } })"
+        />
+      </label>
+      <p class="settings-note">{{ t("settings.reconnectNote") }}</p>
+    </div>
+
+    <div class="settings-block" data-testid="settings-dns">
+      <h3>{{ t("settings.dns") }}</h3>
+      <p>{{ t("settings.dnsHint") }}</p>
+      <label class="settings-toggle">
+        <span>
+          <strong>{{ t("settings.fakeDns") }}</strong>
+        </span>
+        <input
+          type="checkbox"
+          :checked="net.dns.fakeDns"
+          @change="persist({ dns: { fakeDns: ($event.target as HTMLInputElement).checked } })"
+        />
+      </label>
+      <label class="settings-toggle">
+        <span>
+          <strong>{{ t("settings.applyDnsV2Ray") }}</strong>
+        </span>
+        <input
+          type="checkbox"
+          :checked="net.dns.applyToV2Ray"
+          data-testid="settings-dns-v2ray"
+          @change="persist({ dns: { applyToV2Ray: ($event.target as HTMLInputElement).checked } })"
+        />
+      </label>
+      <label class="settings-toggle">
+        <span>
+          <strong>{{ t("settings.applyDnsOpenVpn") }}</strong>
+        </span>
+        <input
+          type="checkbox"
+          :checked="net.dns.applyToOpenVpn"
+          @change="persist({ dns: { applyToOpenVpn: ($event.target as HTMLInputElement).checked } })"
+        />
+      </label>
+      <label class="settings-field">
+        <span>{{ t("settings.queryStrategy") }}</span>
+        <select
+          :value="net.dns.queryStrategy"
+          @change="persist({ dns: { queryStrategy: ($event.target as HTMLSelectElement).value as DnsQueryStrategy } })"
+        >
+          <option value="UseIP">UseIP</option>
+          <option value="UseIPv4">UseIPv4</option>
+          <option value="UseIPv6">UseIPv6</option>
+        </select>
+      </label>
+      <p class="settings-meta">
+        <span class="settings-meta__label">{{ t("settings.dnsServers") }}</span>
+        {{ dnsSummary || "—" }}
+      </p>
+    </div>
+
+    <div class="settings-block" data-testid="settings-routing">
+      <h3>{{ t("settings.routing") }}</h3>
+      <p>{{ t("settings.routingHint") }}</p>
+      <label class="settings-field">
+        <span>{{ t("settings.domainStrategy") }}</span>
+        <select
+          :value="net.routing.domainStrategy"
+          data-testid="settings-domain-strategy"
+          @change="persist({ routing: { domainStrategy: ($event.target as HTMLSelectElement).value as DomainStrategy } })"
+        >
+          <option value="AsIs">AsIs</option>
+          <option value="IPIfNonMatch">IPIfNonMatch</option>
+          <option value="IPOnDemand">IPOnDemand</option>
+        </select>
+      </label>
+      <label class="settings-toggle">
+        <span>
+          <strong>{{ t("settings.manageRules") }}</strong>
+          <small>{{ t("settings.manageRulesHint") }}</small>
+        </span>
+        <input
+          type="checkbox"
+          :checked="net.routing.manageRules"
+          data-testid="settings-manage-rules"
+          @change="persist({ routing: { manageRules: ($event.target as HTMLInputElement).checked } })"
+        />
+      </label>
+    </div>
+
+    <div class="settings-block" data-testid="settings-speed-test">
+      <h3>{{ t("settings.speedTest") }}</h3>
+      <p>{{ t("settings.speedTestHint") }}</p>
+      <label class="settings-field">
+        <span>{{ t("settings.speedMethod") }}</span>
+        <select
+          :value="net.speedTest.method"
+          @change="persist({ speedTest: { method: ($event.target as HTMLSelectElement).value as SpeedTestMethod } })"
+        >
+          <option value="connection">Connection</option>
+          <option value="tcp">TCP</option>
+          <option value="icmp">ICMP</option>
+        </select>
+      </label>
+      <label class="settings-field">
+        <span>{{ t("settings.speedTimeout") }}</span>
+        <input
+          type="number"
+          min="1"
+          max="10"
+          :value="net.speedTest.timeoutSec"
+          @change="persist({ speedTest: { timeoutSec: Number(($event.target as HTMLInputElement).value) } })"
+        />
+      </label>
+      <label class="settings-field">
+        <span>{{ t("settings.speedConcurrent") }}</span>
+        <input
+          type="number"
+          min="1"
+          max="15"
+          :value="net.speedTest.concurrent"
+          @change="persist({ speedTest: { concurrent: Number(($event.target as HTMLInputElement).value) } })"
+        />
+      </label>
+      <label class="settings-field">
+        <span>{{ t("settings.speedEndpoint") }}</span>
+        <input
+          type="text"
+          :value="net.speedTest.endpointKey"
+          @change="persist({ speedTest: { endpointKey: ($event.target as HTMLInputElement).value } })"
+        />
+      </label>
+    </div>
+
+    <div class="settings-block" data-testid="settings-subscription-opts">
+      <h3>{{ t("settings.subscriptionOpts") }}</h3>
+      <p>{{ t("settings.subscriptionOptsHint") }}</p>
+      <label class="settings-toggle">
+        <span>
+          <strong>{{ t("settings.autoUpdate") }}</strong>
+        </span>
+        <input
+          type="checkbox"
+          :checked="net.subscription.autoUpdate"
+          @change="persist({ subscription: { autoUpdate: ($event.target as HTMLInputElement).checked } })"
+        />
+      </label>
+      <label class="settings-toggle">
+        <span>
+          <strong>{{ t("settings.showAnnouncements") }}</strong>
+        </span>
+        <input
+          type="checkbox"
+          :checked="net.subscription.showAnnouncements"
+          @change="persist({ subscription: { showAnnouncements: ($event.target as HTMLInputElement).checked } })"
+        />
+      </label>
+      <label class="settings-toggle">
+        <span>
+          <strong>{{ t("settings.sendHwid") }}</strong>
+        </span>
+        <input
+          type="checkbox"
+          :checked="net.subscription.sendHwid"
+          @change="persist({ subscription: { sendHwid: ($event.target as HTMLInputElement).checked } })"
+        />
+      </label>
+      <label class="settings-field">
+        <span>{{ t("settings.userAgent") }}</span>
+        <select
+          :value="net.subscription.userAgent"
+          @change="persist({ subscription: { userAgent: ($event.target as HTMLSelectElement).value as SubUserAgent } })"
+        >
+          <option value="andvpn">AndVPN</option>
+          <option value="default">Default</option>
+          <option value="chrome">Chrome</option>
+          <option value="safari">Safari</option>
+        </select>
+      </label>
+    </div>
 
     <div class="settings-block">
       <h3>{{ t("settings.protocols") }}</h3>

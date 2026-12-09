@@ -6,7 +6,11 @@ import {
   formatPacketCount,
   formatRate,
 } from "../services/trafficFormat";
-import { shouldOfferV2RayFallback } from "../services/vpnApi";
+import type { NetworkSettings } from "../services/networkSettings";
+import {
+  looksConnectedButUnusable,
+  shouldOfferV2RayFallback,
+} from "../services/vpnApi";
 import type { ProtocolCapability, VpnStatusSnapshot } from "../types/andvpn";
 import { protoLabel } from "../types/andvpn";
 import SubscriptionCard from "./SubscriptionCard.vue";
@@ -27,6 +31,8 @@ const props = defineProps<{
   windowPinned: boolean;
   canPinWindow: boolean;
   windowPinError: string | null;
+  /** Optional tunnel/DNS prefs for quiet status chips (existing pill language). */
+  networkSettings?: NetworkSettings | null;
 }>();
 
 const emit = defineEmits<{
@@ -164,6 +170,23 @@ const showV2RayFallback = computed(() =>
     props.configuredProtocolIds ?? [],
   ),
 );
+
+const showTunnelHealthWarn = computed(
+  () =>
+    props.status.state === "connected" &&
+    looksConnectedButUnusable(props.status.message),
+);
+
+const showKillChip = computed(() => Boolean(props.networkSettings?.tunnel.killSwitch));
+const showDnsChip = computed(() =>
+  Boolean(props.networkSettings?.dns.applyToV2Ray && props.networkSettings.dns.servers.some((s) => s.enabled)),
+);
+const showRoutingChip = computed(() =>
+  Boolean(props.networkSettings?.routing.manageRules),
+);
+const showStatusChips = computed(
+  () => showKillChip.value || showDnsChip.value || showRoutingChip.value,
+);
 </script>
 
 <template>
@@ -243,12 +266,16 @@ const showV2RayFallback = computed(() =>
       {{ label }}
     </p>
     <p
-      v-if="status.state !== 'connected'"
+      v-if="status.state !== 'connected' || showTunnelHealthWarn"
       class="status-sub"
-      :class="{ 'status-sub--hint': showHint }"
+      :class="{
+        'status-sub--hint': showHint,
+        'status-sub--warn': showTunnelHealthWarn,
+      }"
       data-testid="status-sub"
     >
-      <template v-if="showHint">{{ t("connect.importHint") }}</template>
+      <template v-if="showTunnelHealthWarn">{{ t("connect.tunnelHealthWarn") }}</template>
+      <template v-else-if="showHint">{{ t("connect.importHint") }}</template>
       <template v-else-if="statusDetail">{{ statusDetail }}</template>
       <template v-else>&nbsp;</template>
     </p>
@@ -297,6 +324,17 @@ const showV2RayFallback = computed(() =>
         <span class="selector-chip__value">{{ serverName }}</span>
         <span class="selector-chip__chevron" aria-hidden="true">▾</span>
       </button>
+    </div>
+
+    <div
+      v-if="showStatusChips"
+      class="status-chip-row"
+      data-testid="network-status-chips"
+      aria-label="Network protections"
+    >
+      <span v-if="showKillChip" class="status-chip">{{ t("connect.killSwitchOn") }}</span>
+      <span v-if="showDnsChip" class="status-chip">{{ t("connect.dnsChip") }}</span>
+      <span v-if="showRoutingChip" class="status-chip">{{ t("connect.routingChip") }}</span>
     </div>
 
     <div v-if="showV2RayFallback" class="fallback-wrap" data-testid="v2ray-fallback">

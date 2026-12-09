@@ -289,9 +289,27 @@ export function sanitizeConnectMessage(
   return raw.length > 220 ? `${raw.slice(0, 220)}…` : raw;
 }
 
+/** Backend / status copy that means the tunnel reported up but is not usable. */
+export function looksConnectedButUnusable(
+  message: string | null | undefined,
+): boolean {
+  const msg = (message ?? "").toLowerCase();
+  if (!msg) return false;
+  return (
+    msg.includes("not usable") ||
+    msg.includes("connected but") ||
+    msg.includes("false connected") ||
+    msg.includes("kept resetting") ||
+    msg.includes("geo blocked") ||
+    msg.includes("geoblocked") ||
+    msg.includes("no route to") ||
+    msg.includes("tunnel up but")
+  );
+}
+
 /**
- * True when a failed non-V2Ray connection looks network/protocol-blocked and
- * the active profile already has a configured V2Ray transport to switch to.
+ * True when a non-V2Ray session failed (or is connected-but-unusable) and the
+ * active profile already has a configured V2Ray transport to switch to.
  */
 export function shouldOfferV2RayFallback(
   state: string | null | undefined,
@@ -299,7 +317,10 @@ export function shouldOfferV2RayFallback(
   message: string | null | undefined,
   configuredProtocols: readonly string[],
 ): boolean {
-  if (state !== "failed") return false;
+  const st = (state ?? "").trim().toLowerCase();
+  const failed = st === "failed";
+  const unusableConnected = st === "connected" && looksConnectedButUnusable(message);
+  if (!failed && !unusableConnected) return false;
   const active = (protocol ?? "").trim().toUpperCase();
   if (!active || active === "V2RAY") return false;
   if (!configuredProtocols.some((p) => p.trim().toUpperCase() === "V2RAY")) {

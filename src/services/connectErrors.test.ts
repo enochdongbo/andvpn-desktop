@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeConnectMessage, shouldOfferV2RayFallback } from "./vpnApi";
+import {
+  looksConnectedButUnusable,
+  sanitizeConnectMessage,
+  shouldOfferV2RayFallback,
+} from "./vpnApi";
 
 const t = (key: string) =>
   key === "connect.helperNeeded"
@@ -41,6 +45,31 @@ describe("shouldOfferV2RayFallback", () => {
         "OPENVPN",
         "AndVPN did not establish a tunnel within 60 seconds. Could not reach the VPN server (network or protocol blocked).",
         ["WIREGUARD", "OPENVPN", "V2RAY"],
+      ),
+    ).toBe(true);
+  });
+
+  it("offers V2Ray when OpenVPN flaps after a false Connected", () => {
+    expect(
+      shouldOfferV2RayFallback(
+        "failed",
+        "OPENVPN",
+        "AndVPN OpenVPN tunnel kept resetting after connect — not usable. Prefer V2Ray on this network.",
+        ["OPENVPN", "V2RAY"],
+      ),
+    ).toBe(true);
+  });
+
+  it("offers V2Ray when OpenVPN is connected but unusable", () => {
+    expect(looksConnectedButUnusable("OpenVPN tunnel up but not usable")).toBe(
+      true,
+    );
+    expect(
+      shouldOfferV2RayFallback(
+        "connected",
+        "OPENVPN",
+        "AndVPN OpenVPN tunnel kept resetting after connect — not usable. Prefer V2Ray on this network.",
+        ["OPENVPN", "V2RAY"],
       ),
     ).toBe(true);
   });

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useI18n } from "vue-i18n";
@@ -13,6 +13,11 @@ import ServersView from "./components/ServersView.vue";
 import SettingsView from "./components/SettingsView.vue";
 import UpdateNotice from "./components/UpdateNotice.vue";
 import { isManifestV2, parseAndVpnJson, protocolConfigBlob } from "./services/configParse";
+import {
+  applyNetworkSettingsToV2RayConfig,
+  loadNetworkSettings,
+  type NetworkSettings,
+} from "./services/networkSettings";
 import { activeProfile, configuredProtocols, EMPTY_PROFILES } from "./services/profiles";
 import { useUpdater } from "./services/updater";
 import * as vpnApi from "./services/vpnApi";
@@ -66,6 +71,13 @@ const tunnelUp = computed(
 
 /** Quick-action sheets opened from the Connect header (+ and QR buttons). */
 const sheet = ref<"none" | "add" | "qr">("none");
+const networkSettings = ref<NetworkSettings>(loadNetworkSettings());
+
+watch(tab, (next) => {
+  if (next === "connect" || next === "settings") {
+    networkSettings.value = loadNetworkSettings();
+  }
+});
 
 const fullConfig = computed<AndVpnConfig | null>(() => activeProfile(profilesState.value));
 
@@ -301,6 +313,13 @@ async function toggleConnect() {
     return;
   }
 
+  networkSettings.value = loadNetworkSettings();
+  const protoUpper = selectedProtocol.value.toUpperCase();
+  const configBlob =
+    protoUpper === "V2RAY"
+      ? applyNetworkSettingsToV2RayConfig(blob, networkSettings.value)
+      : blob;
+
   const server = selectedServer.value;
   const protoEntry = cfg?.protocols.find(
     (p) => p.protocol.toUpperCase() === selectedProtocol.value.toUpperCase(),
@@ -323,7 +342,7 @@ async function toggleConnect() {
     port,
     deviceId: cfg?.deviceId ?? null,
     deviceToken: cfg?.connection?.fetchToken ?? null,
-    config: blob,
+    config: configBlob,
   });
   // Ignore stale results if the user clicked Disconnect while Connecting.
   if (attempt !== connectSeq) return;
@@ -458,6 +477,7 @@ onUnmounted(() => {
       :window-pinned="windowPinned"
       :can-pin-window="canPinWindow"
       :window-pin-error="windowPinError"
+      :network-settings="networkSettings"
       @toggle="toggleConnect"
       @toggle-pin="toggleWindowPin"
       @pick-protocol="protocolPickerOpen = true"
