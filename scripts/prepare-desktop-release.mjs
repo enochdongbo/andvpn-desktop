@@ -201,17 +201,6 @@ await writeFile(
 );
 releaseAssets.push("latest.json");
 
-const helpersDir = path.join(process.cwd(), "scripts", "install-helpers");
-try {
-  const helpers = await readdir(helpersDir);
-  for (const name of helpers) {
-    await copyFile(path.join(helpersDir, name), path.join(outputRoot, name));
-    releaseAssets.push(name);
-  }
-} catch (error) {
-  if (error?.code !== "ENOENT") throw error;
-}
-
 const checksums = [];
 for (const name of [...new Set(releaseAssets)].sort()) {
   checksums.push(`${await sha256(path.join(outputRoot, name))}  ${name}`);
@@ -235,18 +224,18 @@ This release ships production installers for all three desktop platforms.
 
 ### Windows
 1. Download **\`${windowsInstallerName}\`**. Already installed? AndVPN updates itself from Settings → **Check for updates**.
-2. Run the installer (WebView2 is usually already present).
+2. Run the installer. If SmartScreen appears: **More info → Run anyway**. AndVPN clears download marks in the background and shows **Continue anyway** on first open.
 3. Import a multi-protocol **\`.andvpn\`** in **Profiles**, pick a protocol → Connect → approve AndVPN Helper UAC once.
 
 ### macOS
 1. Download the DMG for your CPU (\`arm64\` Apple Silicon or \`x64\` Intel).
-2. Open the DMG → drag **AndVPN** to **Applications** → open AndVPN from Applications (notarized builds: double-click only after a Chrome download).
-3. Import your \`.andvpn\` → **Connect** (defaults to **V2Ray** when available — no Homebrew required).
-4. WireGuard / OpenVPN / OpenConnect may ask for administrator approval once.
+2. Open the DMG → drag **AndVPN** to **Applications** → open AndVPN.
+3. On first open AndVPN clears quarantine in the background and offers **Continue anyway**. If macOS still blocks before the UI: **Privacy & Security → Open Anyway**, then reopen AndVPN.
+4. Import your \`.andvpn\` → **Connect** (defaults to **V2Ray** when available — no Homebrew required).
 
 ### Linux
 1. **Ubuntu / Debian:** download \`${linuxDebName}\` → open / double-click to install.
-2. **Other distros:** download \`${linuxAppImageName}\` and open it (mark executable in file Properties only if your desktop asks once).
+2. **Other distros:** download \`${linuxAppImageName}\` and open it (AndVPN marks +exec on first launch when needed).
 3. Import your \`.andvpn\` → **Connect** (defaults to **V2Ray**). Other protocols may prompt via **pkexec** once.
 
 ## Protocol status
@@ -276,13 +265,13 @@ Compare with \`SHA256SUMS.txt\`. \`.sig\` files and \`latest.json\` are used by 
 Windows Authenticode: ${
   process.env.INSTALLER_SIGNED === "true"
     ? "**signed** (publisher identity from Azure Trusted Signing or organization PFX)."
-    : "**unsigned** — SmartScreen may show Publisher: Unknown until Azure Trusted Signing secrets are configured (see docs/CODE_SIGNING.md)."
+    : "**unsigned interim** — SmartScreen More info → Run anyway; AndVPN UI offers **Continue anyway** and clears MOTW in the background. Azure Trusted Signing later (see docs/CODE_SIGNING.md)."
 }
 
 macOS Gatekeeper: ${
   process.env.MACOS_NOTARIZED === "true"
     ? "**Developer ID signed + notarized + stapled** — Chrome download → Open DMG → Applications → launch."
-    : "**unsigned interim** — after installing to Applications, run \`Allow-AndVPN-Install.command\` once (clears quarantine). Paid Apple notarization later removes this step (see docs/CODE_SIGNING.md)."
+    : "**unsigned interim** — AndVPN clears quarantine on launch and shows **Continue anyway**; if macOS blocks first open use Privacy & Security → Open Anyway. Paid Apple notarization later (see docs/CODE_SIGNING.md)."
 }
 `;
 await writeFile(

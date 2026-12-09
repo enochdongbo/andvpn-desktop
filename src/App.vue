@@ -11,6 +11,7 @@ import ProtocolPicker from "./components/ProtocolPicker.vue";
 import QrScanner from "./components/QrScanner.vue";
 import ServersView from "./components/ServersView.vue";
 import SettingsView from "./components/SettingsView.vue";
+import InstallPermissionSheet from "./components/InstallPermissionSheet.vue";
 import UpdateNotice from "./components/UpdateNotice.vue";
 import { isManifestV2, parseAndVpnJson, protocolConfigBlob } from "./services/configParse";
 import {
@@ -36,9 +37,15 @@ type Tab = "connect" | "profiles" | "servers" | "settings";
 
 /** Pre-0.1.4 single-profile storage; migrated into the profile store once. */
 const LEGACY_STORAGE_KEY = "andvpn.importedConfig";
+/** First-run Continue anyway sheet for interim unsigned installs. */
+const INSTALL_ALLOW_KEY = "andvpn.installAllow.dismissed";
 
 const { t } = useI18n();
 const tab = ref<Tab>("connect");
+const installAllowOpen = ref(false);
+const installAllowBusy = ref(false);
+const installAllowPlatform = ref("other");
+const installAllowSettingsUrl = ref<string | null>(null);
 const status = ref<VpnStatusSnapshot>({
   state: "disconnected",
   message: "",
@@ -429,12 +436,54 @@ function updateNowFromSettings() {
   void up.downloadUpdate();
 }
 
+async function runInstallAllowFlow() {
+  if (localStorage.getItem(INSTALL_ALLOW_KEY) === "1") return;
+  try {
+    installAllowBusy.value = true;
+    const status = await vpnApi.prepareInstallPermission();
+    installAllowPlatform.value = status.platform;
+    installAllowSettingsUrl.value = status.settingsUrl;
+    if (status.interim) {
+      installAllowOpen.value = true;
+    } else {
+      localStorage.setItem(INSTALL_ALLOW_KEY, "1");
+    }
+  } catch {
+    /* non-fatal — user can still use the app */
+  } finally {
+    installAllowBusy.value = false;
+  }
+}
+
+async function continueInstallAllow() {
+  installAllowBusy.value = true;
+  try {
+    await vpnApi.prepareInstallPermission();
+  } catch {
+    /* ignore */
+  }
+  localStorage.setItem(INSTALL_ALLOW_KEY, "1");
+  installAllowOpen.value = false;
+  installAllowBusy.value = false;
+}
+
+async function openInstallAllowSettings() {
+  const url = installAllowSettingsUrl.value;
+  if (!url) return;
+  try {
+    await vpnApi.openExternal(url);
+  } catch {
+    /* ignore */
+  }
+}
+
 onMounted(async () => {
   stopStartupCheck = up.scheduleStartupCheck();
   unlistenOpenFile = await vpnApi.onOpenFile((file) => void onOpenedFile(file));
   await refreshProfiles(true);
   await migrateLegacyConfig();
   await refresh();
+  void runInstallAllowFlow();
   tick = window.setInterval(() => {
     now.value = Date.now();
     // Poll live traffic counters ONLY while Connected — never while Connecting.
@@ -569,6 +618,14 @@ onUnmounted(() => {
       @later="up.dismiss()"
       @restart="up.restartApp()"
       @retry="up.retry()"
+    />
+
+    <InstallPermissionSheet
+      :open="installAllowOpen"
+      :platform="installAllowPlatform"
+      :busy="installAllowBusy"
+      @continue="continueInstallAllow"
+      @open-settings="openInstallAllowSettings"
     />
 
     <nav class="bottom-nav" aria-label="Primary">

@@ -82,6 +82,19 @@ export default {
     current: "当前",
     empty: "暂无服务器 — 请在“配置”中导入配置。",
   },
+  installAllow: {
+    title: "允许安装 AndVPN",
+    bodyMac:
+      "AndVPN 已在后台清除下载限制。若 macOS 仍拦截，请打开“隐私与安全性”，对 AndVPN 选择“仍要打开”，然后点“继续安装”。",
+    bodyWin:
+      "AndVPN 已清除此安装的下载阻止标记。若 SmartScreen 提示，请点“更多信息”→“仍要运行”，然后在此点“继续安装”。",
+    bodyLinux:
+      "如有需要，AndVPN 已为安装包添加可执行权限。点“继续安装”即可。",
+    bodyGeneric: "AndVPN 已在后台处理安装权限。点“继续安装”即可。",
+    hint: "之后接入 Apple 公证与 Windows 可信签名后，此提示会移除。",
+    continue: "继续安装",
+    openSettings: "打开系统设置",
+  },
   settings: {
     title: "设置",
     language: "语言",

@@ -260,6 +260,28 @@ export async function installHelper(): Promise<HelperStatusInfo> {
   return invoke<HelperStatusInfo>("vpn_helper_install");
 }
 
+/** Interim unsigned-install status (quarantine / MOTW / +exec). */
+export type InstallPermissionStatus = {
+  interim: boolean;
+  platform: string;
+  cleared: boolean;
+  message: string;
+  settingsUrl: string | null;
+};
+
+export async function prepareInstallPermission(): Promise<InstallPermissionStatus> {
+  if (!isTauri()) {
+    return {
+      interim: false,
+      platform: "browser",
+      cleared: true,
+      message: "Browser preview",
+      settingsUrl: null,
+    };
+  }
+  return invoke<InstallPermissionStatus>("install_permission_prepare");
+}
+
 /** Map backend error codes / EN strings to locale-aware Connect card copy. */
 export function sanitizeConnectMessage(
   raw: string | null | undefined,

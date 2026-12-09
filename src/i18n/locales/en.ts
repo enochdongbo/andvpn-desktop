@@ -83,6 +83,20 @@ export default {
     current: "Current",
     empty: "No servers yet — import a config in Profiles.",
   },
+  installAllow: {
+    title: "Allow AndVPN to install",
+    bodyMac:
+      "AndVPN cleared download restrictions in the background. If macOS still blocked the app, open Privacy & Security, choose Open Anyway for AndVPN, then tap Continue anyway.",
+    bodyWin:
+      "AndVPN cleared the download block on this install. If SmartScreen warned you, choose More info → Run anyway on the installer, then tap Continue anyway here.",
+    bodyLinux:
+      "AndVPN marked this install executable when needed. Tap Continue anyway to keep going.",
+    bodyGeneric:
+      "AndVPN applied install permissions in the background. Tap Continue anyway to keep going.",
+    hint: "Paid Apple notarization and Windows Trusted Signing come later — this screen goes away once those ship.",
+    continue: "Continue anyway",
+    openSettings: "Open system settings",
+  },
   settings: {
     title: "Settings",
     language: "Language",

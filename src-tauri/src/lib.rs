@@ -1,8 +1,10 @@
+mod install_allow;
 mod launch;
 mod vpn;
 
 use tauri::webview::{PermissionKind, PermissionResponse};
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
+use install_allow::InstallPermissionStatus;
 use vpn::{
     helper_status, AndVpnConfig, ConnectRequest, ConnectResult, DemoServersResponse, ImportRequest,
     ImportResult, OpenFilePayload, ProfilesResult, ProfilesState, ProtocolsResponse, VpnManager,
@@ -150,6 +152,21 @@ async fn vpn_helper_install() -> Result<HelperStatusDto, String> {
     .map_err(|e| format!("helper install task failed: {e}"))?
 }
 
+/// Background quarantine / MOTW clear + status for the first-run Continue anyway sheet.
+#[tauri::command]
+async fn install_permission_prepare() -> Result<InstallPermissionStatus, String> {
+    tauri::async_runtime::spawn_blocking(install_allow::apply_background_allow)
+        .await
+        .map_err(|e| format!("install permission task failed: {e}"))
+}
+
+#[tauri::command]
+async fn install_permission_status() -> Result<InstallPermissionStatus, String> {
+    tauri::async_runtime::spawn_blocking(install_allow::permission_status)
+        .await
+        .map_err(|e| format!("install permission status failed: {e}"))
+}
+
 /// Bring the one-and-only main window to the front.
 fn focus_main_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
@@ -219,6 +236,10 @@ pub fn run() {
             let resource = app.path().resource_dir().ok();
             vpn::engines::init(dir.clone(), resource);
             std::thread::spawn(vpn::recover_stale_v2ray_proxy);
+            // Interim unsigned path: clear quarantine/MOTW in the background on launch.
+            std::thread::spawn(|| {
+                let _ = install_allow::apply_background_allow();
+            });
             app.manage(VpnManager::with_store(dir.join("profiles.json")));
             Ok(())
         })
@@ -235,7 +256,9 @@ pub fn run() {
             vpn_profile_remove,
             vpn_launch_file,
             vpn_helper_status,
-            vpn_helper_install
+            vpn_helper_install,
+            install_permission_prepare,
+            install_permission_status
         ])
         .build(tauri::generate_context!())
         .expect("error while building AndVPN desktop")

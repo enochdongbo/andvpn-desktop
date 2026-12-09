@@ -1,12 +1,19 @@
 # Changelog
 
+## 0.1.19
+
+- **In-app allow-install (unsigned interim)** — first launch clears quarantine / MOTW / +exec in the background and shows AndVPN **Continue anyway** (optional Open system settings). No separate helper scripts for users.
+- **CI optional signing** — Apple notarization and Azure Trusted Signing soft-skip when secrets are missing; updater minisign key still required. Flip `INTERIM_UNSIGNED_INSTALL` in `install_allow.rs` when paid signing is live.
+- **Windows NSIS** — post-install Unblock-File hook on installed binaries.
+- Carries 0.1.18 product work: V2Box-inspired Settings, V2Ray connect merge, V2Ray-first Connect.
+
 ## 0.1.18
 
 - **V2Box-inspired Settings** — tunnel, DNS, routing, and geo controls in AndVPN chrome (sectioned hub; prefs persist across launches).
 - **V2Ray connect merge** — safe DNS object + routing domain strategy / managed rules prepend into Xray config on connect when enabled (does not strip imported full-JSON routing unless the user opts into AndVPN-managed rules).
-- **macOS signing CI** — when Apple secrets exist: Developer ID + `notarytool` + staple; otherwise publish unsigned DMGs with **Allow-AndVPN-Install** helpers (interim Gatekeeper path).
+- **macOS notarization CI** — Developer ID + `notarytool` + staple when secrets exist (hard-fail softened in 0.1.19).
 - **First-run protocol** — prefer **V2Ray** when the profile includes it so Connect works without admin tools / filtered-Wi‑Fi OpenVPN traps.
-- **Install docs** — double-click paths for Win/mac/Linux (`.deb` preferred on Ubuntu); Terminal/`xattr` only in advanced signing docs.
+- **Install docs** — double-click paths for Win/mac/Linux (`.deb` preferred on Ubuntu).
 - **Follow-ups (not in this release)** — Windows WFP kill-switch / route enforce, geo.dat download I/O, subscription HTTP fetch wiring, and speed-test probe runner.
 
 ## 0.1.17

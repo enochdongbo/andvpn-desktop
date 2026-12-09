@@ -16,27 +16,28 @@ AndVPN is **not** a VPN protocol — it orchestrates system / app-data engines f
 | macOS Intel / Apple Silicon | `AndVPN_<version>_x64.dmg`, `AndVPN_<version>_arm64.dmg` |
 | Linux x64 | `AndVPN_<version>_x64.AppImage`, `AndVPN_<version>_x64.deb` |
 
-**First-time users (no Terminal):** download the installer for your OS → open it → launch AndVPN → import your `.andvpn` → Connect (defaults to **V2Ray** when available).
+**First-time users (AndVPN UI only):** download the installer for your OS → open it → if the OS warns, use **Continue anyway** / Open Anyway / Run anyway once → AndVPN clears download restrictions in the background → import your `.andvpn` → Connect (defaults to **V2Ray** when available).
 
-Signing details for maintainers: [`docs/CODE_SIGNING.md`](docs/CODE_SIGNING.md). Production macOS releases are **Developer ID signed + Apple notarized** (CI fails if notarization secrets are missing). Windows Authenticode uses Azure Trusted Signing when those secrets exist.
+Signing details for maintainers: [`docs/CODE_SIGNING.md`](docs/CODE_SIGNING.md). Apple notarization and Azure Trusted Signing are **optional** in CI for now; interim install permission lives in the app. Paid signing comes later.
 
 ### End-user install (Windows)
 
 1. Download `AndVPN_<version>_x64-setup.exe` from the latest release.
-2. Double-click the installer (Windows x64; WebView2 is usually already present).
-3. Open AndVPN → import your **`.andvpn`** in **Profiles** → **Connect** (V2Ray is the default when the profile includes it).
+2. Double-click the installer. If SmartScreen appears: **More info → Run anyway**.
+3. Open AndVPN → tap **Continue anyway** if shown → import your **`.andvpn`** → **Connect**.
 4. Windows may ask **once** to allow **AndVPN** (AndVPN Helper).
 
 ### End-user install (macOS)
 
 1. Download the DMG for your Mac (`arm64` for Apple Silicon, `x64` for Intel).
-2. Open the DMG → drag **AndVPN** to **Applications** → open AndVPN from Applications.
-3. Import your **`.andvpn`** → **Connect**. V2Ray needs no Homebrew tools; WireGuard / OpenVPN / OpenConnect may ask for administrator approval once.
+2. Open the DMG → drag **AndVPN** to **Applications** → open AndVPN.
+3. If macOS blocks before the UI: **Privacy & Security → Open Anyway**, then reopen. In-app: **Continue anyway** (quarantine cleared in the background).
+4. Import your **`.andvpn`** → **Connect**. V2Ray needs no Homebrew tools; WireGuard / OpenVPN / OpenConnect may ask for administrator approval once.
 
 ### End-user install (Linux)
 
 1. **Ubuntu / Debian (preferred):** download `AndVPN_<version>_x64.deb` → double-click (or open with Software Install).
-2. **Other distros:** download the AppImage → open it from your file manager (mark executable in Properties if your desktop asks once).
+2. **Other distros:** download the AppImage → open it (AndVPN marks executable on first launch when needed).
 3. Import your **`.andvpn`** → **Connect**. V2Ray needs no extra packages; other protocols may prompt via **pkexec** once.
 
 CI builds installers on `v*` tags (or `workflow_dispatch` with a matching tag).

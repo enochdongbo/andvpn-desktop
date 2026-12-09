@@ -84,6 +84,20 @@ export default {
     current: "Actuel",
     empty: "Aucun serveur — importez un profil dans Profils.",
   },
+  installAllow: {
+    title: "Autoriser l’installation d’AndVPN",
+    bodyMac:
+      "AndVPN a levé les restrictions de téléchargement en arrière-plan. Si macOS bloque encore l’app, ouvrez Confidentialité et sécurité, choisissez Ouvrir quand même pour AndVPN, puis touchez Continuer quand même.",
+    bodyWin:
+      "AndVPN a levé le blocage de téléchargement. Si SmartScreen s’affiche, choisissez Plus d’infos → Exécuter quand même, puis Continuer quand même ici.",
+    bodyLinux:
+      "AndVPN a rendu l’installation exécutable si besoin. Touchez Continuer quand même.",
+    bodyGeneric:
+      "AndVPN a appliqué les permissions d’installation en arrière-plan. Touchez Continuer quand même.",
+    hint: "La notarisation Apple et la signature Azure arriveront plus tard — cet écran disparaîtra alors.",
+    continue: "Continuer quand même",
+    openSettings: "Ouvrir les réglages système",
+  },
   settings: {
     title: "Paramètres",
     language: "Langue",

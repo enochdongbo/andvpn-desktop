@@ -1,6 +1,37 @@
 # Code signing (AndVPN Desktop)
 
-## Windows Authenticode
+## Interim path (current default)
+
+Paid **Apple Developer ID + notarization** and **Azure Trusted Signing** are
+**optional** for publishing. When those secrets are missing, CI still builds and
+publishes installers.
+
+Users never run a separate Terminal helper. AndVPN handles install permission
+inside the normal flow:
+
+1. **Windows NSIS** — post-install hook unblocks installed binaries (MOTW).
+2. **App first launch** — background clear of quarantine (macOS `xattr`) /
+   Zone.Identifier (Windows) / `+exec` (Linux AppImage).
+3. **AndVPN UI** — first-run sheet with **Continue anyway** and optional
+   **Open system settings** (Privacy & Security / SmartScreen).
+
+Flip `INTERIM_UNSIGNED_INSTALL` in `src-tauri/src/install_allow.rs` to `false`
+once Apple + Azure signing are always present in release CI — the sheet and
+background clears become no-ops.
+
+Honest limits without paid signing:
+
+- **macOS:** Gatekeeper may block the *first* open before the UI can run
+  (“damaged” / Move to Trash). User uses **Privacy & Security → Open Anyway**
+  (or right-click → Open) once; then AndVPN clears quarantine so later launches
+  are normal.
+- **Windows:** SmartScreen may require **More info → Run anyway** on the
+  unsigned installer once. Publisher stays **Unknown** until Azure/PFX signing.
+- This does **not** permanently bypass Apple notarization or Authenticode.
+
+---
+
+## Windows Authenticode (optional / paid later)
 
 SmartScreen “**Publisher: Unknown**” / “isn’t commonly downloaded” means the
 NSIS `*-setup.exe` was **not Authenticode-signed** with a trusted identity.
@@ -13,8 +44,8 @@ not be used for public GitHub Releases.
 
 ### Preferred: Azure Trusted Signing (Artifact Signing)
 
-CI (`.github/workflows/desktop-release.yml`) signs the NSIS installer when these
-repository secrets exist:
+CI (`.github/workflows/desktop-release.yml`) signs the NSIS installer **when**
+these repository secrets exist (otherwise soft-skips and publishes unsigned):
 
 | Secret | Purpose |
 |---|---|
@@ -29,8 +60,7 @@ repository secrets exist:
 Also grant the app the **Artifact Signing Certificate Profile Signer** role.
 
 `gsu` Azure tokens are for Azure DevOps Git remotes — they are **not** Artifact
-Signing credentials. As of this release, `gsu` profiles (`enochdongbo`,
-`ekddigital`, `hetawk`) have **no** Azure tokens stored.
+Signing credentials.
 
 ### One-time setup for Enoch (Windows)
 
@@ -78,27 +108,28 @@ submission.
 
 ---
 
-## macOS Developer ID + notarization (required for production)
+## macOS Developer ID + notarization (optional / paid later)
 
 Chrome (and Safari) quarantine downloaded DMGs. Without **Developer ID
-Application** signing **and** Apple notarization (stapled ticket), macOS shows:
+Application** signing **and** Apple notarization (stapled ticket), macOS may show:
 
 > **“AndVPN.app is damaged and can’t be opened. You should move it to the Trash.”**
 
-That is unacceptable for non-technical users. Production Mac releases **must**
-be signed, notarized, and stapled. CI **fails the release** (does not publish
-Latest) if these secrets are missing or notarization / `spctl` checks fail.
+**Production goal:** every Mac release is signed, notarized, and stapled so
+users only double-click. Until the paid Apple membership is renewed, CI
+**soft-skips** notarization and publishes unsigned DMGs; the in-app interim
+path above is the supported install UX.
 
 Tauri signs the `.app` with hardened runtime + entitlements, notarizes via
 `notarytool`, staples the ticket, then builds the `.dmg` from the already-signed
 app and notarizes/staples the DMG — packaging does not strip signatures.
 
-### Required GitHub Actions secrets (checklist)
+### Required GitHub Actions secrets (when enabling)
 
 Add these on `enochdongbo/andvpn-desktop` → Settings → Secrets and variables → Actions
 (or via `gh secret set` after `gsu enochdongbo`).
 
-#### 1. Signing certificate (always required)
+#### 1. Signing certificate
 
 | Secret | Value |
 |---|---|
@@ -122,7 +153,7 @@ Create the cert as **Developer ID Application** (Account Holder only) — not Ap
 
 | Secret | Value |
 |---|---|
-| `APPLE_API_KEY` | Key ID (e.f. `AB12CD34EF`) from App Store Connect → Users and Access → Integrations → Team Keys |
+| `APPLE_API_KEY` | Key ID (e.g. `AB12CD34EF`) from App Store Connect → Users and Access → Integrations → Team Keys |
 | `APPLE_API_ISSUER` | Issuer UUID shown above the keys table |
 | `APPLE_API_KEY_P8` | Full contents of the downloaded `.p8` (PEM), **or** base64 of that file |
 
@@ -153,10 +184,10 @@ gh secret set APPLE_APP_SPECIFIC_PASSWORD -R enochdongbo/andvpn-desktop
 ```
 
 After secrets are set, push / re-tag / `workflow_dispatch` the Desktop release workflow.
-The next successful run publishes notarized `AndVPN_<version>_arm64.dmg` and
-`AndVPN_<version>_x64.dmg` that open with **double-click only** after a Chrome download.
+Set `INTERIM_UNSIGNED_INSTALL = false` in `install_allow.rs` on the next release so
+the Continue anyway sheet is removed.
 
-### CI verification (what “green” means)
+### CI verification (when Apple secrets are present)
 
 For each Mac arch the job:
 
@@ -165,18 +196,15 @@ For each Mac arch the job:
 3. Confirms `Authority=Developer ID Application` (rejects ad-hoc)
 4. `xcrun stapler validate` on `.app` and `.dmg`
 5. `spctl --assess` on app + DMG
-6. Re-checks codesign inside the updater `.app.tar.gz` so packaging did not strip signatures
+6. Re-checks codesign inside the updater `.app.tar.gz`
 
-Any failure aborts publish — unsigned Mac builds never become Latest.
+When secrets are **missing**, those Gatekeeper checks are skipped and unsigned
+DMGs still publish.
 
-### Advanced troubleshooting (support only — not the primary install path)
+### Always required (separate from Apple/Azure)
 
-If a user somehow has a quarantined unsigned build from an old release:
+| Secret | Purpose |
+|---|---|
+| `TAURI_SIGNING_PRIVATE_KEY` | Minisign private key for in-app updater artifacts (`.sig` / `latest.json`) |
 
-```bash
-xattr -cr /Applications/AndVPN.app
-```
-
-Or right-click the app → **Open**. Do **not** disable Gatekeeper globally.
-Production path for users is a notarized DMG from the latest GitHub Release —
-no Terminal required.
+Empty Azure/Apple secrets must not block a release; missing updater key still fails validate.
