@@ -318,15 +318,6 @@ jobs:
     env:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-      # Inject Apple env only when secrets are complete — otherwise unsigned interim build.
-      APPLE_CERTIFICATE: ${{ needs.validate.outputs.apple_ready == 'true' && secrets.APPLE_CERTIFICATE || '' }}
-      APPLE_CERTIFICATE_PASSWORD: ${{ needs.validate.outputs.apple_ready == 'true' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
-      APPLE_SIGNING_IDENTITY: ${{ needs.validate.outputs.apple_ready == 'true' && secrets.APPLE_SIGNING_IDENTITY || '' }}
-      APPLE_ID: ${{ needs.validate.outputs.apple_ready == 'true' && secrets.APPLE_ID || '' }}
-      APPLE_TEAM_ID: ${{ needs.validate.outputs.apple_ready == 'true' && secrets.APPLE_TEAM_ID || '' }}
-      APPLE_API_KEY: ${{ needs.validate.outputs.apple_ready == 'true' && secrets.APPLE_API_KEY || '' }}
-      APPLE_API_ISSUER: ${{ needs.validate.outputs.apple_ready == 'true' && secrets.APPLE_API_ISSUER || '' }}
-      APPLE_API_KEY_P8: ${{ needs.validate.outputs.apple_ready == 'true' && secrets.APPLE_API_KEY_P8 || '' }}
       APPLE_READY: ${{ needs.validate.outputs.apple_ready }}
     steps:
       - uses: actions/checkout@v4
@@ -345,9 +336,16 @@ jobs:
 
       - name: Materialize App Store Connect API key (optional path)
         id: api_key
-        if: env.APPLE_READY == 'true' && env.APPLE_API_KEY_P8 != ''
+        if: needs.validate.outputs.apple_ready == 'true'
         shell: bash
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
         run: |
+          if [ -z "$APPLE_API_KEY_P8" ]; then
+            echo "No APPLE_API_KEY_P8 — using Apple ID password notarization path."
+            exit 0
+          fi
           key_path="${RUNNER_TEMP}/AuthKey_${APPLE_API_KEY}.p8"
           printf '%s' "$APPLE_API_KEY_P8" > "$key_path"
           # Support base64-encoded .p8 contents as well as raw PEM.
@@ -357,11 +355,23 @@ jobs:
           chmod 600 "$key_path"
           echo "path=$key_path" >> "$GITHUB_OUTPUT"
 
-      - name: Build macOS app and DMG
+      # Empty APPLE_CERTIFICATE= still makes Tauri attempt PKCS#12 import — omit vars entirely when unsigned.
+      - name: Build Developer ID signed + notarized macOS app and DMG
+        if: needs.validate.outputs.apple_ready == 'true'
         env:
-          # Tauri reads APPLE_PASSWORD; APPLE_APP_SPECIFIC_PASSWORD is a clearer alias.
-          APPLE_PASSWORD: ${{ needs.validate.outputs.apple_ready == 'true' && (secrets.APPLE_PASSWORD || secrets.APPLE_APP_SPECIFIC_PASSWORD) || '' }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD || secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_API_KEY_PATH: ${{ steps.api_key.outputs.path }}
+        run: npm run tauri -- build --target ${{ matrix.target }} --bundles app,dmg
+
+      - name: Build unsigned macOS app and DMG (interim)
+        if: needs.validate.outputs.apple_ready != 'true'
         run: npm run tauri -- build --target ${{ matrix.target }} --bundles app,dmg
 
       - name: Verify codesign, staple, and Gatekeeper assessment
