@@ -88,7 +88,7 @@ describe("profile store", () => {
     const c = cfg("a", ["OPENVPN", "V2RAY"]);
     expect(preferredProtocolEntry(c)?.protocol).toBe("V2RAY");
     expect(profileProbeTarget(c)).toEqual({ host: "h", port: 1 });
-    expect(profileProtoTag(c)).toBe("V2");
+    expect(profileProtoTag(c)).toBe("AND");
     expect(maskHost("vs.andgroupco.com")).toContain("****");
   });
 });

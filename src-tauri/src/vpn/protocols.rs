@@ -129,8 +129,8 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
         // ── macOS (process helpers + one-time admin via osascript) ──
         ("macos", "WIREGUARD") => (
             BackendReadiness::Ready,
-            "wg-quick up/down with one-time administrator approval (osascript); detects wireguard-tools",
-            "wireguard-tools (Homebrew / system)",
+            "bundled wg-quick up/down with one-time administrator approval (osascript); no Homebrew required",
+            "AndVPN WireGuard engine (bundled / app-data / first-connect download / PATH)",
         ),
         ("macos", "OPENVPN") => (
             BackendReadiness::Ready,
@@ -160,8 +160,8 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
         // ── Linux (process helpers + pkexec; no interactive sudo) ─────────
         ("linux", "WIREGUARD") => (
             BackendReadiness::Ready,
-            "wg-quick up/down via pkexec/root (or ANDVPN_ALLOW_ROOTLESS=1); detects wireguard-tools",
-            "wireguard-tools (system)",
+            "bundled wg-quick up/down via pkexec/root (or ANDVPN_ALLOW_ROOTLESS=1); no apt install required",
+            "AndVPN WireGuard engine (bundled / app-data / first-connect download / PATH)",
         ),
         ("linux", "OPENVPN") => (
             BackendReadiness::Ready,

@@ -33,7 +33,7 @@ Signing details for maintainers: [`docs/CODE_SIGNING.md`](docs/CODE_SIGNING.md).
 2. Open the DMG → double-click **Install AndVPN** (until Apple notarization is live — do not open AndVPN.app directly from the disk image).
 3. Install AndVPN places the app in Applications, clears download quarantine there, and launches AndVPN. Tap **Continue anyway** if shown.
 4. If Install AndVPN is blocked once: **Privacy & Security → Open Anyway**, then run Install AndVPN again.
-5. Import your **`.andvpn`** → **Connect**. Defaults to **V2Ray** when the profile includes it (bundled Xray — no Homebrew). **OpenVPN** uses a bundled `openvpn` binary (no separate OpenVPN install). WireGuard / OpenConnect may still need system tools + one admin approval.
+5. Import your **`.andvpn`** → **Connect**. Defaults to **V2Ray** when the profile includes it (bundled Xray — no Homebrew). **OpenVPN** and **WireGuard** use bundled engines (no separate client install). OpenConnect may still need a system binary + one admin approval; SoftEther/IKEv2 stay optional/planned on Mac.
 
 ### End-user install (Linux)
 
@@ -47,7 +47,7 @@ CI builds installers on `v*` tags (or `workflow_dispatch` with a matching tag).
 
 | Protocol | Windows | macOS | Linux |
 |---|---|---|---|
-| **WIREGUARD** | **Ready** | **Ready** (wg-quick + admin) | **Ready** (wg-quick + pkexec) |
+| **WIREGUARD** | **Ready** (bundled) | **Ready** (bundled + admin) | **Ready** (bundled + pkexec) |
 | **OPENVPN** | **Ready** (bundled) | **Ready** (bundled + admin) | **Ready** (bundled + pkexec) |
 | **V2RAY** | **Ready** (bundled Xray) | **Ready** (bundled Xray) | **Ready** (bundled Xray) |
 | **OPENCONNECT** | **Ready** | **Ready** (admin) | **Ready** (pkexec) |

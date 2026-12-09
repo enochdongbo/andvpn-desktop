@@ -2,12 +2,14 @@
 //!
 //! Lookup order (all platforms):
 //! 1. Bundled resources (`$RESOURCE/engines/<name>/…`) — preferred; release CI
-//!    ships OpenVPN + Xray inside the installer/DMG so users need no system VPN apps
+//!    ships OpenVPN + Xray + WireGuard tools inside the installer/DMG so users
+//!    need no system VPN apps for Ready protocols
 //! 2. App-data sidecars (`…/engines/<name>/…`) — first-connect download lands here
 //! 3. System PATH / Program Files (fallback only)
 //!
 //! Users are never told to “install OpenVPN / WireGuard first” when AndVPN can
-//! provide the engine. Size impact (approx.): OpenVPN ~2–6 MB, Xray ~15–25 MB.
+//! provide the engine. Size impact (approx.): OpenVPN ~2–6 MB, Xray ~15–25 MB,
+//! WireGuard tools ~1–3 MB (per-OS ABI; no fat multi-arch packs).
 
 use parking_lot::RwLock;
 use std::fs;
@@ -49,7 +51,7 @@ const XRAY_ZIP_URL: &str =
 const XRAY_ZIP_URL: &str =
     "https://github.com/XTLS/Xray-core/releases/download/v25.3.6/Xray-linux-64.zip";
 
-/// Relocatable OpenVPN sidecar published with AndVPN Desktop releases (macOS).
+/// Relocatable OpenVPN sidecar published with AndVPN Desktop releases.
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 const OPENVPN_SIDECAR_URL: &str = "https://github.com/enochdongbo/andvpn-desktop/releases/latest/download/engine-openvpn-macos-arm64.tar.gz";
 #[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
@@ -58,6 +60,16 @@ const OPENVPN_SIDECAR_URL: &str = "https://github.com/enochdongbo/andvpn-desktop
 const OPENVPN_SIDECAR_URL: &str = "https://github.com/enochdongbo/andvpn-desktop/releases/latest/download/engine-openvpn-linux-arm64.tar.gz";
 #[cfg(all(target_os = "linux", not(target_arch = "aarch64")))]
 const OPENVPN_SIDECAR_URL: &str = "https://github.com/enochdongbo/andvpn-desktop/releases/latest/download/engine-openvpn-linux-x64.tar.gz";
+
+/// Relocatable WireGuard tools (`wg` + `wg-quick`) sidecar published with releases.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const WIREGUARD_SIDECAR_URL: &str = "https://github.com/enochdongbo/andvpn-desktop/releases/latest/download/engine-wireguard-macos-arm64.tar.gz";
+#[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
+const WIREGUARD_SIDECAR_URL: &str = "https://github.com/enochdongbo/andvpn-desktop/releases/latest/download/engine-wireguard-macos-x64.tar.gz";
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+const WIREGUARD_SIDECAR_URL: &str = "https://github.com/enochdongbo/andvpn-desktop/releases/latest/download/engine-wireguard-linux-arm64.tar.gz";
+#[cfg(all(target_os = "linux", not(target_arch = "aarch64")))]
+const WIREGUARD_SIDECAR_URL: &str = "https://github.com/enochdongbo/andvpn-desktop/releases/latest/download/engine-wireguard-linux-x64.tar.gz";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EngineKind {
     WireGuard,
@@ -297,7 +309,7 @@ pub fn find_xray_exe() -> Option<PathBuf> {
     }
 }
 
-/// Resolve WireGuard, downloading into app-data when missing (Windows MSI).
+/// Resolve WireGuard, downloading into app-data when missing.
 pub fn ensure_wireguard() -> Result<PathBuf, String> {
     if let Some(p) = find_wireguard_exe() {
         return Ok(p);
@@ -316,10 +328,17 @@ pub fn ensure_wireguard() -> Result<PathBuf, String> {
     }
     #[cfg(not(windows))]
     {
-        Err(
-            "wg-quick / wireguard not found. Install wireguard-tools (apt/brew), then retry."
-                .into(),
-        )
+        download_and_extract_tar_gz_unix(
+            EngineKind::WireGuard,
+            WIREGUARD_SIDECAR_URL,
+            &["wg-quick", "wg", "wireguard"],
+        )?;
+        find_wireguard_exe().ok_or_else(|| {
+            "WireGuard engine was downloaded but wg-quick was not found under app data. \
+             Place `wg-quick` (and `wg`) under AndVPN’s engines/wireguard folder, or prefer \
+             V2Ray / OpenVPN when your profile includes them."
+                .into()
+        })
     }
 }
 
@@ -544,20 +563,35 @@ fn download_and_extract_tar_gz_unix(
     fs::create_dir_all(&dest_dir).map_err(|e| e.to_string())?;
     let archive = dest_dir.join(format!("{}.tar.gz", kind.dir_name()));
 
-    set_install_note("Downloading AndVPN OpenVPN engine for first use…");
+    let label = kind.display();
+    set_install_note(format!("Downloading AndVPN {label} engine for first use…"));
     download_file(url, &archive).map_err(|e| {
         format!(
-            "{e} AndVPN could not fetch its OpenVPN engine. Prefer V2Ray if available, \
-             or place an `openvpn` binary under {}.",
+            "{e} AndVPN could not fetch its {label} engine. Prefer another Ready protocol \
+             if available, or place the binary under {}.",
             dest_dir.display()
         )
     })?;
 
-    set_install_note("Preparing AndVPN OpenVPN engine…");
+    set_install_note(format!("Preparing AndVPN {label} engine…"));
     extract_archive_unix(&archive, &dest_dir)?;
     chmod_found_bins(&dest_dir, must_contain)?;
+    // wg-quick is a shell script — mark every must_contain name executable when present.
+    for name in must_contain {
+        if let Some(bin) = walk_find(&dest_dir, &[name]) {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                if let Ok(meta) = fs::metadata(&bin) {
+                    let mut perms = meta.permissions();
+                    perms.set_mode(perms.mode() | 0o755);
+                    let _ = fs::set_permissions(&bin, perms);
+                }
+            }
+        }
+    }
     let _ = fs::remove_file(&archive);
-    set_install_note("AndVPN OpenVPN engine ready.");
+    set_install_note(format!("AndVPN {label} engine ready."));
     let _ = kind;
     Ok(())
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.29
+
+- **Profiles proto strip** — badge shows **AND** (AndVPN brand) instead of **V2**; label centered in the strip (flex outer + rotated inner).
+- **Self-contained WireGuard + OpenVPN + Xray** — release CI bundles all three per OS/ABI; Unix WireGuard uses `engines::ensure_wireguard()` (no brew/apt “install wireguard-tools first”).
+- SoftEther/OpenConnect errors no longer tell users to install a third-party GUI first; prefer Ready bundled protocols.
+- Includes CI Node 24 Actions bump (`207c744`).
+- Carries 0.1.28 OpenVPN/Xray self-contained path + Install AndVPN DMG flow.
+
 ## 0.1.28
 
 - **Self-contained OpenVPN + Xray** — macOS/Windows/Linux release builds bundle OpenVPN and Xray inside the app (no Homebrew/apt “install OpenVPN first”). Unix connect uses `engines::ensure_openvpn()` (bundle → app-data download → PATH).

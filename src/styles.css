@@ -1603,20 +1603,27 @@ html[data-theme="light"] .icon-btn svg {
 }
 
 .profile-proto {
-  display: grid;
-  place-items: center;
+  /* Outer strip: center the label in both axes (writing-mode lives on the child). */
+  display: flex;
+  align-items: center;
+  justify-content: center;
   align-self: stretch;
   width: 26px;
   border-radius: 6px;
   background: rgba(37, 99, 235, 0.22);
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.profile-proto-label {
   color: #bfdbfe;
   font-size: 0.58rem;
   font-weight: 800;
   letter-spacing: 0.04em;
+  line-height: 1;
+  white-space: nowrap;
   writing-mode: vertical-rl;
   transform: rotate(180deg);
-  line-height: 1;
-  padding: 3px 0;
 }
 
 .profile-body {

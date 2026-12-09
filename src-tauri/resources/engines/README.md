@@ -1,8 +1,8 @@
 # Portable VPN engines
 
-Release CI populates `src-tauri/engines/{openvpn,xray}/` before packaging so
-installers/DMGs are **self-contained**. Users must **not** install OpenVPN,
-WireGuard GUI, or Xray separately.
+Release CI populates `src-tauri/engines/{openvpn,xray,wireguard}/` before
+packaging so installers/DMGs are **self-contained**. Users must **not** install
+OpenVPN, WireGuard GUI, or Xray separately for Ready protocols.
 
 Scripts:
 
@@ -12,7 +12,7 @@ Scripts:
 
 ## Lookup order
 
-1. **Bundled** — `engines/openvpn`, `engines/xray` inside the app resources
+1. **Bundled** — `engines/openvpn`, `engines/xray`, `engines/wireguard` inside the app resources
 2. **App data** — first-connect sidecar download if a binary was stripped/missing
 3. **System PATH** — last resort only
 

@@ -1,7 +1,7 @@
 #!/bin/bash
-# Bundle Xray + relocatable OpenVPN into src-tauri/engines/ for the macOS DMG.
-# Usage: bundle-engines.sh [arm64|x64]
-# Requires: curl, unzip, brew (openvpn + dylibbundler).
+# Bundle Xray + relocatable OpenVPN + WireGuard tools into src-tauri/engines/
+# for the macOS DMG. Usage: bundle-engines.sh [arm64|x64]
+# Requires: curl, unzip, brew (openvpn, wireguard-tools, dylibbundler).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -32,8 +32,9 @@ esac
 ENGINES="${ROOT}/src-tauri/engines"
 XRAY_DST="${ENGINES}/xray"
 OVPN_DST="${ENGINES}/openvpn"
+WG_DST="${ENGINES}/wireguard"
 TMP="${TMPDIR:-/tmp}/andvpn-bundle-engines-$$"
-mkdir -p "$XRAY_DST" "$OVPN_DST" "$TMP"
+mkdir -p "$XRAY_DST" "$OVPN_DST" "$WG_DST" "$TMP"
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
 
@@ -50,13 +51,14 @@ cp "$XRAY_BIN" "${XRAY_DST}/xray"
 chmod 755 "${XRAY_DST}/xray"
 echo "Bundled ${XRAY_DST}/xray ($(wc -c < "${XRAY_DST}/xray" | tr -d ' ') bytes)"
 
-echo "== Bundling OpenVPN via Homebrew (${ARCH}) =="
 if ! command -v brew >/dev/null 2>&1; then
-  echo "error: Homebrew is required to bundle OpenVPN on macOS CI" >&2
+  echo "error: Homebrew is required to bundle OpenVPN/WireGuard on macOS CI" >&2
   exit 1
 fi
-brew list openvpn >/dev/null 2>&1 || brew install openvpn
 brew list dylibbundler >/dev/null 2>&1 || brew install dylibbundler
+
+echo "== Bundling OpenVPN via Homebrew (${ARCH}) =="
+brew list openvpn >/dev/null 2>&1 || brew install openvpn
 
 OVPN_SRC="$(brew --prefix openvpn)/sbin/openvpn"
 if [ ! -x "$OVPN_SRC" ]; then
@@ -91,4 +93,42 @@ fi
 
 echo "Bundled ${OVPN_DST}/openvpn ($(wc -c < "${OVPN_DST}/openvpn" | tr -d ' ') bytes)"
 echo "OpenVPN libs: $(find "${OVPN_DST}/lib" -type f 2>/dev/null | wc -l | tr -d ' ') files"
+
+echo "== Bundling WireGuard tools via Homebrew (${ARCH}) =="
+brew list wireguard-tools >/dev/null 2>&1 || brew install wireguard-tools
+
+WG_PREFIX="$(brew --prefix wireguard-tools)"
+WG_BIN="$(command -v wg || true)"
+WG_QUICK="$(command -v wg-quick || true)"
+# Prefer brew cellar paths when PATH resolution is ambiguous on CI.
+[ -x "${WG_PREFIX}/bin/wg" ] && WG_BIN="${WG_PREFIX}/bin/wg"
+[ -x "${WG_PREFIX}/bin/wg-quick" ] && WG_QUICK="${WG_PREFIX}/bin/wg-quick"
+if [ ! -x "$WG_BIN" ] || [ ! -x "$WG_QUICK" ]; then
+  echo "error: wg / wg-quick missing after brew install wireguard-tools" >&2
+  exit 1
+fi
+
+rm -rf "${WG_DST:?}/"*
+cp "$WG_BIN" "${WG_DST}/wg"
+cp "$WG_QUICK" "${WG_DST}/wg-quick"
+chmod 755 "${WG_DST}/wg" "${WG_DST}/wg-quick"
+
+# Relocate any dylibs for `wg` (wg-quick is a shell script).
+if file "${WG_DST}/wg" | grep -qi 'Mach-O'; then
+  dylibbundler \
+    -od -b \
+    -x "${WG_DST}/wg" \
+    -d "${WG_DST}/lib" \
+    -p "@executable_path/lib/" || true
+fi
+
+if [ ! -x "${WG_DST}/wg" ] || [ ! -x "${WG_DST}/wg-quick" ]; then
+  echo "error: bundled WireGuard tools missing" >&2
+  exit 1
+fi
+if ! "${WG_DST}/wg" version >/dev/null 2>&1 && ! "${WG_DST}/wg" help >/dev/null 2>&1; then
+  echo "warning: bundled wg did not respond to version/help (continuing)"
+fi
+
+echo "Bundled ${WG_DST}/wg + wg-quick"
 echo "Done. Engines ready under ${ENGINES}"

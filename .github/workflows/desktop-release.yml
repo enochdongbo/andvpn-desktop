@@ -162,12 +162,13 @@ jobs:
 
       - run: npm ci
 
-      - name: Bundle Xray + OpenVPN engines (self-contained)
+      - name: Bundle Xray + OpenVPN + WireGuard engines (self-contained)
         shell: pwsh
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts/windows/bundle-engines.ps1
           if (-not (Test-Path 'src-tauri/engines/xray/xray.exe')) { throw 'xray.exe missing after bundle' }
           if (-not (Test-Path 'src-tauri/engines/openvpn/openvpn.exe')) { throw 'openvpn.exe missing after bundle' }
+          if (-not (Test-Path 'src-tauri/engines/wireguard/wireguard.exe')) { throw 'wireguard.exe missing after bundle' }
 
       - name: Build NSIS installer
         run: npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis
@@ -326,7 +327,7 @@ jobs:
 
       - run: npm ci
 
-      - name: Bundle Xray + OpenVPN engines (self-contained)
+      - name: Bundle Xray + OpenVPN + WireGuard engines (self-contained)
         shell: bash
         run: |
           set -euo pipefail
@@ -334,9 +335,12 @@ jobs:
           bash scripts/macos/bundle-engines.sh "${{ matrix.arch }}"
           test -x src-tauri/engines/xray/xray
           test -x src-tauri/engines/openvpn/openvpn
+          test -x src-tauri/engines/wireguard/wg-quick
+          test -x src-tauri/engines/wireguard/wg
           mkdir -p release-engines
           tar -czf "release-engines/engine-openvpn-macos-${{ matrix.arch }}.tar.gz" -C src-tauri/engines/openvpn .
           tar -czf "release-engines/engine-xray-macos-${{ matrix.arch }}.tar.gz" -C src-tauri/engines/xray .
+          tar -czf "release-engines/engine-wireguard-macos-${{ matrix.arch }}.tar.gz" -C src-tauri/engines/wireguard .
           ls -la release-engines
 
       - name: Materialize App Store Connect API key (optional path)
@@ -521,7 +525,7 @@ jobs:
 
       - run: npm ci
 
-      - name: Bundle Xray + OpenVPN engines (self-contained)
+      - name: Bundle Xray + OpenVPN + WireGuard engines (self-contained)
         shell: bash
         run: |
           set -euo pipefail
@@ -531,9 +535,12 @@ jobs:
           bash scripts/linux/bundle-engines.sh
           test -x src-tauri/engines/xray/xray
           test -x src-tauri/engines/openvpn/openvpn
+          test -x src-tauri/engines/wireguard/wg-quick
+          test -x src-tauri/engines/wireguard/wg
           mkdir -p release-engines
           tar -czf release-engines/engine-openvpn-linux-x64.tar.gz -C src-tauri/engines/openvpn .
           tar -czf release-engines/engine-xray-linux-x64.tar.gz -C src-tauri/engines/xray .
+          tar -czf release-engines/engine-wireguard-linux-x64.tar.gz -C src-tauri/engines/wireguard .
 
       - name: Build signed updater bundle and installers
         run: npm run tauri -- build --target x86_64-unknown-linux-gnu --bundles appimage,deb

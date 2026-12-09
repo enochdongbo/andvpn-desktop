@@ -63,13 +63,13 @@ pub enum BackendError {
     )]
     XrayMissing,
     #[error(
-        "SoftEther VPN Client (vpncmd.exe) was not found. Install SoftEther VPN Client for \
-         Windows, then retry."
+        "AndVPN could not find SoftEther (vpncmd). SoftEther remains an optional advanced \
+         backend — place vpncmd under AndVPN engines or use WireGuard / OpenVPN / V2Ray."
     )]
     SoftEtherMissing,
     #[error(
-        "OpenConnect (openconnect.exe) was not found. Install openconnect for Windows \
-         (CLI, not only the GUI), then retry."
+        "AndVPN could not find OpenConnect. Prefer WireGuard / OpenVPN / V2Ray when your \
+         profile includes them, or place `openconnect` under AndVPN engines / PATH."
     )]
     OpenConnectMissing,
     #[error("Config payload is empty.")]

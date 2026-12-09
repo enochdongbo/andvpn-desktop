@@ -206,10 +206,10 @@ pub struct UnixWireGuardBackend;
 
 impl VpnBackend for UnixWireGuardBackend {
     fn connect(&self, params: &ConnectParams) -> Result<TunnelSession, BackendError> {
-        let exe = detect_engines().wg_quick.ok_or_else(|| {
-            BackendError::message(
-                "wg-quick not found. Install wireguard-tools (apt/brew), then retry.",
-            )
+        // Prefer bundled / app-data WireGuard tools (release CI ships them). Never
+        // require a separate brew/apt wireguard-tools install for end users.
+        let exe = engines::ensure_wireguard().map_err(|e| {
+            BackendError::message(format!("{e} ({})", BackendError::WireGuardMissing))
         })?;
         let trimmed = params.config.trim();
         if trimmed.is_empty() {
@@ -225,11 +225,25 @@ impl VpnBackend for UnixWireGuardBackend {
         let path = dir.join(format!("{name}.conf"));
         fs::write(&path, trimmed).map_err(|e| BackendError::message(e.to_string()))?;
 
-        let script = format!(
-            "{} up {}",
-            shell_quote(&exe.display().to_string()),
-            shell_quote(&path.display().to_string())
-        );
+        // Ensure bundled `wg` is on PATH for wg-quick (sibling of wg-quick).
+        let path_prefix = exe
+            .parent()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        let script = if path_prefix.is_empty() {
+            format!(
+                "{} up {}",
+                shell_quote(&exe.display().to_string()),
+                shell_quote(&path.display().to_string())
+            )
+        } else {
+            format!(
+                "PATH={}:\"$PATH\" {} up {}",
+                shell_quote(&path_prefix),
+                shell_quote(&exe.display().to_string()),
+                shell_quote(&path.display().to_string())
+            )
+        };
         if let Err(e) = run_privileged_shell(&script) {
             let _ = fs::remove_file(&path);
             return Err(e);
@@ -247,18 +261,31 @@ impl VpnBackend for UnixWireGuardBackend {
     }
 
     fn disconnect(&self, session: &TunnelSession) -> Result<(), BackendError> {
-        let exe = detect_engines()
-            .wg_quick
-            .ok_or_else(|| BackendError::message("wg-quick not found for disconnect."))?;
+        let exe = engines::ensure_wireguard().map_err(|e| {
+            BackendError::message(format!("{e} ({})", BackendError::WireGuardMissing))
+        })?;
         let path = session
             .config_path
             .as_deref()
             .ok_or_else(|| BackendError::message("No wg-quick config path in session."))?;
-        let script = format!(
-            "{} down {}",
-            shell_quote(&exe.display().to_string()),
-            shell_quote(path)
-        );
+        let path_prefix = exe
+            .parent()
+            .map(|p| p.display().to_string())
+            .unwrap_or_default();
+        let script = if path_prefix.is_empty() {
+            format!(
+                "{} down {}",
+                shell_quote(&exe.display().to_string()),
+                shell_quote(path)
+            )
+        } else {
+            format!(
+                "PATH={}:\"$PATH\" {} down {}",
+                shell_quote(&path_prefix),
+                shell_quote(&exe.display().to_string()),
+                shell_quote(path)
+            )
+        };
         let result = run_privileged_shell(&script);
         let _ = fs::remove_file(path);
         result.map(|_| ())
@@ -389,9 +416,7 @@ pub struct UnixOpenConnectBackend;
 impl VpnBackend for UnixOpenConnectBackend {
     fn connect(&self, params: &ConnectParams) -> Result<TunnelSession, BackendError> {
         let exe = detect_engines().openconnect.ok_or_else(|| {
-            BackendError::message(
-                "openconnect not found on PATH. Install openconnect (system/brew).",
-            )
+            BackendError::message(format!("{}", BackendError::OpenConnectMissing))
         })?;
         if params.config.trim().is_empty() {
             return Err(BackendError::EmptyConfig);

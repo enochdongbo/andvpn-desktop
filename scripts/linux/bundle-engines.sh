@@ -1,5 +1,5 @@
 #!/bin/bash
-# Bundle Xray (+ optional OpenVPN) into src-tauri/engines/ for Linux packages.
+# Bundle Xray + OpenVPN + WireGuard tools into src-tauri/engines/ for Linux packages.
 # Usage: bundle-engines.sh
 set -euo pipefail
 
@@ -7,8 +7,9 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 ENGINES="${ROOT}/src-tauri/engines"
 XRAY_DST="${ENGINES}/xray"
 OVPN_DST="${ENGINES}/openvpn"
+WG_DST="${ENGINES}/wireguard"
 TMP="${TMPDIR:-/tmp}/andvpn-bundle-engines-$$"
-mkdir -p "$XRAY_DST" "$OVPN_DST" "$TMP"
+mkdir -p "$XRAY_DST" "$OVPN_DST" "$WG_DST" "$TMP"
 cleanup() { rm -rf "$TMP"; }
 trap cleanup EXIT
 
@@ -43,4 +44,19 @@ if ! ldd "${OVPN_DST}/openvpn" >/dev/null 2>&1; then
   echo "warning: ldd could not resolve openvpn deps (cross/CI quirk); continuing"
 fi
 echo "Bundled ${OVPN_DST}/openvpn"
+
+echo "== Bundling WireGuard tools (apt package extract) =="
+apt-get download wireguard-tools >/dev/null
+WG_DEB="$(ls -1 wireguard-tools_*.deb | head -n1)"
+dpkg-deb -x "$WG_DEB" "${TMP}/wg-root"
+WG_BIN="$(find "${TMP}/wg-root" -type f -name wg | head -n1)"
+WG_QUICK="$(find "${TMP}/wg-root" -type f -name wg-quick | head -n1)"
+if [ -z "$WG_BIN" ] || [ -z "$WG_QUICK" ]; then
+  echo "error: wg / wg-quick missing from ${WG_DEB}" >&2
+  exit 1
+fi
+cp "$WG_BIN" "${WG_DST}/wg"
+cp "$WG_QUICK" "${WG_DST}/wg-quick"
+chmod 755 "${WG_DST}/wg" "${WG_DST}/wg-quick"
+echo "Bundled ${WG_DST}/wg + wg-quick"
 echo "Done."

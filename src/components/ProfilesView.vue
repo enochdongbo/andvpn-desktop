@@ -237,7 +237,9 @@ const localCount = computed(() => props.profiles.length);
           :aria-label="`${t('profiles.use')}: ${cfg.deviceName || cfg.deviceId}`"
           @click="emit('select', cfg.deviceId)"
         >
-          <span class="profile-proto" aria-hidden="true">{{ profileProtoTag(cfg) }}</span>
+          <span class="profile-proto" aria-hidden="true">
+            <span class="profile-proto-label">{{ profileProtoTag(cfg) }}</span>
+          </span>
           <span class="profile-body">
             <template v-if="editingId === cfg.deviceId">
               <span class="profile-rename-row" @click.stop>

@@ -86,7 +86,8 @@ export function profileProtoTag(cfg: AndVpnConfig): string {
     case "SOFTETHER":
       return "SE";
     case "V2RAY":
-      return "V2";
+      // Brand chrome, not V2Ray/Xray — short AndVPN mark in the proto strip.
+      return "AND";
     default:
       return (id || "?").slice(0, 4);
   }
