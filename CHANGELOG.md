@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.16
+
+- **OpenVPN security model (Windows)** — production path remains profile remotes + TCP `9443` (never nginx `:443`); reuse an already-listening localhost forward when present. Optional TCP-over-SSH assist is **off by default**, requires explicit `enabled` + `sshHost` in `%LOCALAPPDATA%\AndVPN\openvpn-ssh-fallback.json` (or env), validates host/IP, binds localhost only, never hardcodes personal jump hosts or keys, and never auto-discovers `~/.ssh/config`. Networks that block OpenVPN should use **V2Ray**.
+
 ## 0.1.15
 
 - **Production macOS + Linux tunnels** — WireGuard, OpenVPN, OpenConnect, and V2Ray connect/disconnect for real (no preview gates). macOS elevates once via `osascript`; Linux via `pkexec` (never interactive `sudo`).

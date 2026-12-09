@@ -1,9 +1,19 @@
 //! Windows OpenVPN tunnel via **AndVPN Helper** + bundled/app-data engine.
 //! Never elevates `openvpn.exe` directly (no OpenVPN-branded UAC).
+//!
+//! # Production path (all subscribers)
+//! Profile remotes in authored order, then TCP `9443` last-resort (never nginx `:443`).
+//! Prefer `ovpn-dco`, fall back to `--disable-dco` (TAP). If a localhost TCP forward is
+//! already listening, prepend it. On networks that block OpenVPN entirely, use **V2Ray**.
+//!
+//! # Optional TCP-over-SSH (advanced)
+//! Disabled by default. See `windows_ovpn_ssh` — requires explicit user config; never
+//! auto-discovers personal SSH hosts or starts tunnels silently.
 
 use super::windows_common::{
     elevated_taskkill, path_from_env, process_alive, quote_arg, start_elevated_pid_cancellable,
 };
+use super::windows_ovpn_ssh::{ensure_openvpn_ssh_forward, stop_owned_ssh_forward};
 use super::{BackendError, ConnectParams, TunnelSession, VpnBackend};
 use crate::vpn::cleanup::cleanup_owned_orphans;
 use crate::vpn::engines;
@@ -17,6 +27,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 /// Profile remotes first, then optional TCP fallbacks; 60s surfaces unreachable errors cleanly.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(60);
 const READY_MARKER: &str = "Initialization Sequence Completed";
+/// Profile `mute 20` can suppress the ready marker; these are equally conclusive.
+const READY_MARKERS_EXTRA: &[&str] = &[
+    "test routes: ",
+    "route addition via ipapi [adaptive] succeeded",
+    "createipforwardentry succeeded",
+    "initialization sequence completed",
+];
 /// Per-remote poll budget so UDP + TCP fallbacks fit inside CONNECT_TIMEOUT.
 const REMOTE_CONNECT_TIMEOUT_SECS: u32 = 8;
 /// Local SSH/TCP forwards used by some OpenVPN Connect profiles (e.g. 127.0.0.1:19443).
@@ -42,8 +59,17 @@ impl VpnBackend for WindowsOpenVpnBackend {
         let exe = engines::ensure_openvpn().map_err(|e| {
             BackendError::message(format!("{e} ({})", BackendError::OpenVpnMissing))
         })?;
+
+        // Optional SSH assist (off by default) or reuse an existing localhost forward.
+        let ssh_note = ensure_openvpn_ssh_forward(&params.config, cancel)?;
+        if cancel.load(Ordering::SeqCst) {
+            stop_owned_ssh_forward();
+            return Err(BackendError::Cancelled);
+        }
+
         let profile = prepare_openvpn_config(&params.config)?;
         if cancel.load(Ordering::SeqCst) {
+            stop_owned_ssh_forward();
             return Err(BackendError::Cancelled);
         }
 
@@ -56,7 +82,8 @@ impl VpnBackend for WindowsOpenVpnBackend {
 
         // Prefer native DCO first (fast static interface setup, avoids TAP DHCP stalls),
         // and fall back automatically to `--disable-dco` (TAP) if DCO driver init fails.
-        match attempt_openvpn(&exe, &cwd, &dir, &profile, false, overall_deadline, cancel) {
+        let result = match attempt_openvpn(&exe, &cwd, &dir, &profile, false, overall_deadline, cancel)
+        {
             Err(AttemptError::DcoDriverFallback)
                 if overall_deadline.saturating_duration_since(Instant::now())
                     >= Duration::from_secs(10)
@@ -75,6 +102,22 @@ impl VpnBackend for WindowsOpenVpnBackend {
                 "AndVPN could not initialize a Windows OpenVPN tunnel adapter.",
             )),
             Err(AttemptError::Terminal(err)) => Err(err),
+        };
+
+        match result {
+            Ok(mut session) => {
+                if let Some(note) = ssh_note {
+                    if !session.message.is_empty() {
+                        session.message.push(' ');
+                    }
+                    session.message.push_str(&note);
+                }
+                Ok(session)
+            }
+            Err(err) => {
+                stop_owned_ssh_forward();
+                Err(err)
+            }
         }
     }
 
@@ -94,6 +137,7 @@ impl VpnBackend for WindowsOpenVpnBackend {
         if let Some(path) = session.log_path.as_deref() {
             let _ = fs::remove_file(path);
         }
+        stop_owned_ssh_forward();
         cleanup_owned_orphans();
         Ok(())
     }
@@ -123,8 +167,9 @@ fn attempt_openvpn(
     let _ = fs::write(&log_path, "");
 
     let dco_flag = if disable_dco { " --disable-dco" } else { "" };
+    // --mute 0 overrides profile mute so readiness markers stay visible in the log.
     let args = format!(
-        "--config {} --log {} --verb 3{dco_flag} --connect-timeout {REMOTE_CONNECT_TIMEOUT_SECS} --server-poll-timeout {REMOTE_CONNECT_TIMEOUT_SECS} --connect-retry 2 5",
+        "--config {} --log {} --verb 3 --mute 0{dco_flag} --connect-timeout {REMOTE_CONNECT_TIMEOUT_SECS} --server-poll-timeout {REMOTE_CONNECT_TIMEOUT_SECS} --connect-retry 2 5",
         quote_arg(&config_path.display().to_string()),
         quote_arg(&log_path.display().to_string())
     );
@@ -181,10 +226,8 @@ fn attempt_openvpn(
         }
 
         let log = read_log(&log_path);
-        if log
-            .to_ascii_lowercase()
-            .contains(&READY_MARKER.to_ascii_lowercase())
-        {
+        if openvpn_log_shows_ready(&log) {
+
             if cancel.load(Ordering::SeqCst) {
                 let _ = elevated_taskkill(pid);
                 cleanup_files(&config_path, &log_path);
@@ -317,10 +360,15 @@ fn rewrite_remotes_profile_first(profile: &str, host: &str) -> String {
     out.push('\n');
 
     if let Some(port) = detect_local_tcp_forward() {
+        // Force TCP when a local forward is live (standalone 002-tcp-via-ssh parity).
+        out = force_proto_tcp(out);
         out.push_str(&format!(
             "\n# AndVPN: local TCP forward detected (OpenVPN Connect SSH-tunnel parity)\n\
              remote 127.0.0.1 {port} tcp-client\n"
         ));
+        // Prefer the forward only — blocked UDP remotes waste the connect budget
+        // and can leave a working TCP session after a soft reset.
+        return out;
     }
 
     out.push_str("\n# AndVPN: profile remotes first (standalone client parity)\n");
@@ -343,6 +391,27 @@ fn rewrite_remotes_profile_first(profile: &str, host: &str) -> String {
     out
 }
 
+fn force_proto_tcp(profile: String) -> String {
+    let mut out = String::with_capacity(profile.len() + 16);
+    let mut replaced = false;
+    for line in profile.lines() {
+        let trimmed = line.split('#').next().unwrap_or("").trim();
+        if trimmed.to_ascii_lowercase().starts_with("proto ") {
+            if !replaced {
+                out.push_str("proto tcp\n");
+                replaced = true;
+            }
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    if !replaced {
+        out.push_str("proto tcp\n");
+    }
+    out
+}
+
 fn ends_with_tcp_proto(lower_remote_line: &str) -> bool {
     lower_remote_line
         .split_whitespace()
@@ -362,6 +431,24 @@ fn detect_local_tcp_forward() -> Option<u16> {
         }
     }
     None
+}
+
+fn openvpn_log_shows_ready(log: &str) -> bool {
+    let lower = log.to_ascii_lowercase();
+    if lower.contains(&READY_MARKER.to_ascii_lowercase()) {
+        return true;
+    }
+    // Mute-suppressed ready marker: require PUSH_REPLY plus a successful route/ifconfig step.
+    let pushed = lower.contains("push_reply") || lower.contains("push: received control message");
+    if !pushed {
+        return false;
+    }
+    let route_ok = READY_MARKERS_EXTRA
+        .iter()
+        .any(|m| lower.contains(&m.to_ascii_lowercase()));
+    let ifconfig_ok =
+        lower.contains("ifconfig") && (lower.contains("netsh:") || lower.contains("do_ifconfig"));
+    route_ok || ifconfig_ok
 }
 
 fn preserve_failure_artifacts(config_path: &Path, log_path: &Path, log: &str) {
@@ -435,13 +522,15 @@ fn summarize_timeout(log: &str) -> String {
 
     if saw_udp_poll && (saw_tcp_fail || saw_tcp_dead_handshake) {
         return " UDP and TCP OpenVPN remotes were unreachable from this network \
-                (UDP often blocked; TCP 9443 may be filtered). Try again or switch to V2Ray. \
+                (UDP often blocked; TCP 9443 may be filtered). Switch to V2Ray, \
+                or (advanced) enable optional SSH assist in \
+                %LOCALAPPDATA%\\AndVPN\\openvpn-ssh-fallback.json. \
                 Diagnostics: %LOCALAPPDATA%\\AndVPN\\OpenVPN\\last-failure.log"
             .into();
     }
     if saw_udp_poll && !lower.contains("attempting to establish tcp") {
         return " OpenVPN UDP remotes timed out (UDP may be blocked). \
-                Try again or switch to V2Ray. \
+                TCP 9443 is tried automatically; if it also fails, switch to V2Ray. \
                 Diagnostics: %LOCALAPPDATA%\\AndVPN\\OpenVPN\\last-failure.log"
             .into();
     }
@@ -454,7 +543,7 @@ fn summarize_timeout(log: &str) -> String {
         || lower.contains("preserving recently used remote address")
     {
         return " Could not reach the VPN server (network or protocol blocked). \
-                Try again or switch to V2Ray. \
+                Prefer V2Ray on filtered networks. \
                 Diagnostics: %LOCALAPPDATA%\\AndVPN\\OpenVPN\\last-failure.log"
             .into();
     }

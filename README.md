@@ -59,6 +59,7 @@ On Connect, open the **Protocol** chip (chevron) to pick any protocol present in
 - macOS DMGs may be unsigned / not notarized without Apple Developer ID secrets.
 - IKEv2 and SoftEther are Windows-ready; macOS/Linux remain planned.
 - V2Ray applies a best-effort system HTTP proxy; some desktop environments may need manual proxy settings.
+- **OpenVPN on filtered Wi‑Fi** — AndVPN tries profile UDP remotes, then TCP `9443`. If both are blocked, switch to **V2Ray** (supported product path). Optional TCP-over-SSH is advanced and **disabled by default**; enable only via an explicit `%LOCALAPPDATA%\AndVPN\openvpn-ssh-fallback.json` (`enabled` + `sshHost`) — never ships personal keys/hosts and never starts SSH silently.
 
 ## Data usage
 
