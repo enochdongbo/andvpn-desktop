@@ -61,10 +61,21 @@ fi
 /usr/bin/xattr -cr "${DEST}" >/dev/null 2>&1 || true
 /usr/bin/xattr -dr com.apple.quarantine "${DEST}" >/dev/null 2>&1 || true
 
+# Register with Launch Services so Spotlight (Cmd+Space) and Finder .andvpn
+# icons pick up CFBundleName / document types for both arm64 and x64 installs.
+LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+if [ -x "${LSREGISTER}" ]; then
+  "${LSREGISTER}" -f "${DEST}" >/dev/null 2>&1 || true
+fi
+# Nudge Spotlight to index /Applications/AndVPN.app
+/usr/bin/mdimport "${DEST}" >/dev/null 2>&1 || true
+
 # Launch the installed app (not the DMG copy).
 /usr/bin/open "${DEST}"
 
 dialog "AndVPN is installed in Applications and opening now.
+
+Spotlight: press Cmd+Space and type AndVPN (may take a few seconds after install).
 
 If macOS still shows a warning, open System Settings → Privacy & Security → Open Anyway for AndVPN, then tap Continue anyway in AndVPN.
 

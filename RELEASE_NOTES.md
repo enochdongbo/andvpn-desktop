@@ -1,24 +1,27 @@
-## AndVPN Desktop 0.1.31
+## AndVPN Desktop 0.1.32
 
 **Production — Windows / macOS / Linux**
 
-### Updater + Settings polish
+### Mac product fixes
 
-- Clearer in-app update errors when the Latest release feed is still publishing (`latest.json` missing).
-- Settings **Privileges** copy is OS-specific (macOS no longer leads with Windows Helper wording).
-- Release workflow marks **Latest** only when Publish uploads assets (incl. `latest.json`).
+- **`.andvpn` Finder icon** — branded shield document icon (AndVPNDocIcon) for arm64 + x64; UTI aligned with iOS/macOS app.
+- **Menu bar** — Connect / Disconnect / Show / Quit near battery/Wi‑Fi.
+- **Spotlight** — after **Install AndVPN**, Cmd+Space finds AndVPN in `/Applications` (`lsregister` + CFBundleName).
+- **Live traffic** — Connect shows duration, RX/TX rates, session/today totals on Mac (Darwin netstat + Xray stats).
+- **Share sheet** — Copy URI / Copy AndVPN JSON / Copy v2ray json accurately by protocol.
+- **OpenVPN** — bundled engine path (no Homebrew); better logs and TUN discovery.
 
-### Also in this line
+### Also
 
-- **0.1.30:** Mac bottom-nav stretch fix (Overlay grid/`1fr` tab bar) + traffic-light chrome.
-- **0.1.29:** AND proto badge + self-contained WireGuard/OpenVPN/Xray; Node 24 Actions.
-- **0.1.28:** Self-contained OpenVPN + Xray; Mac openvpn-not-found fix.
+- Auto update marquee (launch / periodic / resume) when a newer release is available.
+- Carries 0.1.31 updater feed UX + OS-specific privileges copy.
 
 ### Install
 
-- **Windows:** `AndVPN_0.1.31_x64-setup.exe`
-- **macOS:** `AndVPN_0.1.31_arm64.dmg` / `_x64.dmg` → **Install AndVPN**
-- **Linux:** `AndVPN_0.1.31_x64.deb` or AppImage
+- **Windows:** `AndVPN_0.1.32_x64-setup.exe`
+- **macOS:** open the DMG → **Install AndVPN** (not AndVPN.app from the disk image) → `/Applications/AndVPN.app`
+  - Then Spotlight: **Cmd+Space** → type `AndVPN`
+- **Linux:** `AndVPN_0.1.32_x64.deb` or AppImage
 
 ### Maintainers
 

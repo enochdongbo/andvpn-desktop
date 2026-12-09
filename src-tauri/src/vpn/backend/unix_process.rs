@@ -5,10 +5,13 @@
 //! — never interactive `sudo` from the GUI (would hang). V2Ray/Xray runs as a
 //! user-local proxy and does not require elevation.
 
-use super::{is_wireguard_config, BackendError, ConnectParams, TunnelSession, VpnBackend};
+use super::{
+    is_wireguard_config, BackendError, ConnectParams, TunnelSession, VpnBackend, XrayStatsApi,
+};
 use crate::vpn::engines;
 use crate::vpn::xray_config::{
-    prepare_xray_config_with_ports, DEFAULT_HTTP_PORT, DEFAULT_SOCKS_PORT,
+    prepare_xray_config_with_ports, supports_xray_stats_api, DEFAULT_HTTP_PORT, DEFAULT_SOCKS_PORT,
+    DEFAULT_STATS_API_PORT,
 };
 use std::fs;
 use std::net::{SocketAddr, TcpStream};
@@ -306,17 +309,9 @@ impl VpnBackend for UnixOpenVpnBackend {
                 BackendError::OpenVpnMissing
             ))
         })?;
+        ensure_unix_executable(&exe);
         if params.config.trim().is_empty() {
             return Err(BackendError::EmptyConfig);
-        }
-        if !params
-            .config
-            .to_ascii_lowercase()
-            .lines()
-            .any(|l| l.trim().starts_with("remote "))
-            && !params.config.to_ascii_lowercase().contains("remote ")
-        {
-            // Soft check — still allow profiles that use connection blocks.
         }
 
         let dir = session_dir()?;
@@ -327,17 +322,26 @@ impl VpnBackend for UnixOpenVpnBackend {
         fs::write(&config_path, params.config.trim())
             .map_err(|e| BackendError::message(e.to_string()))?;
 
-        // Launch under privileges, write PID, return immediately.
+        // Run from the OpenVPN directory so @executable_path/lib dylibs resolve
+        // (Homebrew-relocated bundle via dylibbundler). --mute 0 keeps readiness
+        // markers visible even when the profile sets mute.
+        let ovpn_dir = exe
+            .parent()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| ".".into());
         let script = format!(
-            "{} --config {} --log {} --writepid {} --verb 3 --daemon andvpn-ovpn; \
-             sleep 0.2; cat {}",
-            shell_quote(&exe.display().to_string()),
-            shell_quote(&config_path.display().to_string()),
-            shell_quote(&log_path.display().to_string()),
-            shell_quote(&pid_path.display().to_string()),
-            shell_quote(&pid_path.display().to_string()),
+            "cd {dir} && chmod +x {bin} 2>/dev/null || true; \
+             {bin} --config {cfg} --log {log} --writepid {pid} --verb 3 --mute 0 \
+             --script-security 2 --daemon andvpn-ovpn; \
+             sleep 0.4; cat {pid}",
+            dir = shell_quote(&ovpn_dir),
+            bin = shell_quote(&exe.display().to_string()),
+            cfg = shell_quote(&config_path.display().to_string()),
+            log = shell_quote(&log_path.display().to_string()),
+            pid = shell_quote(&pid_path.display().to_string()),
         );
         let pid_raw = run_privileged_shell(&script).map_err(|e| {
+            persist_openvpn_failure(&log_path, &config_path);
             let _ = fs::remove_file(&config_path);
             e
         })?;
@@ -346,6 +350,7 @@ impl VpnBackend for UnixOpenVpnBackend {
             .rev()
             .find_map(|l| l.trim().parse().ok())
             .ok_or_else(|| {
+                persist_openvpn_failure(&log_path, &config_path);
                 let _ = fs::remove_file(&config_path);
                 BackendError::message(format!(
                     "OpenVPN started but PID was not captured. Log: {}",
@@ -353,15 +358,20 @@ impl VpnBackend for UnixOpenVpnBackend {
                 ))
             })?;
 
-        // Wait briefly for Initialization Sequence Completed (best-effort).
-        let deadline = Instant::now() + Duration::from_secs(12);
+        // Wait for readiness; also accept PUSH_REPLY when mute hid the classic marker.
+        let deadline = Instant::now() + Duration::from_secs(45);
         while Instant::now() < deadline {
             let log = fs::read_to_string(&log_path).unwrap_or_default();
             let lower = log.to_ascii_lowercase();
-            if lower.contains("initialization sequence completed") {
+            let ready = lower.contains("initialization sequence completed")
+                || (lower.contains("push_reply")
+                    && (lower.contains("route") || lower.contains("tun/tap device")));
+            if ready {
+                let tun = parse_openvpn_tun_name(&log)
+                    .unwrap_or_else(|| format!("andvpn-ovpn-{id}"));
                 return Ok(TunnelSession {
                     protocol: "OPENVPN".into(),
-                    tunnel_name: Some(format!("andvpn-ovpn-{id}")),
+                    tunnel_name: Some(tun),
                     config_path: Some(config_path.display().to_string()),
                     log_path: Some(log_path.display().to_string()),
                     process_id: Some(pid),
@@ -370,20 +380,27 @@ impl VpnBackend for UnixOpenVpnBackend {
                     live: true,
                 });
             }
-            if lower.contains("exiting due to fatal error") || lower.contains("auth_failed") {
+            if lower.contains("exiting due to fatal error")
+                || lower.contains("auth_failed")
+                || lower.contains("cannot allocate tun")
+                || lower.contains("exiting")
+                    && lower.contains("error")
+            {
                 kill_pid(pid);
+                persist_openvpn_failure(&log_path, &config_path);
+                let detail = summarize_openvpn_failure(&log);
                 let _ = fs::remove_file(&config_path);
-                return Err(BackendError::message(format!(
-                    "OpenVPN failed to start. See {}",
-                    log_path.display()
-                )));
+                return Err(BackendError::message(detail));
             }
             thread::sleep(Duration::from_millis(250));
         }
 
+        // Process still running — expose session with best-effort utun name for traffic.
+        let log = fs::read_to_string(&log_path).unwrap_or_default();
+        let tun = parse_openvpn_tun_name(&log).unwrap_or_else(|| format!("andvpn-ovpn-{id}"));
         Ok(TunnelSession {
             protocol: "OPENVPN".into(),
-            tunnel_name: Some(format!("andvpn-ovpn-{id}")),
+            tunnel_name: Some(tun),
             config_path: Some(config_path.display().to_string()),
             log_path: Some(log_path.display().to_string()),
             process_id: Some(pid),
@@ -406,6 +423,94 @@ impl VpnBackend for UnixOpenVpnBackend {
             let _ = fs::remove_file(path);
         }
         Ok(())
+    }
+}
+
+fn ensure_unix_executable(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = fs::metadata(path) {
+            let mut perms = meta.permissions();
+            if perms.mode() & 0o111 == 0 {
+                perms.set_mode(perms.mode() | 0o755);
+                let _ = fs::set_permissions(path, perms);
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+    }
+}
+
+/// Pull `utunN` / `tunN` from OpenVPN log so Darwin traffic polling can match the NIC.
+fn parse_openvpn_tun_name(log: &str) -> Option<String> {
+    for line in log.lines() {
+        let lower = line.to_ascii_lowercase();
+        for marker in ["utun", "tun", "tap"] {
+            if let Some(idx) = lower.find(marker) {
+                let rest = &lower[idx..];
+                let name: String = rest
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric())
+                    .collect();
+                if name.starts_with("utun")
+                    || ((name.starts_with("tun") || name.starts_with("tap"))
+                        && name.chars().any(|c| c.is_ascii_digit()))
+                {
+                    return Some(name);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn summarize_openvpn_failure(log: &str) -> String {
+    let lower = log.to_ascii_lowercase();
+    if lower.contains("auth_failed") {
+        return "OpenVPN authentication failed. Check username/password in the profile.".into();
+    }
+    if lower.contains("cannot allocate tun") || lower.contains("cannot open tun") {
+        return "OpenVPN could not open a TUN device. Approve the administrator prompt and retry."
+            .into();
+    }
+    if lower.contains("no route to host") || lower.contains("network is unreachable") {
+        return "OpenVPN could not reach the server. Prefer V2Ray if your profile includes it.".into();
+    }
+    if lower.contains("connection refused") || lower.contains("connection timed out") {
+        return "OpenVPN timed out reaching the server. Prefer V2Ray if your profile includes it."
+            .into();
+    }
+    let tail: String = log
+        .lines()
+        .rev()
+        .take(6)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect::<Vec<_>>()
+        .join(" | ");
+    if tail.trim().is_empty() {
+        "OpenVPN failed to start. See AndVPN OpenVPN last-failure.log.".into()
+    } else {
+        format!("OpenVPN failed: {tail}")
+    }
+}
+
+fn persist_openvpn_failure(log_path: &Path, config_path: &Path) {
+    let base = engines::app_data_dir().unwrap_or_else(|| {
+        PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+            .join("Library/Application Support/com.ekddigital.andvpn.desktop")
+    });
+    let dir = base.join("OpenVPN");
+    let _ = fs::create_dir_all(&dir);
+    if log_path.is_file() {
+        let _ = fs::copy(log_path, dir.join("last-failure.log"));
+    }
+    if config_path.is_file() {
+        let _ = fs::copy(config_path, dir.join("last-failure.ovpn"));
     }
 }
 
@@ -578,6 +683,7 @@ impl VpnBackend for UnixV2RayBackend {
             return Err(BackendError::EmptyConfig);
         }
 
+        // prepare_* enables the stats API in JSON; wire the poller handle (Windows already does).
         let prepared = prepare_xray_config_with_ports(
             &params.config,
             &params.endpoint,
@@ -585,6 +691,11 @@ impl VpnBackend for UnixV2RayBackend {
             DEFAULT_SOCKS_PORT,
             DEFAULT_HTTP_PORT,
         )?;
+        let stats_port = if supports_xray_stats_api(&exe) {
+            prepared.stats_api_port.or(Some(DEFAULT_STATS_API_PORT))
+        } else {
+            None
+        };
 
         let dir = session_dir()?;
         let id = unique_id();
@@ -653,7 +764,10 @@ impl VpnBackend for UnixV2RayBackend {
             config_path: Some(config_path.display().to_string()),
             log_path: Some(log_path.display().to_string()),
             process_id: Some(pid),
-            xray_stats_api: None,
+            xray_stats_api: stats_port.map(|port| XrayStatsApi {
+                executable: exe.clone(),
+                port,
+            }),
             message: format!(
                 "Xray local proxy on 127.0.0.1:{} (SOCKS {}).{proxy_note}",
                 prepared.http_port, prepared.socks_port

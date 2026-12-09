@@ -109,6 +109,11 @@ fn app_engines_root() -> Option<PathBuf> {
     ENGINES_ROOT.get().cloned()
 }
 
+/// Parent of the engines folder (app data dir). Used for OpenVPN failure logs etc.
+pub fn app_data_dir() -> Option<PathBuf> {
+    ENGINES_ROOT.get().and_then(|p| p.parent().map(PathBuf::from))
+}
+
 fn resource_engines_root() -> Option<PathBuf> {
     RESOURCE_ENGINES.get().cloned()
 }

@@ -410,8 +410,16 @@ jobs:
           test -d "$mp/Install AndVPN.app"
           test -x "$mp/Install AndVPN.app/Contents/MacOS/Install AndVPN"
           test -d "$mp/AndVPN.app"
+          # .andvpn Finder document icon + UTI (arm64 + x64 DMGs)
+          test -f "$mp/AndVPN.app/Contents/Resources/AndVPNDocIcon.icns"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleDocumentTypes:0:CFBundleTypeIconFile' \
+            "$mp/AndVPN.app/Contents/Info.plist" | grep -q AndVPNDocIcon
+          /usr/libexec/PlistBuddy -c 'Print :UTExportedTypeDeclarations:0:UTTypeIdentifier' \
+            "$mp/AndVPN.app/Contents/Info.plist" | grep -q com.ekddigital.andvpn.config
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleName' \
+            "$mp/AndVPN.app/Contents/Info.plist" | grep -q AndVPN
           hdiutil detach "$mp" -quiet
-          echo "Unsigned DMG includes Install AndVPN.app (quarantine cleared on install before launch)."
+          echo "Unsigned DMG includes Install AndVPN.app + .andvpn doc icon (quarantine cleared on install before launch)."
 
       - name: Verify codesign, staple, and Gatekeeper assessment
         id: verify
@@ -426,6 +434,9 @@ jobs:
             echo "::error::Missing .app or .dmg after build."
             exit 1
           fi
+
+          test -f "$app/Contents/Resources/AndVPNDocIcon.icns"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$app/Contents/Info.plist" | grep -q AndVPN
 
           echo "== codesign --verify (app) =="
           codesign --verify --deep --strict --verbose=2 "$app"

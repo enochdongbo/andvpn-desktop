@@ -1,6 +1,6 @@
 [package]
 name = "andvpn-desktop"
-version = "0.1.31"
+version = "0.1.32"
 description = "AndVPN cross-platform desktop client"
 authors = ["Enoch Kwateh Dongbo"]
 edition = "2021"
@@ -13,7 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }

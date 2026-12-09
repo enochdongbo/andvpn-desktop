@@ -29,6 +29,10 @@ const isTauri = () =>
 
 /** Delay before the silent startup check so first paint / status polling win. */
 export const STARTUP_CHECK_DELAY_MS = 6_000;
+/** Background re-check while the app stays open (Connect / Profiles / etc.). */
+export const PERIODIC_CHECK_INTERVAL_MS = 3 * 60 * 60 * 1000; // 3 hours
+/** Ignore rapid visibility/focus flaps when deciding to re-check on resume. */
+export const RESUME_CHECK_MIN_GAP_MS = 15 * 60 * 1000; // 15 minutes
 const CHECK_TIMEOUT_MS = 15_000;
 
 export interface UpdaterOptions {
@@ -151,10 +155,40 @@ export function useUpdater(options: UpdaterOptions) {
     }
   }
 
-  /** Silent check shortly after startup; never blocks, never shows errors. */
+  /**
+   * Silent discovery while using the app — does **not** replace Settings → Check for updates.
+   * - One delayed check after launch (marquee appears without visiting Settings)
+   * - Periodic re-check every few hours
+   * - Re-check when the window becomes visible again (resume), throttled
+   * Failures stay silent; same-version guard is shared with the manual path.
+   */
+  function scheduleBackgroundChecks(): () => void {
+    const timers: number[] = [];
+    timers.push(window.setTimeout(() => void checkNow(false), STARTUP_CHECK_DELAY_MS));
+    timers.push(
+      window.setInterval(() => void checkNow(false), PERIODIC_CHECK_INTERVAL_MS),
+    );
+
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      const lastAt = lastCheck.value?.at ?? 0;
+      if (Date.now() - lastAt < RESUME_CHECK_MIN_GAP_MS) return;
+      void checkNow(false);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      for (const id of timers) {
+        window.clearTimeout(id);
+        window.clearInterval(id);
+      }
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }
+
+  /** @deprecated Use scheduleBackgroundChecks — kept as alias for older call sites. */
   function scheduleStartupCheck(): () => void {
-    const timer = window.setTimeout(() => void checkNow(false), STARTUP_CHECK_DELAY_MS);
-    return () => window.clearTimeout(timer);
+    return scheduleBackgroundChecks();
   }
 
   /** "Update now": download with real progress, then wait for the restart prompt. */
@@ -229,6 +263,7 @@ export function useUpdater(options: UpdaterOptions) {
     noticeVisible,
     tunnelActive,
     checkNow,
+    scheduleBackgroundChecks,
     scheduleStartupCheck,
     downloadUpdate,
     restartApp,

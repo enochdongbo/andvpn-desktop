@@ -580,7 +580,8 @@ onMounted(async () => {
   } catch {
     /* ignore */
   }
-  stopStartupCheck = up.scheduleStartupCheck();
+  // Auto marquee discovery (launch + periodic + resume). Settings still has manual Check.
+  stopStartupCheck = up.scheduleBackgroundChecks();
   unlistenOpenFile = await vpnApi.onOpenFile((file) => void onOpenedFile(file));
   await refreshProfiles(true);
   await migrateLegacyConfig();

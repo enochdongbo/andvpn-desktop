@@ -43,15 +43,39 @@ export function profileShareJson(config: AndVpnConfig): string {
   return JSON.stringify(config, null, 2);
 }
 
+export type ShareJsonKind = "v2ray" | "andvpn" | "openvpn" | "wireguard" | "config";
+
 /**
- * V2Box “Copy v2ray json”: prefer the V2Ray (or preferred) protocol config blob
- * when it is real JSON/text; otherwise the full AndVPN profile JSON.
+ * Which second-button label to show: v2ray JSON only when the copied body is
+ * actually a V2Ray blob; AndVPN multiprotocol profiles use “Copy AndVPN JSON”.
+ */
+export function profileShareJsonKind(config: AndVpnConfig): ShareJsonKind {
+  const entries = (config.protocols ?? []).filter((p) => Boolean(p.config?.trim()));
+  const preferred = preferredProtocolEntry(config);
+  const v2 = entries.find((p) => p.protocol.toUpperCase() === "V2RAY");
+  const blob = (v2 ?? preferred)?.config?.trim() ?? "";
+  if (v2 && blob && !SHARE_URI_RE.test(blob)) return "v2ray";
+  if (!blob || SHARE_URI_RE.test(blob)) return "andvpn";
+  const proto = (v2 ?? preferred)?.protocol?.toUpperCase() ?? "";
+  if (proto === "OPENVPN") return "openvpn";
+  if (proto === "WIREGUARD") return "wireguard";
+  if (blob.startsWith("{") || blob.startsWith("[")) {
+    // Multiprotocol / full profile fallback already handled above when URI.
+    return entries.length > 1 || proto === "V2RAY" ? "v2ray" : "andvpn";
+  }
+  return "config";
+}
+
+/**
+ * Prefer a protocol config blob when it is real JSON/text; otherwise the full
+ * AndVPN profile JSON. V2Ray wins when present and not a bare share URI.
  */
 export function profileShareConfigText(config: AndVpnConfig): string {
   const entries = (config.protocols ?? []).filter((p) => Boolean(p.config?.trim()));
-  const v2 =
-    entries.find((p) => p.protocol.toUpperCase() === "V2RAY") ?? preferredProtocolEntry(config);
-  const blob = v2?.config?.trim() ?? "";
+  const preferred = preferredProtocolEntry(config);
+  const v2 = entries.find((p) => p.protocol.toUpperCase() === "V2RAY");
+  const source = v2 ?? preferred;
+  const blob = source?.config?.trim() ?? "";
   if (!blob || SHARE_URI_RE.test(blob)) return profileShareJson(config);
   if (blob.startsWith("{") || blob.startsWith("[")) {
     try {
@@ -61,6 +85,22 @@ export function profileShareConfigText(config: AndVpnConfig): string {
     }
   }
   return blob;
+}
+
+/** i18n key for the copy-JSON action (share.copyJson*). */
+export function profileShareCopyJsonI18nKey(config: AndVpnConfig): string {
+  switch (profileShareJsonKind(config)) {
+    case "v2ray":
+      return "share.copyJsonV2ray";
+    case "andvpn":
+      return "share.copyJsonAndvpn";
+    case "openvpn":
+      return "share.copyJsonOpenvpn";
+    case "wireguard":
+      return "share.copyJsonWireguard";
+    default:
+      return "share.copyJsonConfig";
+  }
 }
 
 export function profileShareFilename(config: AndVpnConfig): string {
@@ -75,6 +115,8 @@ export function profileSharePayload(config: AndVpnConfig) {
     uri,
     json: profileShareJson(config),
     configText: profileShareConfigText(config),
+    jsonKind: profileShareJsonKind(config),
+    copyJsonI18nKey: profileShareCopyJsonI18nKey(config),
     filename: profileShareFilename(config),
     qrCrowded: uri.length > QR_SOFT_MAX_CHARS,
   };

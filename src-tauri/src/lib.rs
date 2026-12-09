@@ -1,5 +1,6 @@
 mod install_allow;
 mod launch;
+mod tray;
 mod vpn;
 
 use tauri::webview::{PermissionKind, PermissionResponse};
@@ -261,6 +262,9 @@ pub fn run() {
                 let _ = install_allow::apply_background_allow();
             });
             app.manage(VpnManager::with_store(dir.join("profiles.json")));
+            if let Err(err) = tray::setup_tray(app.handle()) {
+                eprintln!("AndVPN tray/menu-bar status item unavailable: {err}");
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

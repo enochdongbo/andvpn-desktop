@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.32
+
+- **Auto update marquee** — background check on launch, every 3h, and on window resume (throttled). Settings → Check for updates stays; both paths share the same-version guard. Marquee appears without visiting Settings when remote is strictly newer.
+- **Mac `.andvpn` Finder icon** — `AndVPNDocIcon.icns` + UTI `com.ekddigital.andvpn.config` (aligned with andvpn-ios-macos); CI verifies Resources + Info.plist on arm64/x64 DMGs.
+- **Menu bar status item** — Connect / Disconnect / Show / Quit near battery/Wi‑Fi (tray on Win/Linux).
+- **Spotlight** — Install AndVPN runs `lsregister` + `mdimport` after copy to `/Applications`; CFBundleName/DisplayName = AndVPN.
+- **Live traffic on Mac** — Darwin `netstat -ibn` adapter stats + WireGuard `wg show transfer`; Unix V2Ray wires Xray Stats API so Connect shows RX/TX like Windows.
+- **Share labels** — Copy Uri Code plus protocol-accurate Copy v2ray json / Copy AndVPN JSON / OpenVPN / WireGuard (no mislabeled “vray json”).
+- **OpenVPN Mac** — bundled binary via `@executable_path/lib`, chmod, `--mute 0`, utun parse for traffic, last-failure logs; no Homebrew required.
+- Carries 0.1.31 updater feed UX + privileges copy + Latest-after-assets.
+
 ## 0.1.31
 
 - **Updater feed UX** — manual Check for updates maps missing/`latest.json` failures to a clear “still publishing” message (empty Latest tag broke Mac checks while 0.1.30 assets were uploading).

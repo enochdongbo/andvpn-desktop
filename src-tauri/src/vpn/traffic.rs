@@ -273,23 +273,20 @@ pub fn parse_xray_stats(text: &str) -> Option<TrafficCounters> {
 }
 
 fn read_wg_transfer(tunnel_name: &str) -> Option<TrafficCounters> {
+    let wg = crate::vpn::engines::find_wg_exe()?;
     #[cfg(windows)]
-    {
-        let wg = crate::vpn::engines::find_wg_exe()?;
-        let output = silent_command(&wg)
-            .args(["show", tunnel_name, "transfer"])
-            .output()
-            .ok()?;
-        if !output.status.success() {
-            return None;
-        }
-        return parse_wg_transfer(&String::from_utf8_lossy(&output.stdout));
-    }
+    let mut command = silent_command(&wg);
     #[cfg(not(windows))]
-    {
-        let _ = tunnel_name;
-        None
+    let mut command = std::process::Command::new(&wg);
+
+    let output = command
+        .args(["show", tunnel_name, "transfer"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
     }
+    parse_wg_transfer(&String::from_utf8_lossy(&output.stdout))
 }
 
 /// `wg show <iface> transfer` lines: `<pubkey>\t<rx>\t<tx>`
@@ -321,7 +318,11 @@ fn read_adapter_stats(tunnel_name: &str) -> Option<TrafficCounters> {
     {
         return win_ifstats::stats_for_name(tunnel_name);
     }
-    #[cfg(not(windows))]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        return unix_ifstats::stats_for_name(tunnel_name);
+    }
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         let _ = tunnel_name;
         None
@@ -333,7 +334,11 @@ fn read_adapter_stats_fuzzy() -> Option<TrafficCounters> {
     {
         win_ifstats::stats_fuzzy_vpn()
     }
-    #[cfg(not(windows))]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        unix_ifstats::stats_fuzzy_vpn()
+    }
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         None
     }
@@ -347,6 +352,118 @@ pub fn poll_interval() -> Duration {
 /// True when the traffic hot path never shells to powershell/cmd for polls.
 pub fn traffic_poll_avoids_shell() -> bool {
     true
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod unix_ifstats {
+    //! Interface counters via `netstat -ibn` (macOS) / `netstat -ibn` (Linux when available).
+    //! No PowerShell/cmd; safe for the Connected ~1s poller on Darwin.
+
+    use super::TrafficCounters;
+    use std::process::Command;
+
+    fn is_vpnish(name: &str) -> bool {
+        let n = name.to_ascii_lowercase();
+        n.starts_with("andvpn")
+            || n.starts_with("utun")
+            || n.starts_with("tun")
+            || n.starts_with("tap")
+            || n.contains("wireguard")
+            || n.contains("wg")
+            || n.contains("openvpn")
+            || n.contains("tun0")
+            || n == "ppp0"
+    }
+
+    /// Parse `netstat -ibn` rows into (iface, ibytes, obytes, ipkts, opkts).
+    pub fn parse_netstat_ibn(text: &str) -> Vec<(String, u64, u64, u64, u64)> {
+        let mut out = Vec::new();
+        for line in text.lines() {
+            let cols: Vec<&str> = line.split_whitespace().collect();
+            // Name Mtu Network Address Ipkts Ierrs Ibytes Opkts Oerrs Obytes Coll
+            // Some platforms omit Network/Address or use "*" placeholders.
+            if cols.len() < 10 {
+                continue;
+            }
+            let name = cols[0];
+            if name.eq_ignore_ascii_case("Name") || name.starts_with('-') {
+                continue;
+            }
+            // Prefer fixed trailing fields: … Ipkts Ierrs Ibytes Opkts Oerrs Obytes …
+            // Walk from the end so variable middle columns do not break parsing.
+            let Some(obytes) = cols.iter().rev().nth(1).and_then(|s| s.parse().ok()) else {
+                continue;
+            };
+            let Some(opkts) = cols.iter().rev().nth(3).and_then(|s| s.parse().ok()) else {
+                continue;
+            };
+            let Some(ibytes) = cols.iter().rev().nth(4).and_then(|s| s.parse().ok()) else {
+                continue;
+            };
+            let Some(ipkts) = cols.iter().rev().nth(6).and_then(|s| s.parse().ok()) else {
+                continue;
+            };
+            out.push((name.to_string(), ibytes, obytes, ipkts, opkts));
+        }
+        out
+    }
+
+    fn read_table() -> Option<Vec<(String, u64, u64, u64, u64)>> {
+        let output = Command::new("netstat")
+            .args(["-ibn"])
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let rows = parse_netstat_ibn(&String::from_utf8_lossy(&output.stdout));
+        (!rows.is_empty()).then_some(rows)
+    }
+
+    fn row_stats(ibytes: u64, obytes: u64, ipkts: u64, opkts: u64) -> TrafficCounters {
+        TrafficCounters {
+            bytes_rx: ibytes,
+            bytes_tx: obytes,
+            packets_rx: Some(ipkts),
+            packets_tx: Some(opkts),
+            session_scoped: false,
+        }
+    }
+
+    pub fn stats_for_name(name: &str) -> Option<TrafficCounters> {
+        let needle = name.trim().to_ascii_lowercase();
+        if needle.is_empty() {
+            return None;
+        }
+        let rows = read_table()?;
+        let mut best: Option<(usize, TrafficCounters)> = None;
+        for (iface, ibytes, obytes, ipkts, opkts) in rows {
+            let alias = iface.to_ascii_lowercase();
+            let score = if alias == needle {
+                0usize
+            } else if alias.contains(&needle) || needle.contains(&alias) {
+                1
+            } else {
+                continue;
+            };
+            let stats = row_stats(ibytes, obytes, ipkts, opkts);
+            match best {
+                Some((s, _)) if s <= score => {}
+                _ => best = Some((score, stats)),
+            }
+        }
+        best.map(|(_, s)| s)
+    }
+
+    pub fn stats_fuzzy_vpn() -> Option<TrafficCounters> {
+        let rows = read_table()?;
+        for (iface, ibytes, obytes, ipkts, opkts) in rows {
+            if is_vpnish(&iface) {
+                return Some(row_stats(ibytes, obytes, ipkts, opkts));
+            }
+        }
+        None
+    }
 }
 
 #[cfg(windows)]
@@ -627,9 +744,22 @@ mod tests {
             "traffic hot path must not shell NetAdapter cmdlets"
         );
         assert!(
-            code.contains("GetIfTable2"),
-            "traffic hot path must use native IP Helper stats"
+            code.contains("GetIfTable2") || code.contains("netstat"),
+            "traffic hot path must use native IP Helper (Windows) or netstat (Unix) stats"
         );
+    }
+
+    #[test]
+    fn parses_macos_netstat_ibn_rows() {
+        let sample = "\
+Name            Mtu Network       Address              Ipkts Ierrs     Ibytes    Opkts Oerrs     Obytes  Coll
+lo0           16384 <Link#1>                      123      0    1000000     120      0     900000     0
+utun4          1380 <Link#22>                    5000      0    2048000    4000      0    1024000     0
+";
+        let rows = parse_netstat_ibn_for_test(sample);
+        assert!(rows
+            .iter()
+            .any(|(n, rx, tx, ..)| n == "utun4" && *rx == 2048000 && *tx == 1024000));
     }
 
     #[test]
@@ -640,5 +770,40 @@ mod tests {
             src.contains("silent_command"),
             "wg.exe must go through silent_command (CREATE_NO_WINDOW)"
         );
+    }
+
+    fn parse_netstat_ibn_for_test(text: &str) -> Vec<(String, u64, u64, u64, u64)> {
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        {
+            return unix_ifstats::parse_netstat_ibn(text);
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        {
+            let mut out = Vec::new();
+            for line in text.lines() {
+                let cols: Vec<&str> = line.split_whitespace().collect();
+                if cols.len() < 10 {
+                    continue;
+                }
+                let name = cols[0];
+                if name.eq_ignore_ascii_case("Name") {
+                    continue;
+                }
+                let Some(obytes) = cols.iter().rev().nth(1).and_then(|s| s.parse().ok()) else {
+                    continue;
+                };
+                let Some(opkts) = cols.iter().rev().nth(3).and_then(|s| s.parse().ok()) else {
+                    continue;
+                };
+                let Some(ibytes) = cols.iter().rev().nth(4).and_then(|s| s.parse().ok()) else {
+                    continue;
+                };
+                let Some(ipkts) = cols.iter().rev().nth(6).and_then(|s| s.parse().ok()) else {
+                    continue;
+                };
+                out.push((name.to_string(), ibytes, obytes, ipkts, opkts));
+            }
+            out
+        }
     }
 }

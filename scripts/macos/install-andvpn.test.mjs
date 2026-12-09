@@ -12,6 +12,8 @@ test("Install AndVPN script clears quarantine after copy and launches Applicatio
   assert.match(script, /xattr -cr/);
   assert.match(script, /open "\$\{DEST\}"/);
   assert.match(script, /Install AndVPN/);
+  assert.match(script, /lsregister/);
+  assert.match(script, /mdimport/);
   assert.doesNotMatch(script, /xattr -cr "\$\{SOURCE\}"/);
 });
 

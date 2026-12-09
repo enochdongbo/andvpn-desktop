@@ -3,8 +3,10 @@ import type { AndVpnConfig } from "../types/andvpn";
 import {
   encodeAndVpnUri,
   profileShareConfigText,
+  profileShareCopyJsonI18nKey,
   profileShareFilename,
   profileShareJson,
+  profileShareJsonKind,
   profileSharePayload,
   profileShareUri,
 } from "./profileShare";
@@ -84,5 +86,31 @@ describe("profileShare", () => {
     const payload = profileSharePayload(cfg({ protoConfig: huge }));
     expect(payload.qrCrowded).toBe(true);
     expect(payload.uri).toBe(huge);
+  });
+
+  it("labels Copy AndVPN JSON for URI-only or multiprotocol AndVPN shares", () => {
+    expect(profileShareJsonKind(cfg({ protoConfig: "vmess://abc" }))).toBe("andvpn");
+    expect(profileShareCopyJsonI18nKey(cfg({ protoConfig: "vmess://abc" }))).toBe(
+      "share.copyJsonAndvpn",
+    );
+  });
+
+  it("labels Copy v2ray json when the blob is real V2Ray JSON", () => {
+    const c = cfg({ protoConfig: '{"outbounds":[{"tag":"proxy"}]}' });
+    expect(profileShareJsonKind(c)).toBe("v2ray");
+    expect(profileShareCopyJsonI18nKey(c)).toBe("share.copyJsonV2ray");
+  });
+
+  it("labels OpenVPN / WireGuard config copies by protocol", () => {
+    expect(
+      profileShareJsonKind(
+        cfg({ protocol: "OPENVPN", protoConfig: "client\nremote vs.example.com 1194\n" }),
+      ),
+    ).toBe("openvpn");
+    expect(
+      profileShareJsonKind(
+        cfg({ protocol: "WIREGUARD", protoConfig: "[Interface]\nPrivateKey = x\n" }),
+      ),
+    ).toBe("wireguard");
   });
 });

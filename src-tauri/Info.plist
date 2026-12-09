@@ -2,38 +2,51 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Spotlight / Launch Services: keep searchable name stable after Install AndVPN. -->
+	<key>CFBundleName</key>
+	<string>AndVPN</string>
+	<key>CFBundleDisplayName</key>
+	<string>AndVPN</string>
+	<!-- Required when CFBundleDocumentTypes is declared. -->
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>AndVPN Profile</string>
+			<string>AndVPN Configuration</string>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>LSHandlerRank</key>
 			<string>Owner</string>
+			<!-- Branded .andvpn document icon (copied into Contents/Resources via bundle.resources). -->
+			<key>CFBundleTypeIconFile</key>
+			<string>AndVPNDocIcon</string>
+			<key>CFBundleTypeIconSystemGenerated</key>
+			<false/>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.ekddigital.andvpn.profile</string>
+				<string>com.ekddigital.andvpn.config</string>
 			</array>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>andvpn</string>
 			</array>
-			<key>CFBundleTypeIconFile</key>
-			<string>icon.icns</string>
 		</dict>
 	</array>
 	<key>UTExportedTypeDeclarations</key>
 	<array>
 		<dict>
+			<!-- Same UTI as andvpn-ios-macos so Finder icons stay consistent. -->
 			<key>UTTypeIdentifier</key>
-			<string>com.ekddigital.andvpn.profile</string>
+			<string>com.ekddigital.andvpn.config</string>
 			<key>UTTypeDescription</key>
-			<string>AndVPN Profile</string>
+			<string>AndVPN Configuration</string>
+			<key>UTTypeIconFile</key>
+			<string>AndVPNDocIcon</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.data</string>
-				<string>public.json</string>
 			</array>
 			<key>UTTypeTagSpecification</key>
 			<dict>
@@ -42,7 +55,10 @@
 					<string>andvpn</string>
 				</array>
 				<key>public.mime-type</key>
-				<string>application/x-andvpn+json</string>
+				<array>
+					<string>application/x-andvpn</string>
+					<string>application/x-andvpn+json</string>
+				</array>
 			</dict>
 		</dict>
 	</array>

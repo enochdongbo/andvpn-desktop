@@ -179,7 +179,7 @@ function onExport() {
                 stroke-linejoin="round"
               />
             </svg>
-            {{ t("share.copyJson") }}
+            {{ t(payload?.copyJsonI18nKey ?? "share.copyJsonAndvpn") }}
           </button>
         </div>
 
