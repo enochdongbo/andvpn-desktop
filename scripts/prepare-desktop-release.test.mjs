@@ -53,7 +53,7 @@ async function createReleaseFixture() {
         cwd: repositoryRoot,
         env: {
           ...process.env,
-          GITHUB_REF_NAME: "v0.1.13",
+          GITHUB_REF_NAME: "v0.1.15",
           GITHUB_REPOSITORY: "enochdongbo/andvpn-desktop",
           INSTALLER_SIGNED: "false",
         },
@@ -77,19 +77,21 @@ test("prepares installers and updater manifest entries for every desktop target"
     "linux-x86_64",
     "windows-x86_64",
   ]);
-  assert.match(manifest.platforms["darwin-aarch64"].url, /AndVPN_0\.1\.13_arm64\.app\.tar\.gz$/);
-  assert.match(manifest.platforms["linux-x86_64"].url, /AndVPN_0\.1\.13_x64\.AppImage$/);
+  assert.match(manifest.platforms["darwin-aarch64"].url, /AndVPN_0\.1\.15_arm64\.app\.tar\.gz$/);
+  assert.match(manifest.platforms["linux-x86_64"].url, /AndVPN_0\.1\.15_x64\.AppImage$/);
   assert.match(manifest.platforms["windows-x86_64"].signature, /signature-andvpn-windows-x64/);
 
   const assets = await readdir(fixture.outputRoot);
-  assert.ok(assets.includes("AndVPN_0.1.13_x64.dmg"));
-  assert.ok(assets.includes("AndVPN_0.1.13_arm64.dmg"));
-  assert.ok(assets.includes("AndVPN_0.1.13_x64.deb"));
-  assert.ok(assets.includes("AndVPN_0.1.13_x64.AppImage"));
+  assert.ok(assets.includes("AndVPN_0.1.15_x64.dmg"));
+  assert.ok(assets.includes("AndVPN_0.1.15_arm64.dmg"));
+  assert.ok(assets.includes("AndVPN_0.1.15_x64.deb"));
+  assert.ok(assets.includes("AndVPN_0.1.15_x64.AppImage"));
   assert.ok(assets.includes("SHA256SUMS.txt"));
   const releaseNotes = await readFile(path.join(fixture.root, "RELEASE_NOTES.md"), "utf8");
-  assert.match(releaseNotes, /not signed with an Apple Developer ID or notarized/);
-  assert.match(releaseNotes, /Linux builds are previews/);
+  assert.match(releaseNotes, /Production — Windows \/ macOS \/ Linux/);
+  assert.match(releaseNotes, /unsigned \/ not notarized/);
+  assert.doesNotMatch(releaseNotes, /preview DMGs/i);
+  assert.doesNotMatch(releaseNotes, /Linux builds are previews/);
 });
 
 test("fails when a required updater signature is absent", async (t) => {

@@ -208,38 +208,52 @@ for (const name of [...new Set(releaseAssets)].sort()) {
 await writeFile(path.join(outputRoot, "SHA256SUMS.txt"), `${checksums.join("\n")}\n`);
 
 const windowsDigest = await sha256(windowsUpdater.destination);
-const macosPreview =
-  "macOS builds are not signed with an Apple Developer ID or notarized. VPN tunneling is not yet available because the Network Extension companion is not bundled.";
-const linuxPreview =
-  "Linux builds are previews. Some tunnel backends require root/CAP_NET_ADMIN, and the graphical privilege helper is not yet available.";
 const releaseNotes = `# AndVPN Desktop ${tag}
+
+## Production — Windows / macOS / Linux
+
+This release ships production installers for all three desktop platforms.
 
 ## Downloads
 
-- **Windows x64** — stable NSIS installer: \`${windowsInstallerName}\`
-- **macOS Intel and Apple Silicon** — preview DMGs: \`AndVPN_${version}_x64.dmg\`, \`AndVPN_${version}_arm64.dmg\`
-- **Linux x64** — preview AppImage and Debian package: \`${linuxAppImageName}\`, \`${linuxDebName}\`
+- **Windows x64** — NSIS installer: \`${windowsInstallerName}\`
+- **macOS Intel and Apple Silicon** — DMGs: \`AndVPN_${version}_x64.dmg\`, \`AndVPN_${version}_arm64.dmg\`
+- **Linux x64** — AppImage and Debian package: \`${linuxAppImageName}\`, \`${linuxDebName}\`
 
-### Preview limitations
+## Install
 
-- ${macosPreview}
-- ${linuxPreview}
-
-## Install on Windows
-
+### Windows
 1. Download **\`${windowsInstallerName}\`**. Already installed? AndVPN updates itself from Settings → **Check for updates**.
-2. Run the installer. WebView2 Runtime is required (usually already installed on Windows 10/11).
-3. Most VPN engines need to be installed separately. The Windows build bundles Xray; WireGuard, OpenVPN, SoftEther, and OpenConnect use system engines. IKEv2 uses Windows RAS.
-4. Open the AndVPN dashboard, download your multi-protocol **\`.andvpn\`** config, and import it in **Profiles**.
-5. Pick a protocol → Connect → approve UAC when prompted.
+2. Run the installer (WebView2 is usually already present).
+3. Import a multi-protocol **\`.andvpn\`** in **Profiles**, pick a protocol → Connect → approve AndVPN Helper UAC once.
+
+### macOS
+1. Download the DMG for your CPU (\`x64\` or \`arm64\`), open it, drag AndVPN to Applications.
+2. Gatekeeper may warn until Apple Developer ID notarization secrets are configured — use **Open Anyway** in System Settings → Privacy & Security when needed.
+3. Install system engines as needed: \`wireguard-tools\`, \`openvpn\`, and/or \`openconnect\` (Homebrew). Xray can download into app data on first V2Ray connect.
+4. Connect may ask for **administrator** approval once (osascript) for WireGuard / OpenVPN / OpenConnect.
+
+### Linux
+1. Download the AppImage (chmod +x) or install the \`.deb\`.
+2. Install engines as needed: \`wireguard-tools\`, \`openvpn\`, \`openconnect\`, and optionally \`policykit-1\` (\`pkexec\`). Xray can download on first V2Ray connect.
+3. Connect elevates via **pkexec** (or root / \`ANDVPN_ALLOW_ROOTLESS=1\`). Interactive \`sudo\` from the GUI is refused on purpose.
 
 ## Protocol status
 
-| Platform | Status |
-|---|---|
-| Windows | Supported desktop client; protocol availability depends on the system engine |
-| macOS | Preview client; VPN tunneling requires the Network Extension companion |
-| Linux | Preview client; system engines and elevated privileges may be needed |
+| Protocol | Windows | macOS | Linux |
+|---|---|---|---|
+| WireGuard | Ready | Ready (wg-quick + admin) | Ready (wg-quick + pkexec) |
+| OpenVPN | Ready | Ready (admin) | Ready (pkexec) |
+| V2Ray / Xray | Ready | Ready (local proxy) | Ready (local proxy) |
+| OpenConnect | Ready | Ready (admin) | Ready (pkexec) |
+| IKEv2 / SoftEther | Ready | Planned | Planned |
+
+## Residual OS limits
+
+- macOS DMGs may be **unsigned / not notarized** without Apple Developer ID secrets (Gatekeeper prompt).
+- WireGuard / OpenVPN / OpenConnect on macOS/Linux need a **one-time admin** approval (or root/pkexec).
+- IKEv2 and SoftEther remain Windows-ready; macOS/Linux slots are planned.
+- V2Ray sets a best-effort system HTTP proxy; some desktop environments may need manual proxy settings.
 
 ## Verify
 

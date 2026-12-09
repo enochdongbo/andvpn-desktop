@@ -2,45 +2,63 @@
 
 Cross-platform **meta-protocol** VPN client (**Tauri v2 + Rust + Vue 3**).
 
-AndVPN is **not** a VPN protocol — it orchestrates system engines from one `.andvpn` config + session API (`https://vpn.andgroupco.com`).
+AndVPN is **not** a VPN protocol — it orchestrates system / app-data engines from one `.andvpn` config + session API (`https://vpn.andgroupco.com`).
 
-**This release path is Windows-first.** macOS / Linux installers and IKEv2 / V2Ray / SoftEther / OpenConnect live tunnels are **not** claimed ready.
+**Production on Windows, macOS, and Linux.** Installers for all three ship on every release tag.
 
-## Download (Windows)
-
-Installers are published on GitHub Releases (NSIS):
+## Download
 
 **https://github.com/enochdongbo/andvpn-desktop/releases**
 
-Asset name (AskOrAct-style): `AndVPN_<version>_x64-setup.exe`  
-Example: `AndVPN_0.1.4_x64-setup.exe`
+| Platform | Assets |
+|---|---|
+| Windows x64 | `AndVPN_<version>_x64-setup.exe` |
+| macOS Intel / Apple Silicon | `AndVPN_<version>_x64.dmg`, `AndVPN_<version>_arm64.dmg` |
+| Linux x64 | `AndVPN_<version>_x64.AppImage`, `AndVPN_<version>_x64.deb` |
 
-Windows Authenticode signing is optional in CI (Azure Trusted Signing or org PFX). Without those secrets, SmartScreen shows **Publisher: Unknown** — see [`docs/CODE_SIGNING.md`](docs/CODE_SIGNING.md).
+Windows Authenticode signing is optional in CI (Azure Trusted Signing or org PFX). Without those secrets, SmartScreen shows **Publisher: Unknown** — see [`docs/CODE_SIGNING.md`](docs/CODE_SIGNING.md). macOS Apple Developer ID / notarization is likewise optional; Gatekeeper may require **Open Anyway** until those secrets exist.
 
-### End-user install
+### End-user install (Windows)
 
 1. Download the `*-setup.exe` from the latest release.
 2. Run the installer (Windows x64; WebView2 is usually already present).
-3. From the AndVPN dashboard, download your multi-protocol **`.andvpn`** and import it in **Profiles** (file, paste / `andvpn://`, QR scan, or QR image upload).
-4. Pick **WireGuard** / **OpenVPN** / **V2Ray** → Connect. Windows may ask **once** to allow **AndVPN** (AndVPN Helper) — never to open the WireGuard or OpenVPN apps, and never a PowerShell window.
-5. Engines stay internal. AndVPN uses bundled / app-data copies first (optional first-connect download into app data). You do **not** need the official WireGuard or OpenVPN GUI installed.
+3. From the AndVPN dashboard, download your multi-protocol **`.andvpn`** and import it in **Profiles**.
+4. Pick **WireGuard** / **OpenVPN** / **V2Ray** → Connect. Windows may ask **once** to allow **AndVPN** (AndVPN Helper).
+5. Engines stay internal. AndVPN uses bundled / app-data copies first (optional first-connect download into app data).
 
-CI builds the NSIS installer on `v*` tags (or `workflow_dispatch` with a matching tag). Pushing `v0.1.0` publishes the release when Actions succeeds.
+### End-user install (macOS)
+
+1. Download the DMG for your CPU, open it, drag AndVPN to Applications.
+2. Install engines as needed: `brew install wireguard-tools openvpn openconnect` (V2Ray/Xray can download on first connect).
+3. Connect may ask for **administrator** approval once for WireGuard / OpenVPN / OpenConnect.
+
+### End-user install (Linux)
+
+1. Download the AppImage (`chmod +x`) or install the `.deb`.
+2. Install engines as needed: `wireguard-tools`, `openvpn`, `openconnect`, and `policykit-1` (`pkexec`). Xray can download on first V2Ray connect.
+3. Connect elevates via **pkexec** (or root). Interactive `sudo` from the GUI is refused on purpose.
+
+CI builds installers on `v*` tags (or `workflow_dispatch` with a matching tag).
 
 ## Protocol matrix (honest)
 
-| Protocol | Windows now | Notes |
-|---|---|---|
-| **WIREGUARD** | **Ready** | AndVPN Helper + bundled/app-data engine (one AndVPN UAC) |
-| **OPENVPN** | **Ready** | AndVPN Helper + bundled/app-data engine (one AndVPN UAC) |
-| **IPSEC / IKEv2** | **Ready** | Windows RAS (`Add-VpnConnection` + `rasdial`) |
-| **V2RAY** | **Ready** | Optional `xray.exe` / `v2ray.exe` |
-| **SOFTETHER** | **Ready** | SoftEther Client `vpncmd.exe` |
-| **OPENCONNECT** | **Ready** | Optional `openconnect.exe` |
+| Protocol | Windows | macOS | Linux |
+|---|---|---|---|
+| **WIREGUARD** | **Ready** | **Ready** (wg-quick + admin) | **Ready** (wg-quick + pkexec) |
+| **OPENVPN** | **Ready** | **Ready** (admin) | **Ready** (pkexec) |
+| **V2RAY** | **Ready** | **Ready** (local proxy) | **Ready** (local proxy) |
+| **OPENCONNECT** | **Ready** | **Ready** (admin) | **Ready** (pkexec) |
+| **IPSEC / IKEv2** | **Ready** | Planned | Planned |
+| **SOFTETHER** | **Ready** | Planned | Planned |
 
-On Connect, open the **Protocol** chip (chevron) to pick any of the six — same sheet pattern as Android / iOS / C# Windows.
+On Connect, open the **Protocol** chip (chevron) to pick any protocol present in your `.andvpn`.
 
-macOS Network Extension companion and Linux process helpers exist; **no macOS Release asset yet**.
+## Residual OS limits
+
+- macOS / Linux WireGuard, OpenVPN, and OpenConnect need a **one-time admin** approval (osascript / pkexec) or root.
+- macOS DMGs may be unsigned / not notarized without Apple Developer ID secrets.
+- IKEv2 and SoftEther are Windows-ready; macOS/Linux remain planned.
+- V2Ray applies a best-effort system HTTP proxy; some desktop environments may need manual proxy settings.
 
 ## Data usage
 
@@ -55,13 +73,13 @@ StatsService over a loopback-only API listener, so its totals do not include
 unrelated computer traffic. Packet counts are not exposed by WireGuard's
 transfer command or Xray's StatsService and are shown as unavailable there.
 
-## Profiles, expiry, privacy (0.1.4)
+## Profiles, expiry, privacy
 
-- **Multiple profiles** — every imported `.andvpn` is saved (`profiles.json` in the app data dir) and never overwrites another. Switch or remove them in **Profiles**; switching while connected asks to disconnect first.
-- **Subscription card** (bottom of Connect, like Android) — days remaining + expiration date, or a centered **No expiry / Lifetime** state.
-- **Import** — file, paste / `andvpn://`, webcam QR scan, or QR **image** upload (`jsqr`, lazy-loaded).
+- **Multiple profiles** — every imported `.andvpn` is saved (`profiles.json` in the app data dir) and never overwrites another.
+- **Subscription card** — days remaining + expiration date, or a centered **No expiry / Lifetime** state.
+- **Import** — file, paste / `andvpn://`, webcam QR scan, or QR **image** upload.
 - **Single instance** — a second launch focuses the running window; a double-clicked `.andvpn` is imported there.
-- **Privacy Policy** — `https://vpn.andgroupco.com/privacy` (Settings + Connect footer), opened in the system browser.
+- **Privacy Policy** — `https://vpn.andgroupco.com/privacy`.
 
 ## Demo list vs live API
 
@@ -70,10 +88,9 @@ Without an imported config, **Locations** shows a **demo placeholder** list (Sin
 ## Size strategy (lean installer)
 
 - Base app = **orchestrator** (Tauri + Vue + Rust session/import/status/traffic).
-- Engines are **not** embedded in the NSIS setup by default (keeps the installer small).
-- Resolution: **bundle resources → `%APPDATA%\…\engines\` → system PATH**.
-- Optional first-connect download into app data (honest size: WG ~8–12 MB, OpenVPN ~5 MB, Xray ~15–25 MB).
-- Drop portable binaries under `src-tauri/resources/engines/` if you want them shipped in a custom build.
+- Engines are **not** embedded in the setup by default (keeps the installer small).
+- Resolution: **bundle resources → app-data `engines/` → system PATH**.
+- Optional first-connect download into app data (Xray on all platforms; WireGuard/OpenVPN MSI on Windows).
 - Release profile uses `lto`, `strip`, `codegen-units=1`, `panic=abort`.
 
 ## Dev
@@ -90,40 +107,22 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib
 
 ### App version
 
-`src-tauri/Cargo.toml` is the canonical version source. To bump the app version
-and update its package, Tauri, runtime, lockfile, and release-note metadata:
+`src-tauri/Cargo.toml` is the canonical version source. To bump:
 
 ```bash
-npm run version:set -- 0.1.14
+npm run version:set -- 0.1.15
 ```
 
-If Cargo.toml was edited directly, synchronize the derived files with
-`npm run version:sync`. `npm run version:check` detects drift; frontend and
-Tauri builds and the release workflow run this check automatically.
+If Cargo.toml was edited directly, synchronize with `npm run version:sync`. `npm run version:check` detects drift.
 
 The UI uses Tailwind CSS app-wide through PostCSS. Shared colors and fonts are
-defined in `tailwind.config.js`; use Tailwind utilities for new or updated UI.
-Existing semantic component styles remain in Tailwind's `components` layer to
-preserve the current design as those screens are updated.
+defined in `tailwind.config.js`.
 
 Local Windows installer (same shape as CI):
 
 ```bash
 npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis
-# → src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/
 ```
-
-### Quick test (Windows WireGuard)
-
-1. Profiles → import multi-protocol `.andvpn` **or** a WG `.conf`.
-2. Connect → approve **AndVPN** once if Windows asks for the network helper (first run may also download an AndVPN engine into app data).
-3. Status shows the live tunnel (`stub: false`) with Duration, connection/day totals, and RX/TX rates.
-
-### Quick test (Windows OpenVPN)
-
-1. Import a complete `.ovpn` / multi-protocol `.andvpn` with an OPENVPN entry (or keep a Community install on PATH).
-2. Select **OpenVPN** → Connect → approve the administrator prompt.
-3. App waits up to ~90s for `Initialization Sequence Completed`, then status is live (`stub: false`).
 
 ## Git identity
 

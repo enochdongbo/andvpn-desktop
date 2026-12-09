@@ -1,7 +1,7 @@
 {
   "name": "andvpn-desktop",
   "private": true,
-  "version": "0.1.14",
+  "version": "0.1.15",
   "type": "module",
   "description": "AndVPN cross-platform desktop client (Tauri + Vue)",
   "scripts": {
@@ -13,7 +13,7 @@
     "start": "tauri dev",
     "start:vite": "vite",
     "check": "npm run typecheck && npm run build",
-    "test": "vitest run --exclude \"e2e/**\"",
+    "test": "vitest run --exclude \"e2e/**\" --exclude \"scripts/**\"",
     "test:e2e": "playwright test",
     "test:release-packaging": "node --test scripts/prepare-desktop-release.test.mjs",
     "test:desktop-smoke": "powershell -NoProfile -ExecutionPolicy Bypass -File e2e/desktop-smoke.ps1",

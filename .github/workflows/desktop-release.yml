@@ -1,6 +1,6 @@
 name: Desktop release
 
-# Windows stable release plus clearly labeled macOS/Linux preview packages.
+# Production release: Windows x64, macOS x64+arm64, Linux AppImage+deb.
 on:
   push:
     tags:
@@ -250,7 +250,7 @@ jobs:
           retention-days: 7
 
   build-macos:
-    name: Build macOS ${{ matrix.arch }} preview
+    name: Build macOS ${{ matrix.arch }}
     needs: validate
     strategy:
       fail-fast: false
@@ -281,7 +281,7 @@ jobs:
 
       - run: npm ci
 
-      - name: Build signed updater bundle and preview DMG
+      - name: Build signed updater bundle and DMG
         run: npm run tauri -- build --target ${{ matrix.target }} --bundles app,dmg
 
       - name: Verify macOS updater archive
@@ -309,7 +309,7 @@ jobs:
           retention-days: 7
 
   build-linux:
-    name: Build Linux x64 preview
+    name: Build Linux x64
     needs: validate
     runs-on: ubuntu-22.04
     env:
@@ -346,7 +346,7 @@ jobs:
 
       - run: npm ci
 
-      - name: Build signed updater bundle and preview installers
+      - name: Build signed updater bundle and installers
         run: npm run tauri -- build --target x86_64-unknown-linux-gnu --bundles appimage,deb
 
       - uses: actions/upload-artifact@v4

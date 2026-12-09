@@ -1,5 +1,8 @@
-## AndVPN Desktop 0.1.14
+## AndVPN Desktop 0.1.15
 
-- OpenVPN now tries profile remotes first (same order as standalone OpenVPN Connect), then optional local TCP forwards, then TCP 9443 as a last resort — never nginx :443.
-- Failed OpenVPN attempts keep diagnostics under `%LOCALAPPDATA%\AndVPN\OpenVPN\last-failure.log`.
-- Release workflow publishes Windows, macOS (x64/arm64), and Linux installers with signed updater bundles.
+**Production — Windows / macOS / Linux**
+
+- Live WireGuard, OpenVPN, OpenConnect, and V2Ray tunnels on macOS and Linux (process helpers + one-time admin elevation).
+- Shared `vmess://` / `vless://` / Xray JSON prep across all platforms; Xray can download into app data on first connect.
+- Release workflow publishes Windows, macOS (x64/arm64), and Linux (AppImage + deb) installers with signed updater bundles.
+- Residual limits: one-time admin on macOS/Linux for WG/OpenVPN/OpenConnect; Gatekeeper until Apple notarization secrets exist; IKEv2/SoftEther remain Windows-ready / planned elsewhere.

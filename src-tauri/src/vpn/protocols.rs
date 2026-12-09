@@ -126,56 +126,66 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             "AndVPN Helper starts OpenConnect (hidden); optional binary",
             "OpenConnect (optional)",
         ),
-        // ── macOS (IPC stubs → Packet Tunnel companion; not live until appex linked) ──
+        // ── macOS (process helpers + one-time admin via osascript) ──
         ("macos", "WIREGUARD") => (
-            BackendReadiness::Planned,
-            "NETunnelProviderManager → Packet Tunnel companion (andvpn-ios-macos IPC)",
-            "System NE + optional engine in appex (not base DMG)",
+            BackendReadiness::Ready,
+            "wg-quick up/down with one-time administrator approval (osascript); detects wireguard-tools",
+            "wireguard-tools (Homebrew / system)",
         ),
         ("macos", "OPENVPN") => (
-            BackendReadiness::Planned,
-            "NE companion OpenVPN engine slot via providerConfiguration",
-            "Optional OpenVPN runtime in appex",
+            BackendReadiness::Ready,
+            "openvpn daemon with one-time administrator approval; detects openvpn binary",
+            "openvpn (Homebrew / system)",
         ),
         ("macos", "IPSEC") => (
             BackendReadiness::Planned,
-            "NEVPNManager / NEVPNProtocolIKEv2 (no Packet Tunnel)",
+            "NEVPNManager / NEVPNProtocolIKEv2 companion (not yet wired in Tauri host)",
             "macOS built-in IKEv2",
         ),
-        ("macos", "V2RAY" | "OPENCONNECT" | "SOFTETHER") => (
-            BackendReadiness::Planned,
-            "NE companion engine slot (IPC startTunnel/stopTunnel)",
-            "Optional sidecar / appex engine",
+        ("macos", "V2RAY") => (
+            BackendReadiness::Ready,
+            "Xray local HTTP/SOCKS proxy (JSON or vmess:// / vless://); optional system proxy",
+            "AndVPN Xray engine (bundled / app-data / first-connect download / PATH)",
         ),
-        // ── Linux (process helpers; no interactive sudo) ─────────
+        ("macos", "OPENCONNECT") => (
+            BackendReadiness::Ready,
+            "openconnect --passwd-on-stdin with administrator approval; refuses interactive hang",
+            "openconnect (Homebrew / system)",
+        ),
+        ("macos", "SOFTETHER") => (
+            BackendReadiness::Planned,
+            "SoftEther vpnclient / vpncmd (not yet wired on macOS)",
+            "SoftEther client (optional)",
+        ),
+        // ── Linux (process helpers + pkexec; no interactive sudo) ─────────
         ("linux", "WIREGUARD") => (
             BackendReadiness::Ready,
-            "wg-quick up/down when root (or ANDVPN_ALLOW_ROOTLESS=1); detects wireguard-tools",
+            "wg-quick up/down via pkexec/root (or ANDVPN_ALLOW_ROOTLESS=1); detects wireguard-tools",
             "wireguard-tools (system)",
         ),
         ("linux", "OPENVPN") => (
             BackendReadiness::Ready,
-            "openvpn --config/--log process helper when root; detects openvpn binary",
+            "openvpn daemon via pkexec/root; detects openvpn binary",
             "openvpn (system)",
         ),
         ("linux", "IPSEC") => (
             BackendReadiness::Planned,
-            "strongswan / NetworkManager IPsec",
+            "strongswan / NetworkManager IPsec (not yet wired)",
             "strongswan or NM (system)",
         ),
         ("linux", "V2RAY") => (
             BackendReadiness::Ready,
-            "xray/v2ray run -c when binary present (JSON config; no sudo required for local proxy)",
-            "Xray binary (optional)",
+            "Xray local HTTP/SOCKS proxy (JSON or vmess:// / vless://); optional GNOME proxy",
+            "AndVPN Xray engine (bundled / app-data / first-connect download / PATH)",
         ),
         ("linux", "OPENCONNECT") => (
             BackendReadiness::Ready,
-            "openconnect --passwd-on-stdin when password present; refuses interactive hang",
+            "openconnect --passwd-on-stdin via pkexec/root; refuses interactive hang",
             "openconnect (system)",
         ),
         ("linux", "SOFTETHER") => (
             BackendReadiness::Planned,
-            "vpnclient / vpncmd",
+            "vpnclient / vpncmd (not yet wired on Linux)",
             "SoftEther client (optional)",
         ),
         _ => (
@@ -220,7 +230,7 @@ mod tests {
                 assert_eq!(c.readiness, "ready", "{id}");
             }
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         {
             for id in ["WIREGUARD", "OPENVPN", "OPENCONNECT", "V2RAY"] {
                 let c = caps.iter().find(|c| c.id == id).unwrap();

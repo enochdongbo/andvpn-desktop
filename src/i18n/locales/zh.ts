@@ -21,7 +21,7 @@ export default {
     stubBanner:
       "AndVPN 是元客户端：导入多协议 .andvpn，再选择 WireGuard / OpenVPN / V2Ray / IKEv2 / SoftEther / OpenConnect。",
     plannedBanner:
-      "本系统上 {protocol} 辅助尚未完成 — 连接时会说明缺少的系统引擎 / Network Extension。",
+      "本系统上 {protocol} 仍在规划中 — 连接时会说明缺少的系统引擎 / 平台能力。",
     engineMissingBanner:
       "{protocol} 已接入 — AndVPN 优先使用内置或应用数据引擎，其次系统 PATH。",
     needConfig: "请先在“配置”中导入 .andvpn，确保所选协议有配置。",
@@ -92,7 +92,7 @@ export default {
     websiteOpen: "访问网站",
     privileges: "权限",
     privilegesBody:
-      "Windows 创建真实隧道只需一次 AndVPN 网络助手权限（以 AndVPN 名义提示，不会要求打开 WireGuard / OpenVPN / PowerShell）。之后连接由助手静默完成。macOS 使用 Network Extension；Linux 使用 wg-quick / openvpn / nmcli / xray。",
+      "Windows 创建真实隧道只需一次 AndVPN 网络助手权限（以 AndVPN 名义提示，不会要求打开 WireGuard / OpenVPN / PowerShell）。之后连接由助手静默完成。macOS 对 WireGuard / OpenVPN / OpenConnect 可能只需一次管理员授权；Linux 通过 pkexec 提权。各平台 V2Ray 均使用本地 Xray 代理。",
     helper: "AndVPN 网络助手",
     helperHint: "由助手接管隧道进程，连接时不会要求打开 WireGuard、OpenVPN 或终端。",
     helperRunning: "运行中",

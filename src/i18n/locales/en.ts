@@ -21,7 +21,7 @@ export default {
     stubBanner:
       "AndVPN is a meta-client: import a multi-protocol .andvpn, then pick WireGuard / OpenVPN / V2Ray / IKEv2 / SoftEther / OpenConnect.",
     plannedBanner:
-      "{protocol} helper is planned on this OS — connect will explain what’s missing (system engine / NE companion).",
+      "{protocol} is planned on this OS — connect will explain what’s missing (system engine / platform API).",
     engineMissingBanner:
       "{protocol} is wired — AndVPN uses bundled or app-data engines first, then system PATH.",
     needConfig: "Import a .andvpn config first (Profiles) so the selected protocol has a profile.",
@@ -92,7 +92,7 @@ export default {
     websiteOpen: "Visit website",
     privileges: "Privileges",
     privilegesBody:
-      "Windows needs one AndVPN Helper permission to create a real tunnel (AndVPN-branded, not WireGuard/OpenVPN/PowerShell). After that, Connect uses the helper quietly. macOS uses a Network Extension companion; Linux uses wg-quick / openvpn / nmcli / xray.",
+      "Windows needs one AndVPN Helper permission to create a real tunnel (AndVPN-branded, not WireGuard/OpenVPN/PowerShell). After that, Connect uses the helper quietly. macOS may ask for administrator approval once (osascript) for WireGuard / OpenVPN / OpenConnect; Linux elevates with pkexec. V2Ray runs as a local Xray proxy on all platforms.",
     helper: "AndVPN Helper",
     helperHint:
       "Owns network tunnel control so Connect never asks to open WireGuard, OpenVPN, or a terminal.",

@@ -18,6 +18,7 @@ mod protocols;
 mod session;
 mod state;
 mod traffic;
+pub(crate) mod xray_config;
 #[cfg(windows)]
 mod win_process;
 

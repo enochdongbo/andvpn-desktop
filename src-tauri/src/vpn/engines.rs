@@ -25,14 +25,30 @@ static RESOURCE_ENGINES: OnceLock<PathBuf> = OnceLock::new();
 static INIT_NOTE: RwLock<Option<String>> = RwLock::new(None);
 
 /// Pinned official WireGuard for Windows MSI (bump when refreshing).
+#[cfg(windows)]
 const WIREGUARD_MSI_URL: &str =
     "https://download.wireguard.com/windows-client/wireguard-amd64-0.5.3.msi";
 /// OpenVPN Community Windows installer (amd64).
+#[cfg(windows)]
 const OPENVPN_URL: &str =
     "https://swupdate.openvpn.org/community/releases/OpenVPN-2.6.12-I001-amd64.msi";
-/// Xray-core Windows amd64 zip (GitHub release).
+/// Xray-core zip (GitHub release; OS/arch selected below).
+#[cfg(windows)]
 const XRAY_ZIP_URL: &str =
     "https://github.com/XTLS/Xray-core/releases/download/v25.3.6/Xray-windows-64.zip";
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const XRAY_ZIP_URL: &str =
+    "https://github.com/XTLS/Xray-core/releases/download/v25.3.6/Xray-macos-arm64-v8a.zip";
+#[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
+const XRAY_ZIP_URL: &str =
+    "https://github.com/XTLS/Xray-core/releases/download/v25.3.6/Xray-macos-64.zip";
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+const XRAY_ZIP_URL: &str =
+    "https://github.com/XTLS/Xray-core/releases/download/v25.3.6/Xray-linux-arm64-v8a.zip";
+#[cfg(all(target_os = "linux", not(target_arch = "aarch64")))]
+const XRAY_ZIP_URL: &str =
+    "https://github.com/XTLS/Xray-core/releases/download/v25.3.6/Xray-linux-64.zip";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EngineKind {
@@ -125,10 +141,11 @@ fn find_in_dirs(dirs: &[PathBuf], names: &[&str]) -> Option<PathBuf> {
     None
 }
 
-/// Search PATH then Program Files (system fallback).
+/// Search PATH then common install roots (system fallback).
 pub fn find_on_system(names: &[&str], program_dirs: &[&str]) -> Option<PathBuf> {
+    let path_sep = if cfg!(windows) { ';' } else { ':' };
     if let Ok(path_env) = std::env::var("PATH") {
-        for segment in path_env.split(';') {
+        for segment in path_env.split(path_sep) {
             let dir = Path::new(segment.trim());
             for name in names {
                 let candidate = dir.join(name);
@@ -139,17 +156,40 @@ pub fn find_on_system(names: &[&str], program_dirs: &[&str]) -> Option<PathBuf> 
         }
     }
 
-    for root in [
-        std::env::var_os("ProgramFiles").map(PathBuf::from),
-        std::env::var_os("ProgramFiles(x86)").map(PathBuf::from),
-        std::env::var_os("LOCALAPPDATA").map(PathBuf::from),
-    ]
-    .into_iter()
-    .flatten()
+    #[cfg(windows)]
     {
-        for dir in program_dirs {
+        for root in [
+            std::env::var_os("ProgramFiles").map(PathBuf::from),
+            std::env::var_os("ProgramFiles(x86)").map(PathBuf::from),
+            std::env::var_os("LOCALAPPDATA").map(PathBuf::from),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            for dir in program_dirs {
+                for name in names {
+                    let candidate = root.join(dir).join(name);
+                    if candidate.is_file() {
+                        return Some(candidate);
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = program_dirs;
+        for prefix in [
+            "/opt/homebrew/bin",
+            "/opt/homebrew/sbin",
+            "/usr/local/bin",
+            "/usr/local/sbin",
+            "/usr/sbin",
+            "/usr/bin",
+        ] {
             for name in names {
-                let candidate = root.join(dir).join(name);
+                let candidate = Path::new(prefix).join(name);
                 if candidate.is_file() {
                     return Some(candidate);
                 }
@@ -166,79 +206,149 @@ fn find_bundled_or_appdata(kind: EngineKind, names: &[&str]) -> Option<PathBuf> 
 pub fn find_wireguard_exe() -> Option<PathBuf> {
     // Prefer AndVPN-owned copies. System Program Files is last resort only
     // (never required; never elevated directly — AndVPN Helper owns that).
-    find_bundled_or_appdata(EngineKind::WireGuard, &["wireguard.exe"])
-        .or_else(|| find_on_system(&["wireguard.exe"], &["AndVPN\\engines\\wireguard", "WireGuard"]))
+    #[cfg(windows)]
+    {
+        return find_bundled_or_appdata(EngineKind::WireGuard, &["wireguard.exe"]).or_else(|| {
+            find_on_system(&["wireguard.exe"], &["AndVPN\\engines\\wireguard", "WireGuard"])
+        });
+    }
+    #[cfg(not(windows))]
+    {
+        find_bundled_or_appdata(EngineKind::WireGuard, &["wg-quick", "wireguard"])
+            .or_else(|| find_on_system(&["wg-quick", "wireguard"], &[]))
+    }
 }
 
 pub fn find_wg_exe() -> Option<PathBuf> {
     // Prefer sibling of wireguard.exe.
     if let Some(wg) = find_wireguard_exe() {
-        let sibling = wg.with_file_name("wg.exe");
-        if sibling.is_file() {
-            return Some(sibling);
+        #[cfg(windows)]
+        {
+            let sibling = wg.with_file_name("wg.exe");
+            if sibling.is_file() {
+                return Some(sibling);
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let sibling = wg.with_file_name("wg");
+            if sibling.is_file() {
+                return Some(sibling);
+            }
         }
     }
-    find_bundled_or_appdata(EngineKind::WireGuard, &["wg.exe"])
-        .or_else(|| find_on_system(&["wg.exe"], &["AndVPN\\engines\\wireguard", "WireGuard"]))
+    #[cfg(windows)]
+    {
+        return find_bundled_or_appdata(EngineKind::WireGuard, &["wg.exe"])
+            .or_else(|| find_on_system(&["wg.exe"], &["AndVPN\\engines\\wireguard", "WireGuard"]));
+    }
+    #[cfg(not(windows))]
+    {
+        find_bundled_or_appdata(EngineKind::WireGuard, &["wg"])
+            .or_else(|| find_on_system(&["wg"], &[]))
+    }
 }
 
 pub fn find_openvpn_exe() -> Option<PathBuf> {
-    find_bundled_or_appdata(EngineKind::OpenVpn, &["openvpn.exe"]).or_else(|| {
-        find_on_system(
-            &["openvpn.exe"],
-            &["AndVPN\\engines\\openvpn", "OpenVPN\\bin", "OpenVPN"],
-        )
-    })
+    #[cfg(windows)]
+    {
+        return find_bundled_or_appdata(EngineKind::OpenVpn, &["openvpn.exe"]).or_else(|| {
+            find_on_system(
+                &["openvpn.exe"],
+                &["AndVPN\\engines\\openvpn", "OpenVPN\\bin", "OpenVPN"],
+            )
+        });
+    }
+    #[cfg(not(windows))]
+    {
+        find_bundled_or_appdata(EngineKind::OpenVpn, &["openvpn"])
+            .or_else(|| find_on_system(&["openvpn"], &[]))
+    }
 }
 
 pub fn find_xray_exe() -> Option<PathBuf> {
-    find_bundled_or_appdata(EngineKind::Xray, &["xray.exe", "v2ray.exe"]).or_else(|| {
-        find_on_system(
-            &["xray.exe", "v2ray.exe"],
-            &[
-                "AndVPN\\engines\\xray",
-                "Xray",
-                "v2ray",
-                "Xray-core",
-                "v2ray-core",
-            ],
-        )
-    })
+    #[cfg(windows)]
+    {
+        return find_bundled_or_appdata(EngineKind::Xray, &["xray.exe", "v2ray.exe"]).or_else(|| {
+            find_on_system(
+                &["xray.exe", "v2ray.exe"],
+                &[
+                    "AndVPN\\engines\\xray",
+                    "Xray",
+                    "v2ray",
+                    "Xray-core",
+                    "v2ray-core",
+                ],
+            )
+        });
+    }
+    #[cfg(not(windows))]
+    {
+        find_bundled_or_appdata(EngineKind::Xray, &["xray", "v2ray"])
+            .or_else(|| find_on_system(&["xray", "v2ray"], &[]))
+    }
 }
 
-/// Resolve WireGuard, downloading into app-data when missing.
+/// Resolve WireGuard, downloading into app-data when missing (Windows MSI).
 pub fn ensure_wireguard() -> Result<PathBuf, String> {
     if let Some(p) = find_wireguard_exe() {
         return Ok(p);
     }
-    download_and_extract_msi(
-        EngineKind::WireGuard,
-        WIREGUARD_MSI_URL,
-        &["wireguard.exe"],
-    )?;
-    find_wireguard_exe().ok_or_else(|| {
-        "WireGuard engine was downloaded but wireguard.exe was not found under app data."
-            .into()
-    })
+    #[cfg(windows)]
+    {
+        download_and_extract_msi(
+            EngineKind::WireGuard,
+            WIREGUARD_MSI_URL,
+            &["wireguard.exe"],
+        )?;
+        return find_wireguard_exe().ok_or_else(|| {
+            "WireGuard engine was downloaded but wireguard.exe was not found under app data."
+                .into()
+        });
+    }
+    #[cfg(not(windows))]
+    {
+        Err(
+            "wg-quick / wireguard not found. Install wireguard-tools (apt/brew), then retry."
+                .into(),
+        )
+    }
 }
 
 pub fn ensure_openvpn() -> Result<PathBuf, String> {
     if let Some(p) = find_openvpn_exe() {
         return Ok(p);
     }
-    download_and_extract_msi(EngineKind::OpenVpn, OPENVPN_URL, &["openvpn.exe"])?;
-    find_openvpn_exe().ok_or_else(|| {
-        "OpenVPN engine was downloaded but openvpn.exe was not found under app data.".into()
-    })
+    #[cfg(windows)]
+    {
+        download_and_extract_msi(EngineKind::OpenVpn, OPENVPN_URL, &["openvpn.exe"])?;
+        return find_openvpn_exe().ok_or_else(|| {
+            "OpenVPN engine was downloaded but openvpn.exe was not found under app data.".into()
+        });
+    }
+    #[cfg(not(windows))]
+    {
+        Err("openvpn not found. Install openvpn (apt/brew), then retry.".into())
+    }
 }
 
 pub fn ensure_xray() -> Result<PathBuf, String> {
     if let Some(p) = find_xray_exe() {
         return Ok(p);
     }
-    download_and_extract_zip(EngineKind::Xray, XRAY_ZIP_URL, &["xray.exe", "v2ray.exe"])?;
-    find_xray_exe()
-        .ok_or_else(|| "Xray engine was downloaded but xray.exe was not found under app data.".into())
+    #[cfg(windows)]
+    {
+        download_and_extract_zip(EngineKind::Xray, XRAY_ZIP_URL, &["xray.exe", "v2ray.exe"])?;
+        return find_xray_exe().ok_or_else(|| {
+            "Xray engine was downloaded but xray.exe was not found under app data.".into()
+        });
+    }
+    #[cfg(not(windows))]
+    {
+        download_and_extract_zip_unix(EngineKind::Xray, XRAY_ZIP_URL, &["xray", "v2ray"])?;
+        find_xray_exe()
+            .ok_or_else(|| "Xray engine was downloaded but xray was not found under app data.".into())
+    }
 }
 
 fn download_file(url: &str, dest: &Path) -> Result<(), String> {
@@ -277,6 +387,7 @@ fn download_file(url: &str, dest: &Path) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(windows)]
 fn download_and_extract_msi(
     kind: EngineKind,
     url: &str,
@@ -295,10 +406,7 @@ fn download_and_extract_msi(
 
     set_install_note("Preparing AndVPN network engine…");
     // Administrative install extracts files without registering the product.
-    #[cfg(windows)]
     let mut cmd = silent_command("msiexec");
-    #[cfg(not(windows))]
-    let mut cmd = Command::new("msiexec");
     cmd.args([
         "/a",
         &msi.display().to_string(),
@@ -332,6 +440,7 @@ fn download_and_extract_msi(
     Ok(())
 }
 
+#[cfg(windows)]
 fn download_and_extract_zip(
     kind: EngineKind,
     url: &str,
@@ -353,10 +462,7 @@ fn download_and_extract_zip(
     let script = format!(
         "Expand-Archive -LiteralPath {zip_lit} -DestinationPath {dest_lit} -Force"
     );
-    #[cfg(windows)]
     let mut cmd = silent_command("powershell");
-    #[cfg(not(windows))]
-    let mut cmd = Command::new("powershell");
     cmd.args([
         "-NoProfile",
         "-NonInteractive",
@@ -373,6 +479,66 @@ fn download_and_extract_zip(
     }
 
     if walk_find(&dest_dir, must_contain).is_none() {
+        return Err(format!(
+            "AndVPN engine extract finished but {} was not found under {}.",
+            must_contain.join(" / "),
+            dest_dir.display()
+        ));
+    }
+    let _ = fs::remove_file(&zip_path);
+    set_install_note("AndVPN network engine ready.");
+    let _ = kind;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn download_and_extract_zip_unix(
+    kind: EngineKind,
+    url: &str,
+    must_contain: &[&str],
+) -> Result<(), String> {
+    let root = app_engines_root().ok_or_else(|| {
+        "App data engines folder is not initialized — restart AndVPN and try again.".to_string()
+    })?;
+    let dest_dir = root.join(kind.dir_name());
+    fs::create_dir_all(&dest_dir).map_err(|e| e.to_string())?;
+    let zip_path = dest_dir.join(format!("{}.zip", kind.dir_name()));
+
+    set_install_note("Downloading AndVPN network engine for first use…");
+    download_file(url, &zip_path)?;
+
+    set_install_note("Preparing AndVPN network engine…");
+    let status = Command::new("unzip")
+        .args(["-o", &zip_path.display().to_string(), "-d", &dest_dir.display().to_string()])
+        .status()
+        .or_else(|_| {
+            Command::new("bsdtar")
+                .args([
+                    "-xf",
+                    &zip_path.display().to_string(),
+                    "-C",
+                    &dest_dir.display().to_string(),
+                ])
+                .status()
+        })
+        .map_err(|e| format!("Could not extract Xray zip (need unzip or bsdtar): {e}"))?;
+    if !status.success() {
+        return Err(
+            "Could not prepare AndVPN network engine. Check disk space and retry.".into(),
+        );
+    }
+
+    if let Some(bin) = walk_find(&dest_dir, must_contain) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = fs::metadata(&bin)
+                .map_err(|e| e.to_string())?
+                .permissions();
+            perms.set_mode(perms.mode() | 0o755);
+            let _ = fs::set_permissions(&bin, perms);
+        }
+    } else {
         return Err(format!(
             "AndVPN engine extract finished but {} was not found under {}.",
             must_contain.join(" / "),
@@ -405,6 +571,7 @@ fn walk_find(root: &Path, names: &[&str]) -> Option<PathBuf> {
     None
 }
 
+#[cfg(windows)]
 fn ps_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))
 }
@@ -420,6 +587,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn ps_quote_escapes() {
         assert_eq!(ps_quote(r"C:\a'b"), r"'C:\a''b'");
     }

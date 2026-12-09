@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.15
+
+- **Production macOS + Linux tunnels** — WireGuard, OpenVPN, OpenConnect, and V2Ray connect/disconnect for real (no preview gates). macOS elevates once via `osascript`; Linux via `pkexec` (never interactive `sudo`).
+- **Shared Xray config prep** — macOS/Linux accept full JSON plus `vmess://` / `vless://` using the same path as Windows; Xray downloads into app data on first connect.
+- **Release notes / README** — remove macOS/Linux “preview-only” language; document residual admin / Gatekeeper / planned IKEv2+SoftEther limits honestly.
+- **CI** — production labeling for Win x64, macOS x64+arm64, Linux AppImage+deb release jobs.
+
 ## 0.1.14
 
 - **OpenVPN profile-first remotes** — keep authored `.ovpn` remotes in standalone OpenVPN Connect order instead of forcing speculative TCP `9443` first; append `9443` only as a last-resort fallback and never inject nginx `:443`.
