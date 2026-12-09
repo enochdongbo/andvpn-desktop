@@ -56,19 +56,22 @@ test.describe("AndVPN Connect UI", () => {
     await page.goto("/");
     await page.waitForLoadState("networkidle");
     await page.getByText("Settings", { exact: true }).click();
-    await expect(page.getByText(/AndVPN Helper|Check for updates|Privacy/i).first()).toBeVisible({
-      timeout: 10_000,
-    });
+    await expect(page.getByTestId("settings-nav-tunnel")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId("settings-nav-about")).toBeVisible();
     await page.screenshot({ path: "e2e/results/settings-ui.png", fullPage: true });
   });
 
   test("switches Settings to French and remembers the choice", async ({ page }) => {
     await page.goto("/");
     await page.getByText("Settings", { exact: true }).click();
+    await page.getByTestId("settings-nav-appearance").click();
     await page.getByRole("button", { name: "FR", exact: true }).click();
 
-    await expect(page.getByRole("heading", { name: "Paramètres" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Apparence" })).toBeVisible();
     await expect(page.getByText("Langue", { exact: true })).toBeVisible();
+    await page.getByTestId("settings-back").click();
+    await expect(page.getByRole("heading", { name: "Paramètres" })).toBeVisible();
+    await page.getByTestId("settings-nav-about").click();
     await expect(page.getByText(/EKD Digital/)).toBeVisible();
     await expect(page.getByRole("button", { name: /ekddigital\.com/ })).toBeVisible();
 

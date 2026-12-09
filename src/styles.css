@@ -701,6 +701,118 @@ button {
   text-align: right;
 }
 
+.settings-hub-head,
+.settings-sub-head {
+  margin-bottom: 14px;
+}
+
+.settings-hub-copy {
+  margin: 6px 0 0;
+  color: var(--andvpn-muted);
+  font-size: 0.86rem;
+  line-height: 1.4;
+  max-width: 36rem;
+}
+
+.settings-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 6px 10px 6px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(71, 85, 105, 0.7);
+  background: rgba(30, 41, 59, 0.75);
+  color: #cbd5e1;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.settings-back:hover {
+  border-color: var(--andvpn-primary);
+  color: var(--andvpn-fg);
+}
+
+.settings-back:focus-visible {
+  outline: 2px solid rgba(37, 99, 235, 0.45);
+  outline-offset: 2px;
+}
+
+.settings-group {
+  margin-bottom: 16px;
+}
+
+.settings-group__label {
+  margin: 0 0 8px;
+  padding: 0 2px;
+  color: var(--andvpn-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  border: 1px solid rgba(71, 85, 105, 0.55);
+  background: rgba(30, 41, 59, 0.72);
+  overflow: hidden;
+}
+
+.settings-nav__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 14px;
+  text-align: left;
+  border-bottom: 1px solid rgba(71, 85, 105, 0.4);
+  min-height: 52px;
+}
+
+.settings-nav__row:last-child {
+  border-bottom: none;
+}
+
+.settings-nav__row:hover {
+  background: rgba(37, 99, 235, 0.12);
+}
+
+.settings-nav__row:focus-visible {
+  outline: 2px solid rgba(37, 99, 235, 0.45);
+  outline-offset: -2px;
+}
+
+.settings-nav__text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.settings-nav__text strong {
+  font-size: 0.92rem;
+  font-weight: 650;
+  color: var(--andvpn-fg);
+}
+
+.settings-nav__text small {
+  color: var(--andvpn-muted);
+  font-size: 0.76rem;
+  line-height: 1.35;
+}
+
+.settings-nav__chevron {
+  flex-shrink: 0;
+  color: #94a3b8;
+  font-size: 1.35rem;
+  line-height: 1;
+  font-weight: 400;
+}
+
 .settings-block {
   margin-bottom: 18px;
   padding: 14px;
