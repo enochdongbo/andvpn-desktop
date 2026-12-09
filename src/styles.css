@@ -792,6 +792,129 @@ button {
   line-height: 1.4;
 }
 
+.settings-sub {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(71, 85, 105, 0.35);
+}
+
+.settings-sub h4 {
+  margin: 0 0 8px;
+  font-size: 0.84rem;
+  font-weight: 650;
+  color: #e2e8f0;
+}
+
+.settings-sub__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.settings-sub__head h4 {
+  margin: 0;
+}
+
+.settings-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-list__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(71, 85, 105, 0.4);
+}
+
+.settings-list__row--stack {
+  flex-direction: column;
+}
+
+.settings-list__top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+
+.settings-list__check {
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+
+.settings-list__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-list__body strong {
+  font-size: 0.86rem;
+  color: var(--andvpn-fg);
+}
+
+.settings-list__body small {
+  color: var(--andvpn-muted);
+  font-size: 0.74rem;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.settings-list__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.settings-list__action {
+  border: 1px solid rgba(71, 85, 105, 0.7);
+  background: rgba(30, 41, 59, 0.8);
+  color: #cbd5e1;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.settings-list__action:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.settings-inline-input,
+.settings-inline-select {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(71, 85, 105, 0.7);
+  background: rgba(15, 23, 42, 0.65);
+  color: var(--andvpn-fg);
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+.settings-editor {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(71, 85, 105, 0.45);
+}
+
 .settings-meta__label {
   display: block;
   margin-bottom: 2px;

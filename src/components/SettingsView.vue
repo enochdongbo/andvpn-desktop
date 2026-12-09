@@ -3,11 +3,20 @@ import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { localeTagFor } from "../services/expiry";
 import {
+  SPEED_TEST_ENDPOINTS,
+  createDnsServer,
+  createRoutingRule,
   loadNetworkSettings,
+  noteGeoAssetImport,
   patchNetworkSettings,
+  reorderRoutingRules,
+  routingRuleCriteria,
+  saveNetworkSettings,
   type DnsQueryStrategy,
+  type DnsTransport,
   type DomainStrategy,
   type NetworkSettings,
+  type RoutingRule,
   type SpeedTestMethod,
   type SubUserAgent,
 } from "../services/networkSettings";
@@ -43,6 +52,9 @@ const helperStatus = ref<vpnApi.HelperStatusInfo>({
 });
 const helperBusy = ref(false);
 const net = ref<NetworkSettings>(loadNetworkSettings());
+const editingRuleId = ref<string | null>(null);
+const draftRule = ref<RoutingRule | null>(null);
+const geoUrlDraft = ref("");
 
 const helperLabel = computed(() => {
   switch (helperStatus.value.status) {
@@ -59,6 +71,128 @@ function persist(
   patch: Parameters<typeof patchNetworkSettings>[0],
 ) {
   net.value = patchNetworkSettings(patch, net.value);
+}
+
+function replaceRules(rules: RoutingRule[]) {
+  persist({ routing: { rules } });
+}
+
+function toggleDnsEnabled(id: string, enabled: boolean) {
+  persist({
+    dns: {
+      servers: net.value.dns.servers.map((s) =>
+        s.id === id ? { ...s, enabled } : s,
+      ),
+    },
+  });
+}
+
+function setDnsTransport(id: string, transport: DnsTransport) {
+  persist({
+    dns: {
+      servers: net.value.dns.servers.map((s) =>
+        s.id === id ? { ...s, transport } : s,
+      ),
+    },
+  });
+}
+
+function setDnsAddress(id: string, address: string) {
+  persist({
+    dns: {
+      servers: net.value.dns.servers.map((s) =>
+        s.id === id ? { ...s, address } : s,
+      ),
+    },
+  });
+}
+
+function addDnsServer() {
+  persist({
+    dns: {
+      servers: [...net.value.dns.servers, createDnsServer()],
+    },
+  });
+}
+
+function removeDnsServer(id: string) {
+  const next = net.value.dns.servers.filter((s) => s.id !== id);
+  if (!next.length) return;
+  persist({ dns: { servers: next } });
+}
+
+function toggleRuleEnabled(id: string, enabled: boolean) {
+  replaceRules(
+    net.value.routing.rules.map((r) => (r.id === id ? { ...r, enabled } : r)),
+  );
+}
+
+function moveRule(id: string, dir: -1 | 1) {
+  const idx = net.value.routing.rules.findIndex((r) => r.id === id);
+  if (idx < 0) return;
+  replaceRules(reorderRoutingRules(net.value.routing.rules, idx, idx + dir));
+}
+
+function startNewRule() {
+  const rule = createRoutingRule({ name: "", action: "proxy" });
+  editingRuleId.value = rule.id;
+  draftRule.value = rule;
+}
+
+function startEditRule(rule: RoutingRule) {
+  editingRuleId.value = rule.id;
+  draftRule.value = {
+    ...rule,
+    geosite: rule.geosite ? [...rule.geosite] : undefined,
+    geoip: rule.geoip ? [...rule.geoip] : undefined,
+    domains: rule.domains ? [...rule.domains] : undefined,
+    ips: rule.ips ? [...rule.ips] : undefined,
+  };
+}
+
+function cancelRuleEdit() {
+  editingRuleId.value = null;
+  draftRule.value = null;
+}
+
+function splitCsv(raw: string): string[] | undefined {
+  const parts = raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return parts.length ? parts : undefined;
+}
+
+function joinCsv(list?: string[]): string {
+  return list?.join(", ") ?? "";
+}
+
+function saveRuleEdit() {
+  if (!draftRule.value) return;
+  const draft = {
+    ...draftRule.value,
+    name: draftRule.value.name.trim() || "New rule",
+  };
+  const exists = net.value.routing.rules.some((r) => r.id === draft.id);
+  replaceRules(
+    exists
+      ? net.value.routing.rules.map((r) => (r.id === draft.id ? draft : r))
+      : [...net.value.routing.rules, draft],
+  );
+  cancelRuleEdit();
+}
+
+function removeRule(id: string) {
+  replaceRules(net.value.routing.rules.filter((r) => r.id !== id));
+  if (editingRuleId.value === id) cancelRuleEdit();
+}
+
+function queueGeoImport(kind: "file" | "url" | "download") {
+  const detail =
+    kind === "url" ? geoUrlDraft.value.trim() || undefined : undefined;
+  net.value = saveNetworkSettings(
+    noteGeoAssetImport(net.value, kind, detail),
+  );
 }
 
 async function refreshHelper() {
@@ -118,13 +252,6 @@ const checkLabel = computed(() => {
   if (props.updatePhase === "checking") return t("update.checking");
   return statusFailed.value ? t("update.retry") : t("update.check");
 });
-
-const dnsSummary = computed(() =>
-  net.value.dns.servers
-    .filter((s) => s.enabled)
-    .map((s) => s.address)
-    .join(" · "),
-);
 </script>
 
 <template>
@@ -154,6 +281,7 @@ const dnsSummary = computed(() =>
         <input
           type="checkbox"
           :checked="net.tunnel.enforceRoutes"
+          data-testid="settings-enforce-routes"
           @change="persist({ tunnel: { enforceRoutes: ($event.target as HTMLInputElement).checked } })"
         />
       </label>
@@ -165,7 +293,20 @@ const dnsSummary = computed(() =>
         <input
           type="checkbox"
           :checked="net.tunnel.includeAllNetworks"
+          data-testid="settings-include-all"
           @change="persist({ tunnel: { includeAllNetworks: ($event.target as HTMLInputElement).checked } })"
+        />
+      </label>
+      <label class="settings-toggle">
+        <span>
+          <strong>{{ t("settings.includeLocalNetworks") }}</strong>
+          <small>{{ t("settings.includeLocalNetworksHint") }}</small>
+        </span>
+        <input
+          type="checkbox"
+          :checked="net.tunnel.includeLocalNetworks"
+          data-testid="settings-include-local"
+          @change="persist({ tunnel: { includeLocalNetworks: ($event.target as HTMLInputElement).checked } })"
         />
       </label>
       <p class="settings-note">{{ t("settings.reconnectNote") }}</p>
@@ -209,6 +350,7 @@ const dnsSummary = computed(() =>
         <span>{{ t("settings.queryStrategy") }}</span>
         <select
           :value="net.dns.queryStrategy"
+          data-testid="settings-query-strategy"
           @change="persist({ dns: { queryStrategy: ($event.target as HTMLSelectElement).value as DnsQueryStrategy } })"
         >
           <option value="UseIP">UseIP</option>
@@ -216,10 +358,120 @@ const dnsSummary = computed(() =>
           <option value="UseIPv6">UseIPv6</option>
         </select>
       </label>
-      <p class="settings-meta">
-        <span class="settings-meta__label">{{ t("settings.dnsServers") }}</span>
-        {{ dnsSummary || "—" }}
-      </p>
+      <label class="settings-field">
+        <span>{{ t("settings.remoteDns") }}</span>
+        <input
+          type="text"
+          :value="net.dns.remoteDns"
+          data-testid="settings-remote-dns"
+          @change="persist({ dns: { remoteDns: ($event.target as HTMLInputElement).value } })"
+        />
+      </label>
+      <label class="settings-field">
+        <span>{{ t("settings.domesticDns") }}</span>
+        <input
+          type="text"
+          :value="net.dns.domesticDns"
+          data-testid="settings-domestic-dns"
+          @change="persist({ dns: { domesticDns: ($event.target as HTMLInputElement).value } })"
+        />
+      </label>
+
+      <div class="settings-sub" data-testid="settings-dns-options">
+        <h4>{{ t("settings.dnsOptions") }}</h4>
+        <label class="settings-toggle">
+          <span>
+            <strong>{{ t("settings.dnsLog") }}</strong>
+            <small>{{ t("settings.dnsLogHint") }}</small>
+          </span>
+          <input
+            type="checkbox"
+            :checked="net.dns.options.log"
+            @change="persist({ dns: { options: { log: ($event.target as HTMLInputElement).checked } } })"
+          />
+        </label>
+        <label class="settings-toggle">
+          <span>
+            <strong>{{ t("settings.dnsDisableCache") }}</strong>
+            <small>{{ t("settings.dnsDisableCacheHint") }}</small>
+          </span>
+          <input
+            type="checkbox"
+            :checked="net.dns.options.disableCache"
+            @change="persist({ dns: { options: { disableCache: ($event.target as HTMLInputElement).checked } } })"
+          />
+        </label>
+        <label class="settings-toggle">
+          <span>
+            <strong>{{ t("settings.dnsDisableFallback") }}</strong>
+            <small>{{ t("settings.dnsDisableFallbackHint") }}</small>
+          </span>
+          <input
+            type="checkbox"
+            :checked="net.dns.options.disableFallback"
+            @change="persist({ dns: { options: { disableFallback: ($event.target as HTMLInputElement).checked } } })"
+          />
+        </label>
+        <label class="settings-toggle">
+          <span>
+            <strong>{{ t("settings.dnsDisableFallbackIfMatch") }}</strong>
+            <small>{{ t("settings.dnsDisableFallbackIfMatchHint") }}</small>
+          </span>
+          <input
+            type="checkbox"
+            :checked="net.dns.options.disableFallbackIfMatch"
+            @change="persist({ dns: { options: { disableFallbackIfMatch: ($event.target as HTMLInputElement).checked } } })"
+          />
+        </label>
+      </div>
+
+      <div class="settings-sub" data-testid="settings-dns-servers">
+        <div class="settings-sub__head">
+          <h4>{{ t("settings.dnsServers") }}</h4>
+          <button type="button" class="lang-btn" data-testid="settings-dns-add" @click="addDnsServer">
+            {{ t("settings.addDnsServer") }}
+          </button>
+        </div>
+        <ul class="settings-list">
+          <li v-for="s in net.dns.servers" :key="s.id" class="settings-list__row">
+            <label class="settings-list__check">
+              <input
+                type="checkbox"
+                :checked="s.enabled"
+                :data-testid="`settings-dns-enable-${s.id}`"
+                @change="toggleDnsEnabled(s.id, ($event.target as HTMLInputElement).checked)"
+              />
+            </label>
+            <div class="settings-list__body">
+              <input
+                type="text"
+                class="settings-inline-input"
+                :value="s.address"
+                :aria-label="t('settings.dnsServers')"
+                @change="setDnsAddress(s.id, ($event.target as HTMLInputElement).value)"
+              />
+              <select
+                class="settings-inline-select"
+                :value="s.transport"
+                @change="setDnsTransport(s.id, ($event.target as HTMLSelectElement).value as DnsTransport)"
+              >
+                <option value="udp">DoU</option>
+                <option value="tcp">TCP</option>
+                <option value="doh">DoH</option>
+                <option value="dot">DoT</option>
+              </select>
+            </div>
+            <button
+              type="button"
+              class="settings-list__action"
+              :disabled="net.dns.servers.length <= 1"
+              @click="removeDnsServer(s.id)"
+            >
+              {{ t("settings.remove") }}
+            </button>
+          </li>
+        </ul>
+      </div>
     </div>
 
     <div class="settings-block" data-testid="settings-routing">
@@ -249,6 +501,143 @@ const dnsSummary = computed(() =>
           @change="persist({ routing: { manageRules: ($event.target as HTMLInputElement).checked } })"
         />
       </label>
+
+      <div class="settings-sub" data-testid="settings-routing-rules">
+        <div class="settings-sub__head">
+          <h4>{{ t("settings.routingRules") }}</h4>
+          <button type="button" class="lang-btn" data-testid="settings-rule-add" @click="startNewRule">
+            {{ t("settings.addRule") }}
+          </button>
+        </div>
+        <ul class="settings-list">
+          <li v-for="(rule, idx) in net.routing.rules" :key="rule.id" class="settings-list__row settings-list__row--stack">
+            <div class="settings-list__top">
+              <label class="settings-list__check">
+                <input
+                  type="checkbox"
+                  :checked="rule.enabled"
+                  @change="toggleRuleEnabled(rule.id, ($event.target as HTMLInputElement).checked)"
+                />
+              </label>
+              <div class="settings-list__body">
+                <strong>{{ rule.name }}</strong>
+                <small>{{ routingRuleCriteria(rule) }} · {{ rule.action }}</small>
+              </div>
+              <div class="settings-list__actions">
+                <button type="button" class="settings-list__action" :disabled="idx === 0" @click="moveRule(rule.id, -1)">↑</button>
+                <button
+                  type="button"
+                  class="settings-list__action"
+                  :disabled="idx === net.routing.rules.length - 1"
+                  @click="moveRule(rule.id, 1)"
+                >
+                  ↓
+                </button>
+                <button type="button" class="settings-list__action" @click="startEditRule(rule)">{{ t("settings.edit") }}</button>
+                <button type="button" class="settings-list__action" @click="removeRule(rule.id)">{{ t("settings.remove") }}</button>
+              </div>
+            </div>
+          </li>
+        </ul>
+
+        <div v-if="draftRule" class="settings-editor" data-testid="settings-rule-editor">
+          <h4>{{ t("settings.ruleEditor") }}</h4>
+          <label class="settings-field">
+            <span>{{ t("settings.ruleName") }}</span>
+            <input v-model="draftRule.name" type="text" />
+          </label>
+          <label class="settings-field">
+            <span>{{ t("settings.ruleAction") }}</span>
+            <select v-model="draftRule.action">
+              <option value="proxy">proxy</option>
+              <option value="direct">direct</option>
+              <option value="block">block</option>
+            </select>
+          </label>
+          <label class="settings-field">
+            <span>{{ t("settings.ruleDomains") }}</span>
+            <input
+              type="text"
+              :value="joinCsv(draftRule.domains)"
+              @change="draftRule.domains = splitCsv(($event.target as HTMLInputElement).value)"
+            />
+          </label>
+          <label class="settings-field">
+            <span>{{ t("settings.ruleIps") }}</span>
+            <input
+              type="text"
+              :value="joinCsv(draftRule.ips)"
+              @change="draftRule.ips = splitCsv(($event.target as HTMLInputElement).value)"
+            />
+          </label>
+          <label class="settings-field">
+            <span>{{ t("settings.ruleGeosite") }}</span>
+            <input
+              type="text"
+              :value="joinCsv(draftRule.geosite)"
+              @change="draftRule.geosite = splitCsv(($event.target as HTMLInputElement).value)"
+            />
+          </label>
+          <label class="settings-field">
+            <span>{{ t("settings.ruleGeoip") }}</span>
+            <input
+              type="text"
+              :value="joinCsv(draftRule.geoip)"
+              @change="draftRule.geoip = splitCsv(($event.target as HTMLInputElement).value)"
+            />
+          </label>
+          <label class="settings-field">
+            <span>{{ t("settings.rulePort") }}</span>
+            <input v-model="draftRule.port" type="text" placeholder="443" />
+          </label>
+          <label class="settings-field">
+            <span>{{ t("settings.ruleProtocol") }}</span>
+            <input v-model="draftRule.protocol" type="text" placeholder="http, tls" />
+          </label>
+          <label class="settings-field">
+            <span>{{ t("settings.ruleNetwork") }}</span>
+            <input v-model="draftRule.network" type="text" placeholder="tcp, udp" />
+          </label>
+          <div class="update-row">
+            <button type="button" class="primary-btn primary-btn--inline" data-testid="settings-rule-save" @click="saveRuleEdit">
+              {{ t("settings.saveRule") }}
+            </button>
+            <button type="button" class="lang-btn" @click="cancelRuleEdit">{{ t("settings.cancel") }}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="settings-block" data-testid="settings-geo-assets">
+      <h3>{{ t("settings.geoAssets") }}</h3>
+      <p>{{ t("settings.geoAssetsHint") }}</p>
+      <label class="settings-field">
+        <span>{{ t("settings.geoSource") }}</span>
+        <input
+          type="text"
+          :value="net.geoAssets.source"
+          data-testid="settings-geo-source"
+          @change="persist({ geoAssets: { source: ($event.target as HTMLInputElement).value } })"
+        />
+      </label>
+      <label class="settings-field">
+        <span>{{ t("settings.geoImportUrl") }}</span>
+        <input v-model="geoUrlDraft" type="text" placeholder="https://…" data-testid="settings-geo-url" />
+      </label>
+      <div class="update-row">
+        <button type="button" class="lang-btn" data-testid="settings-geo-file" @click="queueGeoImport('file')">
+          {{ t("settings.geoImportFile") }}
+        </button>
+        <button type="button" class="lang-btn" data-testid="settings-geo-url-btn" @click="queueGeoImport('url')">
+          {{ t("settings.geoImportUrlBtn") }}
+        </button>
+        <button type="button" class="lang-btn" data-testid="settings-geo-download" @click="queueGeoImport('download')">
+          {{ t("settings.geoDownload") }}
+        </button>
+      </div>
+      <p v-if="net.geoAssets.statusNote" class="settings-note" data-testid="settings-geo-status">
+        {{ net.geoAssets.statusNote }}
+      </p>
     </div>
 
     <div class="settings-block" data-testid="settings-speed-test">
@@ -258,6 +647,7 @@ const dnsSummary = computed(() =>
         <span>{{ t("settings.speedMethod") }}</span>
         <select
           :value="net.speedTest.method"
+          data-testid="settings-speed-method"
           @change="persist({ speedTest: { method: ($event.target as HTMLSelectElement).value as SpeedTestMethod } })"
         >
           <option value="connection">Connection</option>
@@ -287,11 +677,15 @@ const dnsSummary = computed(() =>
       </label>
       <label class="settings-field">
         <span>{{ t("settings.speedEndpoint") }}</span>
-        <input
-          type="text"
+        <select
           :value="net.speedTest.endpointKey"
-          @change="persist({ speedTest: { endpointKey: ($event.target as HTMLInputElement).value } })"
-        />
+          data-testid="settings-speed-endpoint"
+          @change="persist({ speedTest: { endpointKey: ($event.target as HTMLSelectElement).value } })"
+        >
+          <option v-for="ep in SPEED_TEST_ENDPOINTS" :key="ep.key" :value="ep.key">
+            {{ ep.label }}
+          </option>
+        </select>
       </label>
     </div>
 
@@ -332,13 +726,63 @@ const dnsSummary = computed(() =>
         <span>{{ t("settings.userAgent") }}</span>
         <select
           :value="net.subscription.userAgent"
+          data-testid="settings-user-agent"
           @change="persist({ subscription: { userAgent: ($event.target as HTMLSelectElement).value as SubUserAgent } })"
         >
           <option value="andvpn">AndVPN</option>
           <option value="default">Default</option>
+          <option value="custom">Custom</option>
           <option value="chrome">Chrome</option>
           <option value="safari">Safari</option>
         </select>
+      </label>
+      <label v-if="net.subscription.userAgent === 'custom'" class="settings-field">
+        <span>{{ t("settings.customUserAgent") }}</span>
+        <input
+          type="text"
+          :value="net.subscription.customUserAgent"
+          data-testid="settings-custom-ua"
+          @change="persist({ subscription: { customUserAgent: ($event.target as HTMLInputElement).value } })"
+        />
+      </label>
+    </div>
+
+    <div class="settings-block" data-testid="settings-advanced">
+      <h3>{{ t("settings.advanced") }}</h3>
+      <p>{{ t("settings.advancedHint") }}</p>
+      <label class="settings-toggle">
+        <span>
+          <strong>{{ t("settings.proxyShare") }}</strong>
+          <small>{{ t("settings.proxyShareHint") }}</small>
+        </span>
+        <input
+          type="checkbox"
+          :checked="net.advanced.proxyShareEnabled"
+          data-testid="settings-proxy-share"
+          @change="persist({ advanced: { proxyShareEnabled: ($event.target as HTMLInputElement).checked } })"
+        />
+      </label>
+      <label class="settings-field">
+        <span>{{ t("settings.proxySharePort") }}</span>
+        <input
+          type="number"
+          min="1024"
+          max="65535"
+          :value="net.advanced.proxySharePort"
+          @change="persist({ advanced: { proxySharePort: Number(($event.target as HTMLInputElement).value) } })"
+        />
+      </label>
+      <label class="settings-toggle">
+        <span>
+          <strong>{{ t("settings.onDemand") }}</strong>
+          <small>{{ t("settings.onDemandHint") }}</small>
+        </span>
+        <input
+          type="checkbox"
+          :checked="net.advanced.onDemandEnabled"
+          data-testid="settings-on-demand"
+          @change="persist({ advanced: { onDemandEnabled: ($event.target as HTMLInputElement).checked } })"
+        />
       </label>
     </div>
 
