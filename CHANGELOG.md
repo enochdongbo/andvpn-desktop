@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.32
+## 0.1.33
 
 - **Auto update marquee** — background check on launch, every 3h, and on window resume (throttled). Settings → Check for updates stays; both paths share the same-version guard. Marquee appears without visiting Settings when remote is strictly newer.
 - **Mac `.andvpn` Finder icon** — `AndVPNDocIcon.icns` + UTI `com.ekddigital.andvpn.config` (aligned with andvpn-ios-macos); CI verifies Resources + Info.plist on arm64/x64 DMGs.

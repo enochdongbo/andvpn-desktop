@@ -70,7 +70,9 @@ hdiutil attach "${RW_DMG}" -mountpoint "${MOUNT}" -nobrowse -quiet
 ln -s /Applications "${MOUNT}/Applications"
 
 # Layout: Install AndVPN centered as the obvious primary action.
-/usr/bin/osascript <<EOF || true
+# Best-effort only — Finder AppleScript is flaky on CI (disk name race / -1728).
+# Never let window chrome fail the DMG pack (arm64/x64 release gate).
+/usr/bin/osascript <<EOF >/dev/null 2>&1 || echo "warning: Finder DMG icon layout skipped (non-fatal)"
 tell application "Finder"
   tell disk "${VOLUME_NAME}"
     open
@@ -91,10 +93,24 @@ tell application "Finder"
 end tell
 EOF
 
-sync
-hdiutil detach "${MOUNT}" -quiet
+# Close any Finder window still holding the volume, then force-detach.
+/usr/bin/osascript >/dev/null 2>&1 <<EOF || true
+tell application "Finder"
+  try
+    close (every window whose name is "${VOLUME_NAME}")
+  end try
+end tell
+EOF
+sync || true
+for _ in 1 2 3 4 5; do
+  if hdiutil detach "${MOUNT}" -force -quiet; then
+    break
+  fi
+  sleep 1
+done
 # Re-create mount dir for safety after detach
 rmdir "${MOUNT}" 2>/dev/null || true
+mkdir -p "${MOUNT}"
 
 FINAL_TMP="${STAGE}/andvpn-final.dmg"
 hdiutil convert "${RW_DMG}" -format UDZO -imagekey zlib-level=9 -o "${FINAL_TMP}" >/dev/null
