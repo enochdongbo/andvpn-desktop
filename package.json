@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.28",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "description": "AndVPN cross-platform desktop client (Tauri + Vue)",
   "scripts": {
     "dev": "vite",
