@@ -392,7 +392,21 @@ jobs:
           bash scripts/macos/pack-dmg-with-installer.sh --from-tauri-target "${{ matrix.target }}"
           dmg="$(find "src-tauri/target/${{ matrix.target }}/release/bundle/dmg" -maxdepth 1 -type f -name '*.dmg' -print -quit)"
           mp="$(mktemp -d)"
-          hdiutil attach "$dmg" -mountpoint "$mp" -nobrowse -readonly -quiet
+          # hdiutil attach is flaky under CI load (killed 0.1.29 macOS x64); retry briefly.
+          attached=0
+          for attempt in 1 2 3 4 5; do
+            if hdiutil attach "$dmg" -mountpoint "$mp" -nobrowse -readonly -quiet; then
+              attached=1
+              break
+            fi
+            echo "::warning::hdiutil attach attempt ${attempt} failed; retrying…"
+            hdiutil detach "$mp" -force >/dev/null 2>&1 || true
+            sleep $((attempt * 2))
+          done
+          if [ "$attached" -ne 1 ]; then
+            echo "::error::hdiutil attach failed after retries for ${dmg}"
+            exit 1
+          fi
           test -d "$mp/Install AndVPN.app"
           test -x "$mp/Install AndVPN.app/Contents/MacOS/Install AndVPN"
           test -d "$mp/AndVPN.app"
@@ -597,17 +611,64 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: node scripts/prepare-desktop-release.mjs release-artifacts release-assets
 
+      # If a tag was pre-created as an empty non-draft Latest (0.1.30 Mac update miss),
+      # demote it to draft so /releases/latest keeps serving the previous good latest.json
+      # while we upload installers.
+      - name: Demote empty pre-created release to draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            echo "No pre-existing release for ${TAG}."
+            exit 0
+          fi
+          count="$(gh release view "$TAG" --json assets --jq '.assets | length')"
+          if [ "$count" = "0" ]; then
+            echo "::warning::Empty release ${TAG} exists — converting to draft so Latest stays on prior build."
+            gh release edit "$TAG" --draft
+          else
+            echo "Release ${TAG} already has ${count} asset(s)."
+          fi
+
+      # Upload as draft first; only promote to Latest after assets (incl. latest.json) exist.
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.validate.outputs.tag }}
           name: AndVPN Desktop ${{ needs.validate.outputs.tag }}
           body_path: RELEASE_NOTES.md
           generate_release_notes: true
-          draft: false
+          draft: true
           prerelease: ${{ contains(needs.validate.outputs.tag, '-') }}
-          # Only mark Latest after assets (incl. latest.json) upload — avoids empty
-          # /releases/latest/download/latest.json while Publish is still running.
-          make_latest: true
+          make_latest: false
           files: release-assets/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish release as Latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release edit "$TAG" --draft=false --latest
+          echo "Published ${TAG} as Latest."
+
+      - name: Verify updater latest.json platforms
+        env:
+          TAG: ${{ needs.validate.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          url="https://github.com/${REPO}/releases/latest/download/latest.json"
+          echo "Fetching ${url}"
+          body="$(curl -fsSL "$url")"
+          node -e '
+            const j = JSON.parse(process.argv[1]);
+            const need = ["windows-x86_64", "darwin-x86_64", "darwin-aarch64", "linux-x86_64"];
+            const missing = need.filter((k) => !j.platforms?.[k]?.url || !j.platforms?.[k]?.signature);
+            if (!j.version) throw new Error("latest.json missing version");
+            if (missing.length) throw new Error(`latest.json missing platforms: ${missing.join(", ")}`);
+            console.log(`OK latest.json version=${j.version} platforms=${Object.keys(j.platforms).join(",")}`);
+          ' "$body"
