@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.36
+
+- **macOS window drag** — Overlay titlebar no longer leaves an empty non-draggable top padding. Adds a real drag strip + `data-tauri-drag-region` on Connect/Profiles/Servers/Settings chrome, and `core:window:allow-start-dragging`. Header buttons/inputs stay `no-drag` / without the attribute so they remain clickable. Light-mode tokens from 0.1.35 unchanged.
+
 ## 0.1.35
 
 - **Light mode surfaces** — semantic theme tokens drive panels, chrome, insets, sheets, hairlines, and soft accent text so Connect/Profiles/Servers/Settings (protocol/server chips, data usage, bottom nav, subscription footer) use white/soft-gray surfaces with readable dark text instead of leftover navy slabs. Dark mode keeps prior slate look.

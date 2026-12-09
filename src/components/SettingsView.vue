@@ -411,12 +411,12 @@ const checkLabel = computed(() => {
 
 <template>
   <section class="view settings-view" data-testid="settings-view">
-    <header v-if="page === 'hub'" class="settings-hub-head">
-      <h2 class="section-title">{{ t("settings.title") }}</h2>
-      <p class="settings-hub-copy">{{ t("settings.hubHint") }}</p>
+    <header v-if="page === 'hub'" class="settings-hub-head" data-tauri-drag-region>
+      <h2 class="section-title" data-tauri-drag-region>{{ t("settings.title") }}</h2>
+      <p class="settings-hub-copy" data-tauri-drag-region>{{ t("settings.hubHint") }}</p>
     </header>
 
-    <header v-else class="settings-sub-head">
+    <header v-else class="settings-sub-head" data-tauri-drag-region>
       <button
         type="button"
         class="settings-back"
@@ -426,8 +426,8 @@ const checkLabel = computed(() => {
         <span aria-hidden="true">←</span>
         {{ t("settings.back") }}
       </button>
-      <h2 class="section-title">{{ pageTitle }}</h2>
-      <p class="settings-hub-copy">{{ pageHint }}</p>
+      <h2 class="section-title" data-tauri-drag-region>{{ pageTitle }}</h2>
+      <p class="settings-hub-copy" data-tauri-drag-region>{{ pageHint }}</p>
     </header>
 
     <template v-if="page === 'hub'">

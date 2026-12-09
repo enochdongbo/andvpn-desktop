@@ -17,7 +17,7 @@ const { t } = useI18n();
 
 <template>
   <section class="view">
-    <h2 class="section-title">{{ t("servers.title") }}</h2>
+    <h2 class="section-title" data-tauri-drag-region>{{ t("servers.title") }}</h2>
     <p class="section-sub">{{ t("servers.subtitle") }}</p>
 
     <div v-if="servers.length === 0" class="settings-block">

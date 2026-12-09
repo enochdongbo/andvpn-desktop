@@ -620,6 +620,8 @@ onUnmounted(() => {
 
 <template>
   <div class="app-shell">
+    <!-- Overlay titlebar: real hit-target for Mac/Windows drag (padding alone is not draggable). -->
+    <div class="window-drag-region" data-tauri-drag-region aria-hidden="true"></div>
     <UpdateMarquee
       :visible="marqueeVisible"
       :phase="up.phase"

@@ -191,8 +191,10 @@ const localCount = computed(() => props.profiles.length);
 
 <template>
   <section class="view profiles-view">
-    <div class="profiles-head">
-      <h2 class="section-title profiles-title">{{ t("profiles.title") }}</h2>
+    <div class="profiles-head" data-tauri-drag-region>
+      <h2 class="section-title profiles-title" data-tauri-drag-region>
+        {{ t("profiles.title") }}
+      </h2>
       <div class="profiles-toolbar">
         <button
           type="button"

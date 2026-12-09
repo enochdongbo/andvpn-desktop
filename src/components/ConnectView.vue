@@ -191,8 +191,8 @@ const showStatusChips = computed(
 
 <template>
   <section class="view connect-view">
-    <div class="brand-row">
-      <h1 class="brand">{{ t("brand") }}</h1>
+    <div class="brand-row" data-tauri-drag-region>
+      <h1 class="brand" data-tauri-drag-region>{{ t("brand") }}</h1>
       <div class="quick-actions">
         <button
           type="button"
@@ -241,8 +241,8 @@ const showStatusChips = computed(
       </div>
     </div>
     <p v-if="windowPinError" class="pin-error" role="alert">{{ windowPinError }}</p>
-    <div class="tagline-row">
-      <p class="tagline">{{ t("tagline") }}</p>
+    <div class="tagline-row" data-tauri-drag-region>
+      <p class="tagline" data-tauri-drag-region>{{ t("tagline") }}</p>
       <button
         v-if="profileName"
         type="button"

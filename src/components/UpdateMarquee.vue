@@ -33,6 +33,7 @@ const text = computed(() => {
     class="update-marquee"
     role="status"
     data-testid="update-marquee"
+    data-tauri-drag-region
   >
     <button
       type="button"

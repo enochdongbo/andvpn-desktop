@@ -123,13 +123,25 @@ button {
     radial-gradient(ellipse 70% 50% at 100% 0%, rgba(37, 99, 235, 0.25), transparent 60%),
     radial-gradient(ellipse 55% 45% at 0% 100%, rgba(34, 197, 94, 0.18), transparent 55%),
     linear-gradient(180deg, var(--andvpn-bg) 0%, var(--andvpn-surface) 100%);
-  /* Overlay title bar: keep content below traffic lights / drag region */
-  padding-top: env(titlebar-area-height, 0px);
 }
 
-html[data-platform="macos"] .app-shell {
+/* Overlay titlebar: hit-testable strip (padding alone cannot be dragged on Mac).
+   Paired with data-tauri-drag-region + core:window:allow-start-dragging. */
+.window-drag-region {
+  flex: 0 0 auto;
+  width: 100%;
+  height: env(titlebar-area-height, 0px);
+  min-height: 0;
+  user-select: none;
+  cursor: default;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+html[data-platform="macos"] .window-drag-region {
   /* Traffic-light clearance when Overlay titleBarStyle is active */
-  padding-top: max(36px, env(titlebar-area-height, 36px));
+  height: max(36px, env(titlebar-area-height, 36px));
+  min-height: 36px;
 }
 
 html[data-theme="light"] .app-shell {
@@ -165,7 +177,9 @@ html[data-theme="light"] .app-shell {
   overflow: hidden;
   z-index: 40;
   /* Sit in the thin top chrome; do not cover the brand row */
+  user-select: none;
   -webkit-app-region: drag;
+  app-region: drag;
 }
 
 .update-marquee__track {
@@ -174,6 +188,7 @@ html[data-theme="light"] .app-shell {
   text-align: left;
   color: inherit;
   -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 
 .update-marquee__scroll {
@@ -196,6 +211,7 @@ html[data-theme="light"] .app-shell {
   font-size: 0.95rem;
   line-height: 1;
   -webkit-app-region: no-drag;
+  app-region: no-drag;
   opacity: 0.9;
 }
 
@@ -244,19 +260,24 @@ html[data-platform="macos"] .settings-sub-head {
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 2px;
+  user-select: none;
   -webkit-app-region: drag;
+  app-region: drag;
 }
 
 html[data-platform="macos"] .brand-row,
-html[data-platform="macos"] .connect-view > .tagline {
+html[data-platform="macos"] .connect-view > .tagline,
+html[data-platform="macos"] .tagline-row {
   /* Indent Connect chrome past traffic lights (Overlay + trafficLightPosition) */
   padding-left: 72px;
   box-sizing: border-box;
 }
 
 .brand-row .quick-actions,
-.brand-row .icon-btn {
+.brand-row .icon-btn,
+.tagline-row .profile-pill {
   -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 
 .brand {
@@ -265,6 +286,9 @@ html[data-platform="macos"] .connect-view > .tagline {
   font-weight: 750;
   letter-spacing: -0.03em;
   margin: 0;
+  user-select: none;
+  -webkit-app-region: drag;
+  app-region: drag;
 }
 
 .tagline {
@@ -1377,6 +1401,7 @@ html[data-platform="macos"] .connect-view > .tagline {
   box-shadow: var(--andvpn-elev-shadow);
   backdrop-filter: blur(10px);
   -webkit-app-region: no-drag;
+  app-region: no-drag;
   width: 100%;
   box-sizing: border-box;
 }
@@ -1444,6 +1469,28 @@ html[data-platform="macos"] .connect-view > .tagline {
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 10px;
+  user-select: none;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+.section-title,
+.profiles-head,
+.settings-hub-head,
+.settings-sub-head {
+  user-select: none;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+.profiles-toolbar,
+.profiles-sort,
+.profiles-ping-all,
+.settings-back,
+.settings-nav,
+.settings-nav button {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 
 .tagline-row .tagline {
@@ -1470,6 +1517,7 @@ html[data-platform="macos"] .connect-view > .tagline {
   color: var(--andvpn-icon, var(--andvpn-fg));
   transition: border-color 150ms ease, background 150ms ease;
   -webkit-app-region: no-drag;
+  app-region: no-drag;
 }
 
 html[data-theme="light"] .icon-btn {

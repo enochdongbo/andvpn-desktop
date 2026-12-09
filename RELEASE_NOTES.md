@@ -1,19 +1,19 @@
-## AndVPN Desktop 0.1.35
+## AndVPN Desktop 0.1.36
 
 **Production — Windows / macOS / Linux**
 
-### Light mode UI
+### macOS window drag
 
-- Cohesive light surfaces across Connect, Profiles, Servers, and Settings.
-- Protocol/server chips, data usage cards, bottom nav, and subscription footer no longer keep dark navy panels on a light background.
-- Soft borders/shadows + WCAG-friendlier dark text; AndVPN blue accent unchanged. Dark mode unchanged in intent.
+- Overlay titlebar windows can be moved again by dragging the top chrome / Connect header (AndVPN) and other tab headers.
+- Header buttons (pin, QR, add, Settings back, Profiles tools) stay clickable — not drag targets.
+- Light-mode surface tokens from 0.1.35 are unchanged.
 
 ### Install
 
-- **Windows:** `AndVPN_0.1.35_x64-setup.exe`
+- **Windows:** `AndVPN_0.1.36_x64-setup.exe`
 - **macOS:** open the DMG → **Install AndVPN** (not AndVPN.app from the disk image) → `/Applications/AndVPN.app`
   - Then Spotlight: **Cmd+Space** → type `AndVPN`
-- **Linux:** `AndVPN_0.1.35_x64.deb` or AppImage
+- **Linux:** `AndVPN_0.1.36_x64.deb` or AppImage
 
 ### Maintainers
 
