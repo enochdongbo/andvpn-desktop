@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.14
+
+- **OpenVPN profile-first remotes** — keep authored `.ovpn` remotes in standalone OpenVPN Connect order instead of forcing speculative TCP `9443` first; append `9443` only as a last-resort fallback and never inject nginx `:443`.
+- **Local TCP-forward detection** — when a localhost OpenVPN forward is listening (e.g. `127.0.0.1:19443`), prepend it automatically so SSH-tunneled profiles work like the native client.
+- **OpenVPN failure diagnostics** — persist `%LOCALAPPDATA%\AndVPN\OpenVPN\last-failure.log` / `.ovpn` and surface clearer UDP-vs-TCP timeout copy.
+- **Release packaging** — macOS updater `.app.tar.gz` bundles are produced in CI so multi-platform GitHub Releases can publish Windows + macOS + Linux assets.
+
 ## 0.1.13
 
 - **Traffic clarity** — hides packet counts when a protocol cannot report them while preserving supported packet metrics and byte totals.

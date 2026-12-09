@@ -1,6 +1,5 @@
-## AndVPN Desktop 0.1.13
+## AndVPN Desktop 0.1.14
 
-- Hides packet counts when the selected protocol does not report them; byte totals and supported packet metrics remain visible.
-- Removes the public OS-tunnel banner and adds clear spacing between Connect and the protocol/server controls.
-- Aligns the profile switcher with the three header actions and clarifies that removing a profile only removes it from this device.
-- Generated multi-protocol configs and manifests now select V2Ray when available.
+- OpenVPN now tries profile remotes first (same order as standalone OpenVPN Connect), then optional local TCP forwards, then TCP 9443 as a last resort — never nginx :443.
+- Failed OpenVPN attempts keep diagnostics under `%LOCALAPPDATA%\AndVPN\OpenVPN\last-failure.log`.
+- Release workflow publishes Windows, macOS (x64/arm64), and Linux installers with signed updater bundles.

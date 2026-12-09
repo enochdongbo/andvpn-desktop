@@ -14,11 +14,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-/// 3 remotes × 12s + brief retry ≈ 45–55s; 60s surfaces unreachable errors cleanly.
+/// Profile remotes first, then optional TCP fallbacks; 60s surfaces unreachable errors cleanly.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(60);
 const READY_MARKER: &str = "Initialization Sequence Completed";
-/// Fail over remotes (TCP 9443 → UDP profile remotes) inside the overall 60s budget.
-const REMOTE_CONNECT_TIMEOUT_SECS: u32 = 12;
+/// Per-remote poll budget so UDP + TCP fallbacks fit inside CONNECT_TIMEOUT.
+const REMOTE_CONNECT_TIMEOUT_SECS: u32 = 8;
+/// Local SSH/TCP forwards used by some OpenVPN Connect profiles (e.g. 127.0.0.1:19443).
+const LOCAL_TCP_FORWARD_PORTS: &[u16] = &[19443, 1194, 1195, 9443];
 
 #[derive(Default)]
 pub struct WindowsOpenVpnBackend;
@@ -152,6 +154,7 @@ fn attempt_openvpn(
             let _ = elevated_taskkill(pid);
             let log = read_log(&log_path);
             let detail = summarize_timeout(&log);
+            preserve_failure_artifacts(&config_path, &log_path, &log);
             cleanup_files(&config_path, &log_path);
             cleanup_owned_orphans();
             return Err(AttemptError::Terminal(BackendError::message(format!(
@@ -169,6 +172,7 @@ fn attempt_openvpn(
             }
             let failure = startup_failure(&log)
                 .unwrap_or_else(|| "AndVPN tunnel engine exited before connecting.".into());
+            preserve_failure_artifacts(&config_path, &log_path, &log);
             cleanup_files(&config_path, &log_path);
             cleanup_owned_orphans();
             return Err(AttemptError::Terminal(BackendError::message(
@@ -207,6 +211,7 @@ fn attempt_openvpn(
 
         if let Some(failure) = startup_failure(&log) {
             let _ = elevated_taskkill(pid);
+            preserve_failure_artifacts(&config_path, &log_path, &log);
             cleanup_files(&config_path, &log_path);
             cleanup_owned_orphans();
             return Err(AttemptError::Terminal(BackendError::message(
@@ -218,8 +223,9 @@ fn attempt_openvpn(
     }
 }
 
-/// Profile prep: validate remotes and prefer OpenVPN TCP 9443 first (unless loopback).
-/// Note: Server port 443 is nginx (V2Ray WSS), NOT OpenVPN — never blindly inject 443.
+/// Profile prep: keep authored remotes first (standalone OpenVPN Connect parity).
+/// Optionally prepend a live local TCP forward, then append TCP 9443 as a last-resort
+/// fallback. Port 443 is nginx (V2Ray WSS), not OpenVPN — never inject it.
 pub fn prepare_openvpn_config(config: &str) -> Result<String, BackendError> {
     let prepared = if config.contains('\n') {
         config.to_string()
@@ -255,7 +261,7 @@ pub fn prepare_openvpn_config(config: &str) -> Result<String, BackendError> {
         return Ok(prepared);
     }
 
-    Ok(rewrite_remotes_tcp_first(&prepared, host))
+    Ok(rewrite_remotes_profile_first(&prepared, host))
 }
 
 fn is_loopback_host(host: &str) -> bool {
@@ -288,10 +294,9 @@ fn collect_remotes(profile: &str) -> Vec<RemoteLine> {
     out
 }
 
-/// Strip existing `remote` lines and prepend TCP 9443, then original remotes.
-/// OpenVPN tries remotes in order; TCP-first avoids waiting on blocked UDP, while
-/// skipping non-OpenVPN port 443 (nginx/V2Ray WSS) avoids wasting 12s per cycle.
-fn rewrite_remotes_tcp_first(profile: &str, host: &str) -> String {
+/// Keep profile remotes in authored order (matches standalone OpenVPN clients).
+/// Prepend a reachable local TCP forward when present; append TCP 9443 last.
+fn rewrite_remotes_profile_first(profile: &str, host: &str) -> String {
     let mut body = String::new();
     let mut kept_remotes: Vec<String> = Vec::new();
 
@@ -309,16 +314,30 @@ fn rewrite_remotes_tcp_first(profile: &str, host: &str) -> String {
     }
 
     let mut out = body.trim_end().to_string();
-    out.push_str("\n\n# AndVPN: TCP 9443 first (UDP often blocked), then profile remotes\n");
-    out.push_str(&format!("remote {host} 9443 tcp-client\n"));
+    out.push('\n');
 
-    for r in kept_remotes {
-        let lower = r.to_ascii_lowercase();
-        if lower.contains(" 9443 ") && (lower.contains("tcp") || ends_with_tcp_proto(&lower)) {
-            continue;
-        }
-        out.push_str(&r);
+    if let Some(port) = detect_local_tcp_forward() {
+        out.push_str(&format!(
+            "\n# AndVPN: local TCP forward detected (OpenVPN Connect SSH-tunnel parity)\n\
+             remote 127.0.0.1 {port} tcp-client\n"
+        ));
+    }
+
+    out.push_str("\n# AndVPN: profile remotes first (standalone client parity)\n");
+    for r in &kept_remotes {
+        out.push_str(r);
         out.push('\n');
+    }
+
+    let already_has_9443_tcp = kept_remotes.iter().any(|r| {
+        let lower = r.to_ascii_lowercase();
+        lower.contains(" 9443 ") && (lower.contains("tcp") || ends_with_tcp_proto(&lower))
+    });
+    if !already_has_9443_tcp {
+        out.push_str(&format!(
+            "\n# AndVPN: TCP 9443 last-resort fallback (never inject nginx :443)\n\
+             remote {host} 9443 tcp-client\n"
+        ));
     }
 
     out
@@ -330,6 +349,36 @@ fn ends_with_tcp_proto(lower_remote_line: &str) -> bool {
         .last()
         .map(|p| p == "tcp" || p == "tcp-client")
         .unwrap_or(false)
+}
+
+fn detect_local_tcp_forward() -> Option<u16> {
+    use std::net::{SocketAddr, TcpStream};
+    use std::time::Duration as StdDuration;
+
+    for &port in LOCAL_TCP_FORWARD_PORTS {
+        let addr = SocketAddr::from(([127, 0, 0, 1], port));
+        if TcpStream::connect_timeout(&addr, StdDuration::from_millis(200)).is_ok() {
+            return Some(port);
+        }
+    }
+    None
+}
+
+fn preserve_failure_artifacts(config_path: &Path, log_path: &Path, log: &str) {
+    let Ok(dir) = openvpn_session_dir() else {
+        return;
+    };
+    let stamp = unique_session_id();
+    let _ = fs::write(dir.join("last-failure.log"), log);
+    if let Ok(cfg) = fs::read(config_path) {
+        let _ = fs::write(dir.join("last-failure.ovpn"), cfg);
+    }
+    // Keep a dated copy so rapid retries do not lose the previous capture.
+    let _ = fs::write(dir.join(format!("failure-{stamp}.log")), log);
+    if let Ok(cfg) = fs::read(config_path) {
+        let _ = fs::write(dir.join(format!("failure-{stamp}.ovpn")), cfg);
+    }
+    let _ = log_path; // session log already copied above
 }
 
 fn openvpn_session_dir() -> Result<PathBuf, BackendError> {
@@ -377,6 +426,25 @@ fn summarize_timeout(log: &str) -> String {
                 (close any other active OpenVPN tunnel on the same subnet and retry)."
             .into();
     }
+
+    let saw_udp_poll = lower.contains("udpv4 link remote") && lower.contains("server poll timeout");
+    let saw_tcp_fail = lower.contains("tcp: connect to") && lower.contains("failed");
+    let saw_tcp_dead_handshake = lower.contains("tcp connection established")
+        && lower.contains("server poll timeout")
+        && !lower.contains("push_reply");
+
+    if saw_udp_poll && (saw_tcp_fail || saw_tcp_dead_handshake) {
+        return " UDP and TCP OpenVPN remotes were unreachable from this network \
+                (UDP often blocked; TCP 9443 may be filtered). Try again or switch to V2Ray. \
+                Diagnostics: %LOCALAPPDATA%\\AndVPN\\OpenVPN\\last-failure.log"
+            .into();
+    }
+    if saw_udp_poll && !lower.contains("attempting to establish tcp") {
+        return " OpenVPN UDP remotes timed out (UDP may be blocked). \
+                Try again or switch to V2Ray. \
+                Diagnostics: %LOCALAPPDATA%\\AndVPN\\OpenVPN\\last-failure.log"
+            .into();
+    }
     if lower.contains("tcp: connect to")
         || lower.contains("server poll timeout")
         || lower.contains("dco connect timeout")
@@ -386,7 +454,8 @@ fn summarize_timeout(log: &str) -> String {
         || lower.contains("preserving recently used remote address")
     {
         return " Could not reach the VPN server (network or protocol blocked). \
-                Try again or switch to V2Ray."
+                Try again or switch to V2Ray. \
+                Diagnostics: %LOCALAPPDATA%\\AndVPN\\OpenVPN\\last-failure.log"
             .into();
     }
     let last = last_log_line(log);
@@ -478,19 +547,20 @@ mod tests {
     }
 
     #[test]
-    fn prepare_puts_tcp_9443_first_and_omits_nginx_443() {
+    fn prepare_keeps_profile_remotes_before_tcp_fallback() {
         let profile = "client\nproto udp\nremote vpn.example.com 1194 udp\n";
         let out = prepare_openvpn_config(profile).unwrap();
-        let first_remote = out
+        let remotes: Vec<_> = out
             .lines()
             .map(str::trim)
-            .find(|l| l.to_ascii_lowercase().starts_with("remote "))
-            .unwrap();
+            .filter(|l| l.to_ascii_lowercase().starts_with("remote "))
+            .filter(|l| !l.contains("127.0.0.1"))
+            .collect();
+        assert_eq!(remotes[0], "remote vpn.example.com 1194 udp");
         assert!(
-            first_remote.contains("9443") && first_remote.contains("tcp-client"),
-            "expected TCP 9443 first, got: {first_remote}"
+            remotes.iter().any(|r| r.contains("9443") && r.contains("tcp-client")),
+            "expected TCP 9443 last-resort fallback, got: {remotes:?}"
         );
-        assert!(out.contains("remote vpn.example.com 1194 udp"));
         assert!(!out.contains(" 443 "));
     }
 
@@ -498,8 +568,15 @@ mod tests {
     fn prepare_keeps_explicit_443_if_profile_had_it() {
         let profile = "client\nremote vpn.example.com 443 tcp-client\n";
         let out = prepare_openvpn_config(profile).unwrap();
-        assert!(out.contains("remote vpn.example.com 9443 tcp-client"));
         assert!(out.contains("remote vpn.example.com 443 tcp-client"));
+        assert!(out.contains("remote vpn.example.com 9443 tcp-client"));
+        let remotes: Vec<_> = out
+            .lines()
+            .map(str::trim)
+            .filter(|l| l.to_ascii_lowercase().starts_with("remote "))
+            .filter(|l| !l.contains("127.0.0.1"))
+            .collect();
+        assert_eq!(remotes[0], "remote vpn.example.com 443 tcp-client");
     }
 
     #[test]
@@ -521,6 +598,13 @@ mod tests {
                 .count(),
             1
         );
+        let remotes: Vec<_> = out
+            .lines()
+            .map(str::trim)
+            .filter(|l| l.to_ascii_lowercase().starts_with("remote "))
+            .filter(|l| !l.contains("127.0.0.1"))
+            .collect();
+        assert_eq!(remotes[0], "remote vpn.example.com 1194 udp");
     }
 
     #[test]
