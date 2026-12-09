@@ -1,4 +1,4 @@
-## AndVPN Desktop 0.1.33
+## AndVPN Desktop 0.1.34
 
 **Production — Windows / macOS / Linux**
 
@@ -14,14 +14,15 @@
 ### Also
 
 - Auto update marquee (launch / periodic / resume) when a newer release is available.
+- CI: unsigned Mac DMG pack no longer fails on Intel when Finder cannot see a `-nobrowse` volume (−1728 / hdiutil 16).
 - Carries 0.1.31 updater feed UX + OS-specific privileges copy.
 
 ### Install
 
-- **Windows:** `AndVPN_0.1.33_x64-setup.exe`
+- **Windows:** `AndVPN_0.1.34_x64-setup.exe`
 - **macOS:** open the DMG → **Install AndVPN** (not AndVPN.app from the disk image) → `/Applications/AndVPN.app`
   - Then Spotlight: **Cmd+Space** → type `AndVPN`
-- **Linux:** `AndVPN_0.1.33_x64.deb` or AppImage
+- **Linux:** `AndVPN_0.1.34_x64.deb` or AppImage
 
 ### Maintainers
 

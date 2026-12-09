@@ -22,4 +22,9 @@ test("DMG pack script embeds Install AndVPN.app", async () => {
   assert.match(pack, /build-install-andvpn-app\.sh/);
   assert.match(pack, /Install AndVPN\.app/);
   assert.match(pack, /hdiutil/);
+  // CI must not drive Finder against -nobrowse mounts (−1728 / detach 16 on Intel).
+  assert.match(pack, /Skipping Finder DMG icon layout under CI/);
+  assert.match(pack, /detach_mount/);
+  assert.match(pack, /-nobrowse/);
+  assert.match(pack, /RW_VOLUME_NAME/);
 });

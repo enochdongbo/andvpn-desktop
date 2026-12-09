@@ -1,8 +1,16 @@
 # Changelog
 
+## 0.1.34
+
+- **Mac DMG pack CI (fix)** — skip Finder icon layout entirely under CI (`-nobrowse` mounts are invisible to Finder → −1728; probing Finder left Intel `hdiutil detach` at exit 16). Unique RW volume name, attach/detach retries, restore user-facing `AndVPN` label via `diskutil rename`.
+- Carries 0.1.32/0.1.33 product work (auto-update marquee, `.andvpn` icon, menu bar, Spotlight, Mac traffic, share labels, OpenVPN bundle).
+
 ## 0.1.33
 
-- **Mac DMG pack CI** — Finder icon-layout AppleScript is non-fatal; force-detach with retries so x64 unsigned DMG pack survives disk-name races (-1728 / hdiutil 16).
+- Partial DMG pack harden (non-fatal Finder AppleScript + detach retries). Still invoked Finder under CI; superseded by 0.1.34.
+
+## 0.1.32
+
 - **Auto update marquee** — background check on launch, every 3h, and on window resume (throttled). Settings → Check for updates stays; both paths share the same-version guard. Marquee appears without visiting Settings when remote is strictly newer.
 - **Mac `.andvpn` Finder icon** — `AndVPNDocIcon.icns` + UTI `com.ekddigital.andvpn.config` (aligned with andvpn-ios-macos); CI verifies Resources + Info.plist on arm64/x64 DMGs.
 - **Menu bar status item** — Connect / Disconnect / Show / Quit near battery/Wi‑Fi (tray on Win/Linux).

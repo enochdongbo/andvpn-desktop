@@ -45,10 +45,56 @@ STAGE="$(mktemp -d "${TMPDIR:-/tmp}/andvpn-dmg.XXXXXX")"
 INSTALLER_DIR="${STAGE}/installer"
 RW_DMG="${STAGE}/andvpn-rw.dmg"
 MOUNT="${STAGE}/mnt"
-cleanup() {
-  if [ -d "${MOUNT}" ]; then
-    hdiutil detach "${MOUNT}" -force >/dev/null 2>&1 || true
+
+# hdiutil detach is flaky under CI load (Intel runners often exit 16 / resource busy).
+# Always force + retry; never fail the pack solely because detach raced.
+detach_mount() {
+  local mp="$1"
+  local attempt
+  local attached
+  [ -e "${mp}" ] || return 0
+  for attempt in 1 2 3 4 5 6; do
+    if hdiutil detach "${mp}" -force >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep "${attempt}"
+  done
+  attached="$(mount | /usr/bin/awk -v mp="${mp}" 'index($0, mp) {print $1; exit}' || true)"
+  if [ -n "${attached}" ]; then
+    hdiutil detach "${attached}" -force >/dev/null 2>&1 || true
   fi
+  return 0
+}
+
+attach_image() {
+  local image="$1"
+  local mp="$2"
+  local readonly_flag="${3:-}"
+  local attempt
+  mkdir -p "${mp}"
+  for attempt in 1 2 3 4 5; do
+    # -nobrowse keeps the volume out of Finder (required for reliable CI).
+    # Finder AppleScript cannot see -nobrowse mounts (error -1728).
+    if [ "${readonly_flag}" = "readonly" ]; then
+      if hdiutil attach "${image}" -mountpoint "${mp}" -nobrowse -readonly -quiet; then
+        return 0
+      fi
+    else
+      if hdiutil attach "${image}" -mountpoint "${mp}" -nobrowse -quiet; then
+        return 0
+      fi
+    fi
+    echo "warning: hdiutil attach attempt ${attempt} failed; retrying…" >&2
+    detach_mount "${mp}"
+    sleep $((attempt * 2))
+  done
+  echo "error: hdiutil attach failed after retries: ${image}" >&2
+  return 1
+}
+
+cleanup() {
+  detach_mount "${MOUNT}"
+  detach_mount "${STAGE}/verify"
   rm -rf "${STAGE}"
 }
 trap cleanup EXIT
@@ -62,19 +108,44 @@ INSTALLER_KB="$(du -sk "${INSTALLER_DIR}/Install AndVPN.app" | awk '{print $1}')
 SIZE_MB=$(( (APP_KB + INSTALLER_KB) / 1024 + 40 ))
 if [ "${SIZE_MB}" -lt 80 ]; then SIZE_MB=80; fi
 
-hdiutil create -megabytes "${SIZE_MB}" -fs HFS+ -volname "${VOLUME_NAME}" -o "${RW_DMG}" >/dev/null
-hdiutil attach "${RW_DMG}" -mountpoint "${MOUNT}" -nobrowse -quiet
+# Unique RW volname avoids colliding with a leftover /Volumes/AndVPN from Tauri's
+# earlier DMG step. diskutil rename restores the user-facing "AndVPN" label before convert.
+RW_VOLUME_NAME="${VOLUME_NAME}-Pack-$$"
+hdiutil create -megabytes "${SIZE_MB}" -fs HFS+ -volname "${RW_VOLUME_NAME}" -o "${RW_DMG}" >/dev/null
+attach_image "${RW_DMG}" "${MOUNT}"
 
 /usr/bin/ditto "${APP}" "${MOUNT}/AndVPN.app"
 /usr/bin/ditto "${INSTALLER_DIR}/Install AndVPN.app" "${MOUNT}/Install AndVPN.app"
 ln -s /Applications "${MOUNT}/Applications"
 
-# Layout: Install AndVPN centered as the obvious primary action.
-# Best-effort only — Finder AppleScript is flaky on CI (disk name race / -1728).
-# Never let window chrome fail the DMG pack (arm64/x64 release gate).
-/usr/bin/osascript <<EOF >/dev/null 2>&1 || echo "warning: Finder DMG icon layout skipped (non-fatal)"
+# Icon layout via Finder requires a browsable /Volumes/<name> mount. -nobrowse mounts
+# are invisible to Finder (Can't get disk … −1728). Layout is cosmetic only.
+# Under CI, skip Finder entirely — launching it after -nobrowse attach makes Intel
+# hdiutil detach return 16 and failed the 0.1.32 macOS x64 release job.
+if [ -z "${CI:-}" ] && [ -z "${ANDVPN_DMG_SKIP_FINDER_LAYOUT:-}" ]; then
+  sync || true
+  detach_mount "${MOUNT}"
+  LAYOUT_OK=0
+  for attempt in 1 2 3; do
+    if hdiutil attach "${RW_DMG}" -owners on >/dev/null 2>&1 \
+      && [ -d "/Volumes/${RW_VOLUME_NAME}" ]; then
+      LAYOUT_OK=1
+      break
+    fi
+    detach_mount "/Volumes/${RW_VOLUME_NAME}"
+    sleep $((attempt * 2))
+  done
+  if [ "${LAYOUT_OK}" -eq 1 ]; then
+    for attempt in 1 2 3 4 5 6 7 8; do
+      if /usr/bin/osascript -e "tell application \"Finder\" to get disk \"${RW_VOLUME_NAME}\"" >/dev/null 2>&1; then
+        break
+      fi
+      sleep 1
+    done
+    set +e
+    /usr/bin/osascript >/dev/null 2>&1 <<EOF
 tell application "Finder"
-  tell disk "${VOLUME_NAME}"
+  tell disk "${RW_VOLUME_NAME}"
     open
     set current view of container window to icon view
     set toolbar visible of container window to false
@@ -92,23 +163,28 @@ tell application "Finder"
   end tell
 end tell
 EOF
-
-# Close any Finder window still holding the volume, then force-detach.
-/usr/bin/osascript >/dev/null 2>&1 <<EOF || true
+    /usr/bin/osascript >/dev/null 2>&1 <<EOF
 tell application "Finder"
   try
-    close (every window whose name is "${VOLUME_NAME}")
+    close (every window whose name is "${RW_VOLUME_NAME}")
   end try
 end tell
 EOF
-sync || true
-for _ in 1 2 3 4 5; do
-  if hdiutil detach "${MOUNT}" -force -quiet; then
-    break
+    set -e
+  else
+    echo "warning: skipping Finder DMG icon layout (volume not browsable)" >&2
   fi
-  sleep 1
-done
-# Re-create mount dir for safety after detach
+  detach_mount "/Volumes/${RW_VOLUME_NAME}"
+  attach_image "${RW_DMG}" "${MOUNT}"
+else
+  echo "Skipping Finder DMG icon layout under CI (avoids −1728 / detach race); Install AndVPN.app still embedded."
+fi
+
+# Restore the user-facing volume label shown when the DMG is opened.
+/usr/sbin/diskutil rename "${MOUNT}" "${VOLUME_NAME}" >/dev/null 2>&1 || true
+
+sync || true
+detach_mount "${MOUNT}"
 rmdir "${MOUNT}" 2>/dev/null || true
 mkdir -p "${MOUNT}"
 
@@ -120,13 +196,12 @@ mv -f "${FINAL_TMP}" "${DMG}"
 
 # Verify installer is present
 VERIFY_MP="${STAGE}/verify"
-mkdir -p "${VERIFY_MP}"
-hdiutil attach "${DMG}" -mountpoint "${VERIFY_MP}" -nobrowse -readonly -quiet
+attach_image "${DMG}" "${VERIFY_MP}" readonly
 if [ ! -d "${VERIFY_MP}/Install AndVPN.app" ] || [ ! -d "${VERIFY_MP}/AndVPN.app" ]; then
   echo "error: packed DMG missing Install AndVPN.app or AndVPN.app" >&2
-  hdiutil detach "${VERIFY_MP}" -force >/dev/null 2>&1 || true
+  detach_mount "${VERIFY_MP}"
   exit 1
 fi
-hdiutil detach "${VERIFY_MP}" -quiet
+detach_mount "${VERIFY_MP}"
 
 echo "Packed installer DMG: ${DMG}"
