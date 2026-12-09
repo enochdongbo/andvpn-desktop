@@ -8,7 +8,7 @@ Goal: bring V2Box-class tunnel/DNS/routing/subscription/speed-test controls into
 
 | V2Box area | Screenshots | AndVPN target | Status |
 |---|---|---|---|
-| Config list / headers | `01.01.*` | Profiles + Connect protocol picker | **Done** |
+| Config list / headers | `01.01.*` | Compact Profiles rows + Ping All + Sort by + Connect picker | **Done** (0.1.22–0.1.23) |
 | Device / settings sections | `02.01.*` | Settings hub sections | **Done** (AndVPN sectioned hub) |
 | Appearance / theme / nav | `02.02.01` | Theme + nav polish | Remaining (keep AndVPN chrome) |
 | Tunnel core (sleep, mux, memory) | `03.01.01` | Advanced tunnel options | Remaining (mux / sleep later) |
@@ -23,7 +23,7 @@ Goal: bring V2Box-class tunnel/DNS/routing/subscription/speed-test controls into
 | Routing rules list / reorder / new rule | `05.02.*` | Rule list, ↑↓, editor (domain/IP/geo/port/proto/net) | **Done** (UI + persistence + prepend merge) |
 | Geo assets list / import / download | `05.03.*` | Source + file/URL/download hooks | **Done** (hooks + status note; file apply remaining) |
 | Subscription options / UA | `06.01.*` | Auto-update, HWID, UA presets + custom | **Done** (prefs; HTTP wire remaining) |
-| Speed test methods / endpoints | `07.01.*` | Method, timeout, concurrent, google/cf/baidu | **Done** (prefs; probe runner remaining) |
+| Speed test methods / endpoints | `07.01.*` | Method, timeout, concurrent, google/cf/baidu | **Done** (prefs + Profiles Ping probe) |
 | Advanced / proxy share / on-demand | `08.01`–`08.03` | Settings → Advanced scaffold | **Done** scaffold; LAN bind / NE rules remaining |
 | iCloud backup | `08.04.01` | N/A on desktop; use profile export | Out of scope |
 
@@ -31,7 +31,7 @@ Goal: bring V2Box-class tunnel/DNS/routing/subscription/speed-test controls into
 
 | ID | Capability extracted | AndVPN |
 |---|---|---|
-| `01.01.01`–`01.01.02` | Config list / headers | Profiles / Connect — done |
+| `01.01.01`–`01.01.02` | Config list, Sort by Ping, Ping All, ms badges | Compact Profiles — done (0.1.23) |
 | `02.01.01`–`02.01.02` | Device + settings sections | Settings hub — done |
 | `02.02.01` | Theme / nav style | Remaining (preserve AndVPN chrome) |
 | `03.01.01` | Persist / TUN / mux / sleep / memory | Remaining |

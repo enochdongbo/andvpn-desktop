@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { describeExpiry, formatExpiry, localeTagFor } from "../services/expiry";
 import {
@@ -15,6 +15,21 @@ export type PingUi =
   | { status: "loading" }
   | { status: "ok"; ms: number }
   | { status: "fail"; message: string };
+
+export type ProfileSort = "default" | "name" | "ping";
+
+const SORT_ORDER: ProfileSort[] = ["default", "name", "ping"];
+const SORT_STORAGE_KEY = "andvpn.profiles.sort";
+
+function loadSort(): ProfileSort {
+  try {
+    const raw = localStorage.getItem(SORT_STORAGE_KEY);
+    if (raw === "name" || raw === "ping" || raw === "default") return raw;
+  } catch {
+    /* ignore */
+  }
+  return "default";
+}
 
 const props = defineProps<{
   profiles: AndVpnConfig[];
@@ -39,9 +54,62 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n();
 
+const sortBy = ref<ProfileSort>(loadSort());
 const editingId = ref<string | null>(null);
 const draftName = ref("");
 const renameError = ref<string | null>(null);
+
+watch(sortBy, (next) => {
+  try {
+    localStorage.setItem(SORT_STORAGE_KEY, next);
+  } catch {
+    /* ignore */
+  }
+});
+
+function cycleSort() {
+  const i = SORT_ORDER.indexOf(sortBy.value);
+  sortBy.value = SORT_ORDER[(i + 1) % SORT_ORDER.length] ?? "default";
+}
+
+function sortLabel(mode: ProfileSort): string {
+  switch (mode) {
+    case "name":
+      return t("profiles.sortName");
+    case "ping":
+      return t("profiles.sortPing");
+    default:
+      return t("profiles.sortDefault");
+  }
+}
+
+function pingRank(id: string): number {
+  const p = props.pings[id];
+  if (p?.status === "ok") return p.ms;
+  if (p?.status === "fail") return Number.POSITIVE_INFINITY - 1;
+  if (p?.status === "loading") return Number.POSITIVE_INFINITY - 2;
+  return Number.POSITIVE_INFINITY;
+}
+
+const sortedProfiles = computed(() => {
+  const list = [...props.profiles];
+  if (sortBy.value === "name") {
+    list.sort((a, b) =>
+      (a.deviceName || a.deviceId).localeCompare(b.deviceName || b.deviceId, undefined, {
+        sensitivity: "base",
+      }),
+    );
+  } else if (sortBy.value === "ping") {
+    list.sort((a, b) => {
+      const d = pingRank(a.deviceId) - pingRank(b.deviceId);
+      if (d !== 0) return d;
+      return (a.deviceName || a.deviceId).localeCompare(b.deviceName || b.deviceId, undefined, {
+        sensitivity: "base",
+      });
+    });
+  }
+  return list;
+});
 
 function expiryText(cfg: AndVpnConfig): { tone: string; text: string } {
   const info = describeExpiry(cfg.expiresAt, props.now);
@@ -112,6 +180,7 @@ function pingTone(id: string): string {
 function pingTitle(id: string): string {
   const p = props.pings[id];
   if (p?.status === "fail") return p.message;
+  if (p?.status === "ok") return `${p.ms} ms`;
   return t("profiles.ping");
 }
 
@@ -123,15 +192,27 @@ const localCount = computed(() => props.profiles.length);
     <div class="profiles-head">
       <h2 class="section-title profiles-title">{{ t("profiles.title") }}</h2>
       <div class="profiles-toolbar">
-        <span class="profiles-group">{{ t("profiles.localGroup", { n: localCount }) }}</span>
+        <button
+          type="button"
+          class="profiles-sort"
+          data-testid="profiles-sort"
+          :title="t('profiles.sortHint')"
+          @click="cycleSort"
+        >
+          {{ t("profiles.sortBy", { mode: sortLabel(sortBy) }) }}
+        </button>
         <button
           type="button"
           class="profiles-ping-all"
+          data-testid="profiles-ping-all"
           :disabled="pingingAll || profiles.length === 0"
           @click="emit('pingAll')"
         >
           {{ pingingAll ? t("profiles.pinging") : t("profiles.pingAll") }}
         </button>
+      </div>
+      <div class="profiles-group-row">
+        <span class="profiles-group">{{ t("profiles.localGroup", { n: localCount }) }}</span>
       </div>
     </div>
 
@@ -141,7 +222,7 @@ const localCount = computed(() => props.profiles.length);
 
     <ul v-else class="profile-list" data-testid="profile-list">
       <li
-        v-for="cfg in profiles"
+        v-for="cfg in sortedProfiles"
         :key="cfg.deviceId"
         class="profile-row"
         :class="{ active: cfg.deviceId === activeId }"
@@ -185,18 +266,22 @@ const localCount = computed(() => props.profiles.length);
                   :title="t('profiles.active')"
                 />
               </span>
+              <!-- V2Box: one muted host:port line; expiry only when not lifetime -->
               <span class="profile-meta">
                 <span v-if="metaLine(cfg).host">{{ metaLine(cfg).host }}</span>
                 <span
+                  v-else-if="metaLine(cfg).expiry.tone !== 'muted'"
                   class="profile-expiry-chip"
                   :data-tone="metaLine(cfg).expiry.tone"
+                >{{ metaLine(cfg).expiry.text }}</span>
+                <span
+                  v-else
+                  class="profile-expiry-chip"
+                  data-tone="muted"
                 >{{ metaLine(cfg).expiry.text }}</span>
               </span>
             </template>
           </span>
-        </button>
-
-        <div class="profile-actions">
           <button
             type="button"
             class="profile-ping"
@@ -207,6 +292,9 @@ const localCount = computed(() => props.profiles.length);
           >
             {{ pingLabel(cfg.deviceId) }}
           </button>
+        </button>
+
+        <div class="profile-actions">
           <button
             type="button"
             class="profile-icon-btn"

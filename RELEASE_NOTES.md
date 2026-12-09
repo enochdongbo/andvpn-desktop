@@ -1,21 +1,25 @@
-## AndVPN Desktop 0.1.23
+## AndVPN Desktop 0.1.24
 
 **Production — Windows / macOS / Linux**
 
-### Fix
+### Profiles
 
-- **Same-version update prompt** — if the installed build is already equal to (or newer than) the release feed, Settings no longer shows **Update available** and Install will not download that build again. Compares against the UI version and the updater plugin’s current version.
-
-### Install (AndVPN UI — no Terminal helpers)
-
-- **Windows:** download `AndVPN_0.1.23_x64-setup.exe` → if SmartScreen: More info → Run anyway → launch → **Continue anyway** if shown.
-- **macOS:** download `AndVPN_0.1.23_arm64.dmg` or `_x64.dmg` → open DMG → double-click **Install AndVPN** (do not open AndVPN.app from the disk image). Install AndVPN copies to Applications, clears quarantine, and launches AndVPN → **Continue anyway** if shown. If Install AndVPN is blocked once: Privacy & Security → Open Anyway, then run it again.
-- **Linux (Ubuntu/Debian):** download `AndVPN_0.1.23_x64.deb` → open/install. Other distros: AppImage.
+- Denser V2Box-style rows: protocol strip, name, masked `host:port`, **in-row ms ping** (or Fail), rename + remove.
+- Toolbar: **Sort by** Default / Name / Ping (tap to cycle) and **Ping All**.
+- Rename stays disabled while that profile is connected; expiry remains one clear line on Connect.
 
 ### Also in this line
 
-- Compact Profiles with ping/rename (0.1.22); Settings hub; first-run UI language follows OS locale when unset.
+- **0.1.23:** same-version updater guard (no “Update available” when already on that build).
+- Settings hub; first-run UI language follows OS locale when unset.
+- Mac: open **Install AndVPN** from the DMG first (unsigned interim).
+
+### Install
+
+- **Windows:** `AndVPN_0.1.24_x64-setup.exe`
+- **macOS:** `AndVPN_0.1.24_arm64.dmg` / `_x64.dmg` → **Install AndVPN**
+- **Linux:** `AndVPN_0.1.24_x64.deb` or AppImage
 
 ### Maintainers
 
-Apple notarization + Azure Trusted Signing remain **optional** for publish. Updater minisign key remains required. See `docs/CODE_SIGNING.md`.
+Apple notarization + Azure Trusted Signing remain **optional**. Updater minisign key required. See `docs/CODE_SIGNING.md`.

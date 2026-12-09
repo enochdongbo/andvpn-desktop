@@ -1,9 +1,14 @@
 # Changelog
 
+## 0.1.24
+
+- **Profiles denser V2Box rows** — ping pill sits in-row beside host (not in the action rail); Sort by Default/Name/Ping + Ping All toolbar; thinner rows; host:port primary meta line.
+- Carries 0.1.23 same-version updater guard.
+
 ## 0.1.23
 
 - **Updater same-version guard** — after `check()`, compare remote vs installed (`APP_VERSION` + plugin `currentVersion`); equal or older clears “Update available” and does not start Install/download. Fixes Mac loop offering v0.1.21 again when already on v0.1.21.
-- Carries 0.1.22 compact Profiles ping/rename.
+- Carries 0.1.22 compact Profiles rows, rename-while-connected guard, single-line expiry.
 
 ## 0.1.22
 
