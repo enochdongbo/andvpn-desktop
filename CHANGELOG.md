@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.31
+
+- **Updater feed UX** — manual Check for updates maps missing/`latest.json` failures to a clear “still publishing” message (empty Latest tag broke Mac checks while 0.1.30 assets were uploading).
+- **Privileges copy** — platform-specific Settings text so macOS/Linux do not lead with Windows Helper wording.
+- **Release CI** — `make_latest: true` on softprops publish so Latest flips only with uploaded installers + `latest.json`.
+- Carries 0.1.30 Mac bottom-nav stretch fix + Overlay chrome polish.
+
 ## 0.1.30
 
 - **Mac bottom nav fix** — Overlay-era 3-row `auto 1fr auto` grid (0.1.27+) assigned `1fr` to the tab bar whenever the update marquee/notices were absent, stretching active tabs into tall “pillars” and mis-centering labels on tab switch (still in 0.1.28 / 0.1.29). Shell is now a column flex with a stable `.app-main`; nav stays compact and evenly centered.

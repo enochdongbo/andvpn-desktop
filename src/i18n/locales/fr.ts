@@ -141,6 +141,14 @@ export default {
     privileges: "Autorisations",
     privilegesBody:
       "Sous Windows, une autorisation unique pour l’assistant AndVPN est nécessaire afin de créer un véritable tunnel (la demande est au nom d’AndVPN, pas de WireGuard / OpenVPN / PowerShell). Ensuite, l’assistant se charge de la connexion. Sur macOS, WireGuard / OpenVPN / OpenConnect peuvent demander une approbation administrateur une fois ; sous Linux, l’élévation passe par pkexec. V2Ray, OpenVPN et WireGuard utilisent les moteurs intégrés (sans installation Homebrew/apt du client).",
+    privilegesBodyWindows:
+      "Sous Windows, une autorisation unique pour l’assistant AndVPN est nécessaire afin de créer un véritable tunnel (au nom d’AndVPN, pas de WireGuard / OpenVPN / PowerShell). Ensuite, l’assistant se charge de la connexion. V2Ray, OpenVPN et WireGuard utilisent les moteurs intégrés.",
+    privilegesBodyMacos:
+      "Sur macOS, WireGuard / OpenVPN / OpenConnect peuvent demander une approbation administrateur une fois (osascript). V2Ray, OpenVPN et WireGuard utilisent les moteurs intégrés — pas d’installation Homebrew du client.",
+    privilegesBodyLinux:
+      "Sous Linux, l’élévation passe par pkexec si besoin. V2Ray, OpenVPN et WireGuard utilisent les moteurs intégrés (sans installation apt/Homebrew du client).",
+    privilegesBodyOther:
+      "Selon le système, le contrôle du tunnel peut nécessiter une autorisation unique. V2Ray, OpenVPN et WireGuard utilisent les moteurs intégrés lorsqu’ils sont disponibles.",
     helper: "Assistant AndVPN",
     helperHint:
       "Gère le contrôle du tunnel réseau pour que la connexion n’ouvre ni WireGuard, ni OpenVPN, ni un terminal.",

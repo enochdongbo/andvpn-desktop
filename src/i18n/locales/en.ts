@@ -139,6 +139,14 @@ export default {
     privileges: "Privileges",
     privilegesBody:
       "Windows needs one AndVPN Helper permission to create a real tunnel (AndVPN-branded, not WireGuard/OpenVPN/PowerShell). After that, Connect uses the helper quietly. macOS may ask for administrator approval once (osascript) for WireGuard / OpenVPN / OpenConnect; Linux elevates with pkexec. V2Ray, OpenVPN, and WireGuard use bundled engines (no Homebrew/apt client install).",
+    privilegesBodyWindows:
+      "Windows needs one AndVPN Helper permission to create a real tunnel (AndVPN-branded, not WireGuard/OpenVPN/PowerShell). After that, Connect uses the helper quietly. V2Ray, OpenVPN, and WireGuard use bundled engines (no separate client install).",
+    privilegesBodyMacos:
+      "macOS may ask for administrator approval once (osascript) when WireGuard, OpenVPN, or OpenConnect needs elevated tunnel control. V2Ray, OpenVPN, and WireGuard use bundled engines — no Homebrew client install.",
+    privilegesBodyLinux:
+      "Linux elevates tunnel control with pkexec when needed. V2Ray, OpenVPN, and WireGuard use bundled engines (no apt/Homebrew client install).",
+    privilegesBodyOther:
+      "Tunnel control may require a one-time privilege grant depending on your OS. V2Ray, OpenVPN, and WireGuard use bundled engines where available.",
     helper: "AndVPN Helper",
     helperHint:
       "Owns network tunnel control so Connect never asks to open WireGuard, OpenVPN, or a terminal.",

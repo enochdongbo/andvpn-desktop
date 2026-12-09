@@ -605,6 +605,9 @@ jobs:
           generate_release_notes: true
           draft: false
           prerelease: ${{ contains(needs.validate.outputs.tag, '-') }}
+          # Only mark Latest after assets (incl. latest.json) upload — avoids empty
+          # /releases/latest/download/latest.json while Publish is still running.
+          make_latest: true
           files: release-assets/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

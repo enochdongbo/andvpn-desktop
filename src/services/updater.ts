@@ -136,7 +136,11 @@ export function useUpdater(options: UpdaterOptions) {
     } catch (err) {
       lastCheck.value = { at: Date.now(), result: "error" };
       if (manual) {
-        errorDetail.value = err instanceof Error ? err.message : String(err);
+        const raw = err instanceof Error ? err.message : String(err);
+        // Empty Latest (assets not published yet) surfaces as missing/invalid JSON.
+        errorDetail.value = /valid release JSON|latest\.json|404|Not Found/i.test(raw)
+          ? "Update feed is still publishing installers for the latest tag. Try again in a few minutes."
+          : raw;
         userInitiatedError.value = true;
         phase.value = "error";
       } else {

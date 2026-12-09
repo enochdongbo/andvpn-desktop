@@ -205,6 +205,14 @@ const helperLabel = computed(() => {
   }
 });
 
+const privilegesCopy = computed(() => {
+  const platform = document.documentElement.dataset.platform;
+  if (platform === "macos") return t("settings.privilegesBodyMacos");
+  if (platform === "windows") return t("settings.privilegesBodyWindows");
+  if (platform === "other") return t("settings.privilegesBodyLinux");
+  return t("settings.privilegesBodyOther");
+});
+
 function openPage(next: Exclude<SettingsPage, "hub">) {
   page.value = next;
 }
@@ -1148,7 +1156,7 @@ const checkLabel = computed(() => {
 
       <div class="settings-block">
         <h3>{{ t("settings.privileges") }}</h3>
-        <p>{{ t("settings.privilegesBody") }}</p>
+        <p>{{ privilegesCopy }}</p>
       </div>
 
       <div class="settings-block">

@@ -137,6 +137,14 @@ export default {
     privileges: "权限",
     privilegesBody:
       "Windows 创建真实隧道只需一次 AndVPN 网络助手权限（以 AndVPN 名义提示，不会要求打开 WireGuard / OpenVPN / PowerShell）。之后连接由助手静默完成。macOS 对 WireGuard / OpenVPN / OpenConnect 可能只需一次管理员授权；Linux 通过 pkexec 提权。V2Ray、OpenVPN、WireGuard 均使用内置引擎（无需 Homebrew/apt 安装客户端）。",
+    privilegesBodyWindows:
+      "Windows 创建真实隧道只需一次 AndVPN 网络助手权限（以 AndVPN 名义提示，不会要求打开 WireGuard / OpenVPN / PowerShell）。之后连接由助手静默完成。V2Ray、OpenVPN、WireGuard 均使用内置引擎。",
+    privilegesBodyMacos:
+      "macOS 在 WireGuard / OpenVPN / OpenConnect 需要提权时，可能只需一次管理员授权（osascript）。V2Ray、OpenVPN、WireGuard 均使用内置引擎，无需 Homebrew 安装客户端。",
+    privilegesBodyLinux:
+      "Linux 在需要时通过 pkexec 提权。V2Ray、OpenVPN、WireGuard 均使用内置引擎（无需 apt/Homebrew 安装客户端）。",
+    privilegesBodyOther:
+      "根据系统不同，隧道控制可能需要一次权限授予。可用时 V2Ray、OpenVPN、WireGuard 使用内置引擎。",
     helper: "AndVPN 网络助手",
     helperHint: "由助手接管隧道进程，连接时不会要求打开 WireGuard、OpenVPN 或终端。",
     helperRunning: "运行中",
