@@ -29,6 +29,7 @@ import {
 import * as vpnApi from "../services/vpnApi";
 import { BASE_URL, PRIVACY_POLICY_URL, type ProtocolCapability } from "../types/andvpn";
 import { setLocale, type AppLocale } from "../i18n";
+import { loadTheme, setTheme, type ThemeMode } from "../services/theme";
 
 type SettingsPage =
   | "hub"
@@ -38,6 +39,7 @@ type SettingsPage =
   | "subscription"
   | "speedTest"
   | "advanced"
+  | "language"
   | "appearance"
   | "about";
 
@@ -116,6 +118,12 @@ const networkLinks: HubLink[] = [
 
 const appLinks: HubLink[] = [
   {
+    id: "language",
+    titleKey: "settings.navLanguage",
+    hintKey: "settings.navLanguageHint",
+    testId: "settings-nav-language",
+  },
+  {
     id: "appearance",
     titleKey: "settings.navAppearance",
     hintKey: "settings.navAppearanceHint",
@@ -128,6 +136,8 @@ const appLinks: HubLink[] = [
     testId: "settings-nav-about",
   },
 ];
+
+const themeMode = ref<ThemeMode>(loadTheme());
 
 const pageTitle = computed(() => {
   switch (page.value) {
@@ -143,6 +153,8 @@ const pageTitle = computed(() => {
       return t("settings.navSpeedTest");
     case "advanced":
       return t("settings.navAdvanced");
+    case "language":
+      return t("settings.navLanguage");
     case "appearance":
       return t("settings.navAppearance");
     case "about":
@@ -166,14 +178,21 @@ const pageHint = computed(() => {
       return t("settings.speedTestHint");
     case "advanced":
       return t("settings.advancedHint");
-    case "appearance":
+    case "language":
       return t("settings.languageHint");
+    case "appearance":
+      return t("settings.appearanceHint");
     case "about":
       return t("settings.navAboutHint");
     default:
       return t("settings.hubHint");
   }
 });
+
+function chooseTheme(mode: ThemeMode) {
+  themeMode.value = mode;
+  setTheme(mode);
+}
 
 const helperLabel = computed(() => {
   switch (helperStatus.value.status) {
@@ -986,11 +1005,12 @@ const checkLabel = computed(() => {
     </div>
 
     <div
-      v-else-if="page === 'appearance'"
+      v-else-if="page === 'language'"
       class="settings-block"
-      data-testid="settings-appearance"
+      data-testid="settings-language"
     >
       <h3>{{ t("settings.language") }}</h3>
+      <p class="settings-hub-copy">{{ t("settings.languageHint") }}</p>
       <div class="lang-row">
         <button
           type="button"
@@ -1018,6 +1038,44 @@ const checkLabel = computed(() => {
           @click="choose('fr')"
         >
           FR
+        </button>
+      </div>
+    </div>
+
+    <div
+      v-else-if="page === 'appearance'"
+      class="settings-block"
+      data-testid="settings-appearance"
+    >
+      <h3>{{ t("settings.theme") }}</h3>
+      <p class="settings-hub-copy">{{ t("settings.appearanceHint") }}</p>
+      <div class="lang-row">
+        <button
+          type="button"
+          class="lang-btn"
+          :class="{ active: themeMode === 'system' }"
+          data-testid="settings-theme-system"
+          @click="chooseTheme('system')"
+        >
+          {{ t("settings.themeSystem") }}
+        </button>
+        <button
+          type="button"
+          class="lang-btn"
+          :class="{ active: themeMode === 'dark' }"
+          data-testid="settings-theme-dark"
+          @click="chooseTheme('dark')"
+        >
+          {{ t("settings.themeDark") }}
+        </button>
+        <button
+          type="button"
+          class="lang-btn"
+          :class="{ active: themeMode === 'light' }"
+          data-testid="settings-theme-light"
+          @click="chooseTheme('light')"
+        >
+          {{ t("settings.themeLight") }}
         </button>
       </div>
     </div>

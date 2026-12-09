@@ -1,4 +1,4 @@
-## AndVPN Desktop 0.1.26
+## AndVPN Desktop 0.1.27
 
 **Production — Windows / macOS / Linux**
 

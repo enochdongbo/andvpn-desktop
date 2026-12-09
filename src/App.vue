@@ -12,6 +12,7 @@ import QrScanner from "./components/QrScanner.vue";
 import ServersView from "./components/ServersView.vue";
 import SettingsView from "./components/SettingsView.vue";
 import InstallPermissionSheet from "./components/InstallPermissionSheet.vue";
+import UpdateMarquee from "./components/UpdateMarquee.vue";
 import UpdateNotice from "./components/UpdateNotice.vue";
 import { isManifestV2, parseAndVpnJson, protocolConfigBlob } from "./services/configParse";
 import {
@@ -549,7 +550,36 @@ async function openInstallAllowSettings() {
   }
 }
 
+const marqueeVisible = computed(() => {
+  const phase = up.phase;
+  if (phase !== "available" && phase !== "downloading" && phase !== "ready") {
+    return false;
+  }
+  return up.noticeVisible;
+});
+
+function onMarqueeOpen() {
+  if (up.phase === "ready") {
+    void up.restartApp();
+    return;
+  }
+  if (up.phase === "available") {
+    void up.downloadUpdate();
+  }
+}
+
 onMounted(async () => {
+  try {
+    if (navigator.userAgent.includes("Mac")) {
+      document.documentElement.dataset.platform = "macos";
+    } else if (navigator.userAgent.includes("Windows")) {
+      document.documentElement.dataset.platform = "windows";
+    } else {
+      document.documentElement.dataset.platform = "other";
+    }
+  } catch {
+    /* ignore */
+  }
   stopStartupCheck = up.scheduleStartupCheck();
   unlistenOpenFile = await vpnApi.onOpenFile((file) => void onOpenedFile(file));
   await refreshProfiles(true);
@@ -589,6 +619,13 @@ onUnmounted(() => {
 
 <template>
   <div class="app-shell">
+    <UpdateMarquee
+      :visible="marqueeVisible"
+      :phase="up.phase"
+      :version="up.version"
+      @open="onMarqueeOpen"
+      @dismiss="up.dismiss()"
+    />
     <ConnectView
       v-if="tab === 'connect'"
       :status="status"

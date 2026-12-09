@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.27
+
+- **Settings IA** — separate **Language** (en/zh/fr) and **Appearance** (system/dark/light theme); Appearance is no longer a language alias.
+- **Update marquee** — thin scrolling top strip when a *newer* update is available (same-version guard kept); tap starts update / restart; dismissible.
+- **macOS chrome** — Overlay title bar + traffic-light padding; header SVG stroke colors fixed for WebKit; `.andvpn` Editor association + Info.plist document type (reinstall/Launch Services may be needed for Finder icon).
+- Carries Share sheet polish from 0.1.25–0.1.26.
+
 ## 0.1.26
 
 - **Share sheet polish** — match V2Box confirmed UX: curved row Share icon, circular close, **Copy Uri Code** + **Copy v2ray json** labels (en/zh/fr), QR + optional Export `.andvpn`.

@@ -206,7 +206,8 @@ const showStatusChips = computed(
           @click="emit('togglePin')"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M15 3H9l1 5-3 4v2h5v6l1 1 1-1v-6h5v-2l-3-4 1-5Z" />
+            <!-- Stroke outline so WebKit/macOS does not blank a fill-only path -->
+            <path d="M15 4h-6l1 4.5L7 12.5V14h4.5v5.5L12 21l.5-1.5V14H17v-1.5L14 8.5 15 4Z" />
           </svg>
         </button>
         <button
