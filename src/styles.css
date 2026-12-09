@@ -202,9 +202,11 @@ html[data-platform="macos"] .settings-sub-head {
   -webkit-app-region: drag;
 }
 
-html[data-platform="macos"] .brand-row {
-  /* Indent brand past traffic lights (Overlay + trafficLightPosition) */
+html[data-platform="macos"] .brand-row,
+html[data-platform="macos"] .connect-view > .tagline {
+  /* Indent Connect chrome past traffic lights (Overlay + trafficLightPosition) */
   padding-left: 72px;
+  box-sizing: border-box;
 }
 
 .brand-row .quick-actions,
