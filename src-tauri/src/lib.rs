@@ -5,10 +5,11 @@ mod vpn;
 use tauri::webview::{PermissionKind, PermissionResponse};
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use install_allow::InstallPermissionStatus;
+use vpn::ping::{run_ping, PingRequest, PingResult};
 use vpn::{
     helper_status, AndVpnConfig, ConnectRequest, ConnectResult, DemoServersResponse, ImportRequest,
-    ImportResult, OpenFilePayload, ProfilesResult, ProfilesState, ProtocolsResponse, VpnManager,
-    VpnStatusSnapshotDto,
+    ImportResult, OpenFilePayload, ProfilesResult, ProfilesState, ProtocolsResponse,
+    RenameProfileRequest, VpnManager, VpnStatusSnapshotDto,
 };
 
 /// Re-export so `main` can start the elevated helper before the UI.
@@ -103,6 +104,25 @@ async fn vpn_profile_remove(
     tauri::async_runtime::spawn_blocking(move || mgr.remove_profile(&id))
         .await
         .map_err(|e| format!("profile remove task failed: {e}"))
+}
+
+#[tauri::command]
+async fn vpn_profile_rename(
+    state: tauri::State<'_, VpnManager>,
+    request: RenameProfileRequest,
+) -> Result<ProfilesResult, String> {
+    let mgr = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || mgr.rename_profile(&request.id, &request.name))
+        .await
+        .map_err(|e| format!("profile rename task failed: {e}"))
+}
+
+/// Real TCP/HTTP latency probe — failures stay failures (no fake success).
+#[tauri::command]
+async fn vpn_ping(request: PingRequest) -> Result<PingResult, String> {
+    tauri::async_runtime::spawn_blocking(move || run_ping(&request))
+        .await
+        .map_err(|e| format!("ping task failed: {e}"))
 }
 
 /// File this process was launched with (e.g. double-clicked `.andvpn`), if any.
@@ -254,6 +274,8 @@ pub fn run() {
             vpn_profile_add,
             vpn_profile_select,
             vpn_profile_remove,
+            vpn_profile_rename,
+            vpn_ping,
             vpn_launch_file,
             vpn_helper_status,
             vpn_helper_install,

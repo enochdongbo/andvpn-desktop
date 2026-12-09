@@ -48,7 +48,10 @@ const glyph = computed(() => {
       </span>
       <span class="sub-card__profile max-w-[42%] min-w-0 shrink overflow-hidden text-ellipsis whitespace-nowrap text-[0.76rem] font-semibold text-foreground opacity-[0.85]" :title="profileName">{{ profileName }}</span>
     </div>
-    <span class="sub-card__detail col-span-full w-full overflow-hidden text-ellipsis whitespace-nowrap text-center text-[0.74rem] text-muted">{{ text.detail }}</span>
+    <span
+      v-if="text.detail"
+      class="sub-card__detail col-span-full w-full overflow-hidden text-ellipsis whitespace-nowrap text-center text-[0.74rem] text-muted"
+    >{{ text.detail }}</span>
   </div>
   <div
     v-else

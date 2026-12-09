@@ -16,6 +16,7 @@ import {
   EMPTY_PROFILES,
   normalizeProfiles,
   removeProfile,
+  renameProfile,
   selectProfile,
   upsertProfile,
 } from "./profiles";
@@ -155,6 +156,38 @@ export async function removeProfileById(id: string): Promise<ProfilesResult> {
     return { ok: true, message: "Profile removed.", state };
   }
   return invoke<ProfilesResult>("vpn_profile_remove", { id });
+}
+
+export async function renameProfileById(
+  id: string,
+  name: string,
+): Promise<ProfilesResult> {
+  if (!isTauri()) {
+    const state = browserSaveProfiles(renameProfile(browserLoadProfiles(), id, name));
+    return { ok: true, message: "Profile renamed.", state };
+  }
+  return invoke<ProfilesResult>("vpn_profile_rename", { request: { id, name } });
+}
+
+export interface PingResult {
+  ok: boolean;
+  latencyMs: number | null;
+  message: string;
+}
+
+export interface PingRequest {
+  method?: "tcp" | "http" | "connection";
+  target: string;
+  port?: number;
+  timeoutMs?: number;
+}
+
+/** Real TCP/HTTP probe — browser preview cannot measure OS sockets. */
+export async function pingTarget(req: PingRequest): Promise<PingResult> {
+  if (!isTauri()) {
+    return { ok: false, latencyMs: null, message: "Ping needs the desktop app." };
+  }
+  return invoke<PingResult>("vpn_ping", { request: req });
 }
 
 /**

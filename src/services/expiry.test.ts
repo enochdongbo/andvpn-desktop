@@ -51,10 +51,10 @@ describe("describeExpiry", () => {
 describe("formatExpiry", () => {
   const t = translator(en);
 
-  it("shows a centered-friendly no-expiry pair", () => {
+  it("shows a single no-expiry line (no redundant lifetime copy)", () => {
     const text = formatExpiry(describeExpiry(null, NOW), t, "en-US");
     expect(text.headline).toBe("No expiry");
-    expect(text.detail).toBe("Lifetime access · no expiration date");
+    expect(text.detail).toBe("");
   });
 
   it("shows days remaining plus the expiration date", () => {
@@ -101,7 +101,8 @@ describe("i18n parity", () => {
       typeof v === "object" && v !== null ? keys(v, `${prefix}${k}.`) : [`${prefix}${k}`],
     );
 
-  it("en and zh define exactly the same keys", () => {
+  it("en, zh, and fr define exactly the same keys", () => {
     expect(keys(zh).sort()).toEqual(keys(en).sort());
+    expect(keys(fr).sort()).toEqual(keys(en).sort());
   });
 });

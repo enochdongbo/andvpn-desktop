@@ -1397,15 +1397,276 @@ button {
   white-space: nowrap;
 }
 
-/* ── Profiles ─────────────────────────────────────────────────────────── */
-.profile-list {
-  list-style: none;
-  margin: 0 0 18px;
-  padding: 0;
-  display: grid;
-  gap: 10px;
+/* ── Profiles (compact V2Box-style rows, AndVPN brand) ─────────────────── */
+.profiles-head {
+  margin-bottom: 8px;
 }
 
+.profiles-title {
+  margin-bottom: 4px;
+}
+
+.profiles-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.profiles-group {
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--andvpn-muted);
+}
+
+.profiles-ping-all {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(37, 99, 235, 0.45);
+  color: #93c5fd;
+  font-size: 0.78rem;
+  font-weight: 650;
+  background: transparent;
+}
+
+.profiles-ping-all:hover:not(:disabled) {
+  background: rgba(37, 99, 235, 0.14);
+}
+
+.profiles-ping-all:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.profile-list {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.profile-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 0;
+  min-height: 48px;
+  border-radius: 10px;
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid rgba(71, 85, 105, 0.45);
+  overflow: hidden;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.profile-row:hover {
+  border-color: rgba(37, 99, 235, 0.55);
+}
+
+.profile-row.active {
+  border-color: var(--andvpn-primary);
+  background: rgba(37, 99, 235, 0.14);
+}
+
+.profile-select {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 6px;
+  text-align: left;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.profile-proto {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  width: 28px;
+  border-radius: 7px;
+  background: rgba(37, 99, 235, 0.22);
+  color: #bfdbfe;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  line-height: 1;
+  padding: 4px 0;
+}
+
+.profile-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.profile-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.profile-name {
+  font-weight: 650;
+  font-size: 0.88rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-active-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--andvpn-success);
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25);
+  flex-shrink: 0;
+}
+
+.profile-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 0.72rem;
+  color: var(--andvpn-muted);
+  overflow: hidden;
+}
+
+.profile-meta > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-expiry-chip {
+  flex-shrink: 0;
+  opacity: 0.95;
+}
+
+.profile-expiry-chip[data-tone="ok"] {
+  color: #86efac;
+}
+
+.profile-expiry-chip[data-tone="warn"] {
+  color: #fcd34d;
+}
+
+.profile-expiry-chip[data-tone="bad"] {
+  color: #fca5a5;
+}
+
+.profile-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 0 4px;
+  background: rgba(15, 23, 42, 0.35);
+  border-left: 1px solid rgba(71, 85, 105, 0.4);
+}
+
+.profile-ping {
+  min-width: 52px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(71, 85, 105, 0.7);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--andvpn-muted);
+  background: rgba(15, 23, 42, 0.4);
+}
+
+.profile-ping[data-tone="ok"] {
+  color: #86efac;
+  border-color: rgba(34, 197, 94, 0.45);
+  background: rgba(34, 197, 94, 0.12);
+}
+
+.profile-ping[data-tone="fail"] {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.profile-ping[data-tone="loading"] {
+  color: #93c5fd;
+}
+
+.profile-ping:disabled {
+  opacity: 0.65;
+  cursor: progress;
+}
+
+.profile-icon-btn {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(71, 85, 105, 0.55);
+  color: var(--andvpn-fg);
+  font-size: 0.85rem;
+  line-height: 1;
+  background: rgba(30, 41, 59, 0.6);
+  padding: 0;
+}
+
+.profile-icon-btn.muted {
+  color: var(--andvpn-muted);
+  width: auto;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 0.72rem;
+}
+
+.profile-icon-btn.danger {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+.profile-icon-btn:hover:not(:disabled) {
+  border-color: var(--andvpn-primary);
+  background: rgba(37, 99, 235, 0.16);
+}
+
+.profile-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.profile-rename-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.profile-rename-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(37, 99, 235, 0.55);
+  background: rgba(15, 23, 42, 0.7);
+  color: var(--andvpn-fg);
+  font-size: 0.85rem;
+}
+
+.profile-rename-err {
+  font-size: 0.7rem;
+  color: #fca5a5;
+}
+
+/* Legacy card hooks kept for any residual selectors */
 .profile-card {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -1415,97 +1676,6 @@ button {
   border-radius: 14px;
   background: rgba(30, 41, 59, 0.75);
   border: 1px solid rgba(71, 85, 105, 0.5);
-  transition: border-color 150ms ease, background 150ms ease;
-}
-
-.profile-card:hover {
-  border-color: rgba(37, 99, 235, 0.6);
-}
-
-.profile-card.active {
-  border-color: var(--andvpn-primary);
-  background: rgba(37, 99, 235, 0.12);
-}
-
-.profile-main {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: start;
-  gap: 12px;
-  padding: 10px;
-  border-radius: 12px;
-  text-align: left;
-  min-width: 0;
-}
-
-.profile-radio {
-  width: 18px;
-  height: 18px;
-  margin-top: 2px;
-  border-radius: 50%;
-  border: 2px solid rgba(148, 163, 184, 0.7);
-}
-
-.profile-card.active .profile-radio {
-  border-color: var(--andvpn-primary);
-  background: radial-gradient(circle, var(--andvpn-primary) 45%, transparent 50%);
-}
-
-.profile-body {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.profile-name-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.profile-name {
-  font-weight: 650;
-  font-size: 0.92rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.profile-expiry {
-  font-size: 0.78rem;
-  color: var(--andvpn-muted);
-}
-
-.profile-expiry[data-tone="ok"] {
-  color: #86efac;
-}
-
-.profile-expiry[data-tone="warn"] {
-  color: #fcd34d;
-}
-
-.profile-expiry[data-tone="bad"] {
-  color: #fca5a5;
-}
-
-.profile-protos {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.profile-remove {
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(239, 68, 68, 0.45);
-  color: #fca5a5;
-  font-size: 0.78rem;
-  font-weight: 600;
-}
-
-.profile-remove:hover {
-  background: rgba(239, 68, 68, 0.14);
 }
 
 /* ── Import: stacked options ──────────────────────────────────────────── */
@@ -1705,6 +1875,7 @@ button {
 
 @media (prefers-reduced-motion: reduce) {
   .profile-pill,
+  .profile-row,
   .profile-card,
   .import-option,
   .link-row {

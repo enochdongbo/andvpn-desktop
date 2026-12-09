@@ -3,7 +3,12 @@ import {
   activeProfile,
   configuredProtocols,
   EMPTY_PROFILES,
+  maskHost,
+  preferredProtocolEntry,
+  profileProbeTarget,
+  profileProtoTag,
   removeProfile,
+  renameProfile,
   selectProfile,
   upsertProfile,
 } from "./profiles";
@@ -70,5 +75,20 @@ describe("profile store", () => {
       "WIREGUARD",
       "OPENVPN",
     ]);
+  });
+
+  it("renames a profile display name", () => {
+    let s = upsertProfile(EMPTY_PROFILES, cfg("a"));
+    s = renameProfile(s, "a", "  Office  ");
+    expect(s.profiles[0].deviceName).toBe("Office");
+    expect(renameProfile(s, "a", "   ")).toBe(s);
+  });
+
+  it("prefers V2Ray for probe target and proto tag", () => {
+    const c = cfg("a", ["OPENVPN", "V2RAY"]);
+    expect(preferredProtocolEntry(c)?.protocol).toBe("V2RAY");
+    expect(profileProbeTarget(c)).toEqual({ host: "h", port: 1 });
+    expect(profileProtoTag(c)).toBe("V2");
+    expect(maskHost("vs.andgroupco.com")).toContain("****");
   });
 });

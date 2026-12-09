@@ -12,6 +12,7 @@ mod config_import;
 pub mod engines;
 pub mod helper;
 mod models;
+pub(crate) mod ping;
 mod platform;
 mod profiles;
 mod protocols;

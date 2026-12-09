@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.22
+
+- **Compact Profiles** — V2Box-style dense rows (proto strip, host, ping badge, rename/remove) with AndVPN branding.
+- **Ping** — real TCP node latency per profile; when connected, HTTP probe to the Settings speed-test host (never fakes success). Ping All respects concurrency.
+- **Rename** — edit profile display names; blocked (with reason) while that profile is the connected one.
+- **Expiry copy** — single “No expiry” line (no redundant lifetime / no-expiration-date pair).
+- Carries 0.1.21 Settings hub + OS locale detect, and 0.1.20 Mac **Install AndVPN** unsigned DMG path.
+
 ## 0.1.21
 
 - **Settings hub** — V2Box-style hub with focused network/app sub-pages and back navigation (was missing from the v0.1.20 tag).

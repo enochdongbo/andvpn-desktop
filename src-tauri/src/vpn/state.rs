@@ -348,6 +348,28 @@ impl VpnManager {
         }
     }
 
+    /// Rename a profile. Refused while that profile is the connected/active tunnel.
+    pub fn rename_profile(&self, id: &str, name: &str) -> ProfilesResult {
+        let mut guard = self.inner.lock();
+        if Self::tunnel_busy(&guard) && guard.profiles.active_id.as_deref() == Some(id) {
+            let msg =
+                "Disconnect or switch to another profile before renaming the connected one."
+                    .to_string();
+            return self.profiles_result(false, msg, &guard.profiles);
+        }
+        match guard.profiles.rename(id, name) {
+            Ok(()) => {
+                let saved = self.persist(&guard.profiles);
+                let msg = saved
+                    .clone()
+                    .err()
+                    .unwrap_or_else(|| "Profile renamed.".into());
+                self.profiles_result(saved.is_ok(), msg, &guard.profiles)
+            }
+            Err(e) => self.profiles_result(false, e.to_string(), &guard.profiles),
+        }
+    }
+
     pub fn status(&self) -> VpnStatusSnapshotDto {
         let guard = self.inner.lock();
         Self::status_dto(&guard)

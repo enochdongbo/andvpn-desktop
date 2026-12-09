@@ -17,9 +17,16 @@ import { isManifestV2, parseAndVpnJson, protocolConfigBlob } from "./services/co
 import {
   applyNetworkSettingsToV2RayConfig,
   loadNetworkSettings,
+  speedTestEndpointHost,
   type NetworkSettings,
 } from "./services/networkSettings";
-import { activeProfile, configuredProtocols, EMPTY_PROFILES } from "./services/profiles";
+import {
+  activeProfile,
+  configuredProtocols,
+  EMPTY_PROFILES,
+  profileProbeTarget,
+} from "./services/profiles";
+import type { PingUi } from "./components/ProfilesView.vue";
 import { useUpdater } from "./services/updater";
 import * as vpnApi from "./services/vpnApi";
 import type {
@@ -63,6 +70,8 @@ const importError = ref<string | null>(null);
 const protocolPickerOpen = ref(false);
 const pending = ref<{ kind: "switch" | "remove"; id: string; name: string } | null>(null);
 const now = ref(Date.now());
+const profilePings = reactive<Record<string, PingUi>>({});
+const pingingAll = ref(false);
 let tick: number | undefined;
 let statusPollInFlight = false;
 let connectSeq = 0;
@@ -265,6 +274,69 @@ function requestSwitch(id: string) {
 function requestRemove(id: string) {
   importError.value = null;
   pending.value = { kind: "remove", id, name: profileNameOf(id) };
+}
+
+async function runRename(id: string, name: string) {
+  importError.value = null;
+  if (tunnelUp.value && id === profilesState.value.activeId) {
+    importError.value = t("profiles.renameBlocked");
+    return;
+  }
+  const res = await vpnApi.renameProfileById(id, name);
+  applyProfiles(res.state);
+  if (!res.ok) importError.value = res.message || t("profiles.renameFailed");
+}
+
+async function runProfilePing(id: string) {
+  const cfg = profilesState.value.profiles.find((p) => p.deviceId === id);
+  if (!cfg) return;
+  profilePings[id] = { status: "loading" };
+  const net = loadNetworkSettings();
+  const timeoutMs = Math.round((net.speedTest.timeoutSec || 3) * 1000);
+  const method = net.speedTest.method;
+  const connectedActive = tunnelUp.value && id === profilesState.value.activeId;
+
+  // Connected + connection/http/icmp: HTTP to speed-test host (traffic flow).
+  // ICMP has no desktop socket API here — use HTTP, never fake success.
+  // Otherwise (or method=tcp): TCP handshake to the profile node.
+  let result: vpnApi.PingResult;
+  if (connectedActive && method !== "tcp") {
+    const host = speedTestEndpointHost(net.speedTest.endpointKey);
+    result = await vpnApi.pingTarget({ method: "http", target: host, timeoutMs });
+  } else {
+    const probe = profileProbeTarget(cfg);
+    if (!probe) {
+      profilePings[id] = { status: "fail", message: "No endpoint" };
+      return;
+    }
+    result = await vpnApi.pingTarget({
+      method: "tcp",
+      target: probe.host,
+      port: probe.port,
+      timeoutMs,
+    });
+  }
+
+  profilePings[id] =
+    result.ok && result.latencyMs != null
+      ? { status: "ok", ms: result.latencyMs }
+      : { status: "fail", message: result.message || t("profiles.pingFail") };
+}
+
+async function runPingAll() {
+  if (pingingAll.value) return;
+  pingingAll.value = true;
+  try {
+    const ids = profilesState.value.profiles.map((p) => p.deviceId);
+    const net = loadNetworkSettings();
+    const concurrent = Math.max(1, Math.min(15, net.speedTest.concurrent || 5));
+    for (let i = 0; i < ids.length; i += concurrent) {
+      const batch = ids.slice(i, i + concurrent);
+      await Promise.all(batch.map((id) => runProfilePing(id)));
+    }
+  } finally {
+    pingingAll.value = false;
+  }
 }
 
 async function confirmPending() {
@@ -550,10 +622,16 @@ onUnmounted(() => {
       v-else-if="tab === 'profiles'"
       :profiles="profilesState.profiles"
       :active-id="profilesState.activeId"
+      :tunnel-up="tunnelUp"
       :import-error="importError"
       :now="now"
+      :pings="profilePings"
+      :pinging-all="pingingAll"
       @select="requestSwitch"
       @remove="requestRemove"
+      @rename="runRename"
+      @ping="runProfilePing"
+      @ping-all="runPingAll"
       @import-text="onImportText"
     />
     <ServersView

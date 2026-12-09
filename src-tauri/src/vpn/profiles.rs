@@ -21,12 +21,14 @@ pub struct ProfileStore {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProfileError {
     NotFound,
+    EmptyName,
 }
 
 impl std::fmt::Display for ProfileError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotFound => write!(f, "Profile not found."),
+            Self::EmptyName => write!(f, "Profile name cannot be empty."),
         }
     }
 }
@@ -92,6 +94,20 @@ impl ProfileStore {
     pub fn select(&mut self, id: &str) -> Result<(), ProfileError> {
         if self.profiles.iter().any(|p| p.device_id == id) {
             self.active_id = Some(id.to_string());
+            Ok(())
+        } else {
+            Err(ProfileError::NotFound)
+        }
+    }
+
+    /// Rename a profile's display name (`device_name`). Does not change active id.
+    pub fn rename(&mut self, id: &str, name: &str) -> Result<(), ProfileError> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return Err(ProfileError::EmptyName);
+        }
+        if let Some(slot) = self.profiles.iter_mut().find(|p| p.device_id == id) {
+            slot.device_name = trimmed.to_string();
             Ok(())
         } else {
             Err(ProfileError::NotFound)
@@ -179,6 +195,16 @@ mod tests {
         assert_eq!(s.active().unwrap().device_name, "Alpha");
         assert_eq!(s.select("zzz"), Err(ProfileError::NotFound));
         assert_eq!(s.active_id.as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn rename_updates_display_name() {
+        let mut s = ProfileStore::default();
+        s.upsert(cfg("a", "Alpha"));
+        s.rename("a", "  Office  ").unwrap();
+        assert_eq!(s.profiles[0].device_name, "Office");
+        assert_eq!(s.rename("a", "   "), Err(ProfileError::EmptyName));
+        assert_eq!(s.rename("zzz", "X"), Err(ProfileError::NotFound));
     }
 
     #[test]

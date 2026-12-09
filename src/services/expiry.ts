@@ -58,7 +58,8 @@ export function formatExpiry(
     : "";
   switch (info.kind) {
     case "none":
-      return { headline: t("subscription.noExpiry"), detail: t("subscription.lifetime") };
+      // Single clear line — avoid “No expiry / Lifetime access / no expiration date”.
+      return { headline: t("subscription.noExpiry"), detail: "" };
     case "expired":
       return {
         headline: t("subscription.expired"),

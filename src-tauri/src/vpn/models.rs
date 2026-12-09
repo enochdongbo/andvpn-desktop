@@ -219,6 +219,13 @@ pub struct ProfilesResult {
     pub state: ProfilesState,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenameProfileRequest {
+    pub id: String,
+    pub name: String,
+}
+
 /// File handed to the UI when AndVPN is launched / re-launched with a path
 /// (e.g. double-clicking a `.andvpn` file).
 #[derive(Debug, Clone, Serialize, Deserialize)]

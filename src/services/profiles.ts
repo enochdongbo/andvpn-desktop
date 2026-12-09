@@ -45,3 +45,72 @@ export function configuredProtocols(cfg: AndVpnConfig): string[] {
     .filter((p) => Boolean(p.config?.trim()))
     .map((p) => p.protocol.toUpperCase());
 }
+
+/** Prefer V2Ray, then activeProtocol, then first configured entry. */
+export function preferredProtocolEntry(cfg: AndVpnConfig) {
+  const entries = (cfg.protocols ?? []).filter((p) => Boolean(p.config?.trim()));
+  if (!entries.length) return null;
+  const upper = (s: string) => s.toUpperCase();
+  return (
+    entries.find((p) => upper(p.protocol) === "V2RAY") ??
+    entries.find((p) => upper(p.protocol) === upper(cfg.activeProtocol || "")) ??
+    entries[0]
+  );
+}
+
+/** Host + port used for per-profile TCP ping / compact meta line. */
+export function profileProbeTarget(cfg: AndVpnConfig): { host: string; port: number } | null {
+  const entry = preferredProtocolEntry(cfg);
+  const host =
+    entry?.endpoint?.trim() ||
+    cfg.servers?.find((s) => s.isCurrent)?.endpoint?.trim() ||
+    cfg.servers?.[0]?.endpoint?.trim() ||
+    "";
+  if (!host) return null;
+  const port = entry?.port && entry.port > 0 ? entry.port : 443;
+  return { host, port };
+}
+
+/** Short protocol label for the compact row strip (V2Box-style). */
+export function profileProtoTag(cfg: AndVpnConfig): string {
+  const id = preferredProtocolEntry(cfg)?.protocol?.toUpperCase() ?? cfg.activeProtocol?.toUpperCase();
+  switch (id) {
+    case "WIREGUARD":
+      return "WG";
+    case "OPENVPN":
+      return "OVPN";
+    case "IPSEC":
+      return "IKE";
+    case "OPENCONNECT":
+      return "OC";
+    case "SOFTETHER":
+      return "SE";
+    case "V2RAY":
+      return "V2";
+    default:
+      return (id || "?").slice(0, 4);
+  }
+}
+
+export function renameProfile(
+  state: ProfilesState,
+  id: string,
+  name: string,
+): ProfilesState {
+  const trimmed = name.trim();
+  if (!trimmed) return state;
+  if (!state.profiles.some((p) => p.deviceId === id)) return state;
+  return {
+    ...state,
+    profiles: state.profiles.map((p) =>
+      p.deviceId === id ? { ...p, deviceName: trimmed } : p,
+    ),
+  };
+}
+
+/** Mask middle of host for compact rows (keep ends readable). */
+export function maskHost(host: string): string {
+  const h = host.trim();
+  if (h.length <= 8) return h;
+  return `${h.slice(0, 3)}****${h.slice(-4)}`;
+}
