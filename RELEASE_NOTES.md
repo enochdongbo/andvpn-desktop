@@ -5,7 +5,7 @@
 ### Install (no Terminal)
 
 - **Windows:** download `AndVPN_0.1.18_x64-setup.exe` → double-click → launch.
-- **macOS:** download `AndVPN_0.1.18_arm64.dmg` (Apple Silicon) or `_x64.dmg` (Intel) → Open → drag to Applications → launch. Requires notarized build (see signing secrets).
+- **macOS:** download `AndVPN_0.1.18_arm64.dmg` (Apple Silicon) or `_x64.dmg` (Intel) → Open → drag to Applications → launch. If Gatekeeper says “damaged”, run `Allow-AndVPN-Install.command` once (unsigned interim until Apple notarization secrets exist).
 - **Linux (Ubuntu/Debian):** download `AndVPN_0.1.18_x64.deb` → open/install. Other distros: AppImage.
 
 ### Connect
@@ -15,4 +15,4 @@
 
 ### Maintainers
 
-Apple Developer ID + notarization secrets are **required** for Mac release publish — see `docs/CODE_SIGNING.md`.
+Apple Developer ID + notarization secrets are optional — when present, CI notarizes; otherwise unsigned DMGs + Allow-AndVPN-Install helpers ship (see `docs/CODE_SIGNING.md`).

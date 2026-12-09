@@ -201,6 +201,17 @@ await writeFile(
 );
 releaseAssets.push("latest.json");
 
+const helpersDir = path.join(process.cwd(), "scripts", "install-helpers");
+try {
+  const helpers = await readdir(helpersDir);
+  for (const name of helpers) {
+    await copyFile(path.join(helpersDir, name), path.join(outputRoot, name));
+    releaseAssets.push(name);
+  }
+} catch (error) {
+  if (error?.code !== "ENOENT") throw error;
+}
+
 const checksums = [];
 for (const name of [...new Set(releaseAssets)].sort()) {
   checksums.push(`${await sha256(path.join(outputRoot, name))}  ${name}`);
@@ -271,7 +282,7 @@ Windows Authenticode: ${
 macOS Gatekeeper: ${
   process.env.MACOS_NOTARIZED === "true"
     ? "**Developer ID signed + notarized + stapled** — Chrome download → Open DMG → Applications → launch."
-    : "**blocked in CI** until Apple notarization secrets are set (see docs/CODE_SIGNING.md)."
+    : "**unsigned interim** — after installing to Applications, run \`Allow-AndVPN-Install.command\` once (clears quarantine). Paid Apple notarization later removes this step (see docs/CODE_SIGNING.md)."
 }
 `;
 await writeFile(

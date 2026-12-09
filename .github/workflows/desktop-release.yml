@@ -1,6 +1,8 @@
 name: Desktop release
 
-# Production release: Windows x64, macOS x64+arm64 (Developer ID + notarized), Linux AppImage+deb.
+# Production release: Windows x64, macOS x64+arm64, Linux AppImage+deb.
+# Apple notarization + Azure Trusted Signing are used when secrets exist; otherwise
+# unsigned installers still publish with Allow-AndVPN-Install helpers (see docs/CODE_SIGNING.md).
 on:
   push:
     tags:
@@ -22,6 +24,8 @@ jobs:
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
+      apple_ready: ${{ steps.apple.outputs.apple_ready }}
+      macos_notarized: ${{ steps.apple.outputs.macos_notarized }}
     steps:
       - uses: actions/checkout@v4
 
@@ -38,7 +42,8 @@ jobs:
             exit 1
           fi
 
-      - name: Require Apple Developer ID + notarization secrets
+      - name: Detect Apple Developer ID + notarization secrets
+        id: apple
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -54,7 +59,7 @@ jobs:
           require() {
             local name="$1" value="$2"
             if [ -z "$value" ]; then
-              echo "::error::Missing repository secret $name — see docs/CODE_SIGNING.md (macOS)."
+              echo "::warning::Missing repository secret $name — macOS will ship unsigned; users use Allow-AndVPN-Install.command (docs/CODE_SIGNING.md)."
               missing=1
             fi
           }
@@ -72,14 +77,18 @@ jobs:
             has_api_key=1
           fi
           if [ "$has_apple_id" -eq 0 ] && [ "$has_api_key" -eq 0 ]; then
-            echo "::error::Notarization credentials missing. Set either APPLE_ID + APPLE_PASSWORD (or APPLE_APP_SPECIFIC_PASSWORD) + APPLE_TEAM_ID, or APPLE_API_KEY + APPLE_API_ISSUER + APPLE_API_KEY_P8 + APPLE_TEAM_ID. See docs/CODE_SIGNING.md."
+            echo "::warning::Notarization credentials missing (APPLE_ID+password or API key). Interim: publish unsigned DMG + Allow-AndVPN-Install helpers."
             missing=1
           fi
           if [ "$missing" -ne 0 ]; then
-            echo "::error::Refusing to publish an unsigned/un-notarized macOS DMG (Chrome downloads show 'damaged' / Move to Trash). Add secrets, then re-run."
-            exit 1
+            echo "apple_ready=false" >> "$GITHUB_OUTPUT"
+            echo "macos_notarized=false" >> "$GITHUB_OUTPUT"
+            echo "Apple secrets incomplete — continuing with unsigned macOS + install helpers."
+          else
+            echo "apple_ready=true" >> "$GITHUB_OUTPUT"
+            echo "macos_notarized=true" >> "$GITHUB_OUTPUT"
+            echo "Apple Developer ID certificate + notarization credentials are present."
           fi
-          echo "Apple Developer ID certificate + notarization credentials are present."
 
       - name: Check synchronized app version
         run: node scripts/set-version.mjs --check
@@ -346,7 +355,7 @@ jobs:
           chmod 600 "$key_path"
           echo "path=$key_path" >> "$GITHUB_OUTPUT"
 
-      - name: Build Developer ID signed + notarized app and DMG
+      - name: Build macOS app and DMG
         env:
           # Tauri reads APPLE_PASSWORD; APPLE_APP_SPECIFIC_PASSWORD is a clearer alias.
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD || secrets.APPLE_APP_SPECIFIC_PASSWORD }}
@@ -355,6 +364,7 @@ jobs:
 
       - name: Verify codesign, staple, and Gatekeeper assessment
         id: verify
+        if: needs.validate.outputs.apple_ready == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -395,8 +405,15 @@ jobs:
           echo "notarized=true" >> "$GITHUB_OUTPUT"
           echo "macOS ${{ matrix.arch }}: Developer ID signed, notarized, and stapled."
 
+      - name: Note unsigned macOS interim path
+        if: needs.validate.outputs.apple_ready != 'true'
+        run: |
+          echo "::warning::Apple secrets missing — publishing unsigned DMG. Ship Allow-AndVPN-Install.command with the release (docs/CODE_SIGNING.md)."
+
       - name: Verify macOS updater archive
         shell: bash
+        env:
+          APPLE_READY: ${{ needs.validate.outputs.apple_ready }}
         run: |
           bundle_dir="src-tauri/target/${{ matrix.target }}/release/bundle/macos"
           archive="$(find "$bundle_dir" -maxdepth 1 -type f -name '*.app.tar.gz' -print -quit)"
@@ -408,7 +425,6 @@ jobs:
             echo "::error::The macOS updater archive signature is missing or empty."
             exit 1
           fi
-          # Confirm the updater tarball still contains a signed .app (DMG packaging must not strip codesign).
           tmp="$(mktemp -d)"
           tar -xzf "$archive" -C "$tmp"
           nested_app="$(find "$tmp" -maxdepth 2 -type d -name '*.app' -print -quit)"
@@ -416,7 +432,11 @@ jobs:
             echo "::error::Updater archive has no .app bundle."
             exit 1
           fi
-          codesign --verify --deep --strict "$nested_app"
+          if [ "$APPLE_READY" = "true" ]; then
+            codesign --verify --deep --strict "$nested_app"
+          else
+            echo "Skipping Developer ID codesign verify (unsigned interim build)."
+          fi
           rm -rf "$tmp"
 
       - uses: actions/upload-artifact@v4
@@ -517,7 +537,7 @@ jobs:
         env:
           GITHUB_REF_NAME: ${{ needs.validate.outputs.tag }}
           INSTALLER_SIGNED: ${{ needs.build.outputs.signed }}
-          MACOS_NOTARIZED: "true"
+          MACOS_NOTARIZED: ${{ needs.validate.outputs.apple_ready }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: node scripts/prepare-desktop-release.mjs release-artifacts release-assets
 
