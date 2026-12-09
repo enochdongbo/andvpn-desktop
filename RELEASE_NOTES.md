@@ -1,24 +1,25 @@
-## AndVPN Desktop 0.1.27
+## AndVPN Desktop 0.1.28
 
 **Production — Windows / macOS / Linux**
 
-### Profiles
+### Self-contained engines (Mac OpenVPN fix)
 
-- Denser V2Box-style rows: protocol strip, name, masked `host:port`, **in-row ms ping** (or Fail), rename + remove.
-- Toolbar: **Sort by** Default / Name / Ping (tap to cycle) and **Ping All**.
-- Rename stays disabled while that profile is connected; expiry remains one clear line on Connect.
+- **OpenVPN + Xray ship inside the app** — no Homebrew/apt “install OpenVPN first”.
+- Mac Connect no longer fails with `openvpn not found` when OpenVPN is selected.
+- Prefer **V2Ray** when the profile includes it (bundled Xray). OpenVPN uses the bundled binary when you pick it.
+- Optional `engine-openvpn-*.tar.gz` sidecars on the release for first-connect fallback.
 
 ### Also in this line
 
-- **0.1.23:** same-version updater guard (no “Update available” when already on that build).
-- Settings hub; first-run UI language follows OS locale when unset.
-- Mac: open **Install AndVPN** from the DMG first (unsigned interim).
+- **0.1.27:** Language / Appearance split, update marquee, Mac chrome.
+- **0.1.25–0.1.26:** Profile Share sheet.
+- Same-version updater guard; Install AndVPN on unsigned Mac DMGs.
 
 ### Install
 
-- **Windows:** `AndVPN_0.1.24_x64-setup.exe`
-- **macOS:** `AndVPN_0.1.24_arm64.dmg` / `_x64.dmg` → **Install AndVPN**
-- **Linux:** `AndVPN_0.1.24_x64.deb` or AppImage
+- **Windows:** `AndVPN_0.1.28_x64-setup.exe`
+- **macOS:** `AndVPN_0.1.28_arm64.dmg` / `_x64.dmg` → **Install AndVPN**
+- **Linux:** `AndVPN_0.1.28_x64.deb` or AppImage
 
 ### Maintainers
 

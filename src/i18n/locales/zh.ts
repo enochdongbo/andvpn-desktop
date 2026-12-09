@@ -128,7 +128,7 @@ export default {
     themeLight: "浅色",
     protocols: "协议后端",
     protocolsHint:
-      "精简安装：引擎按 应用包 → 应用数据 → 系统 PATH 查找。缺少 WireGuard / OpenVPN / Xray 时可在首次连接时下载到应用数据（各约 8–25 MB）。",
+      "自包含：OpenVPN 与 Xray 随 AndVPN 一并提供（应用包 → 应用数据 → PATH）。无需单独安装 OpenVPN/WireGuard 客户端；缺失引擎仍可在首次连接时下载。",
     about: "关于",
     aboutBody:
       "AndVPN 由 EKD Digital 开发。EKD Digital 是一家秉持信仰的软件公司，致力于打造服务全球企业、社区和个人的道德创新技术。",
@@ -136,7 +136,7 @@ export default {
     websiteOpen: "访问网站",
     privileges: "权限",
     privilegesBody:
-      "Windows 创建真实隧道只需一次 AndVPN 网络助手权限（以 AndVPN 名义提示，不会要求打开 WireGuard / OpenVPN / PowerShell）。之后连接由助手静默完成。macOS 对 WireGuard / OpenVPN / OpenConnect 可能只需一次管理员授权；Linux 通过 pkexec 提权。各平台 V2Ray 均使用本地 Xray 代理。",
+      "Windows 创建真实隧道只需一次 AndVPN 网络助手权限（以 AndVPN 名义提示，不会要求打开 WireGuard / OpenVPN / PowerShell）。之后连接由助手静默完成。macOS 对 WireGuard / OpenVPN / OpenConnect 可能只需一次管理员授权；Linux 通过 pkexec 提权。V2Ray 使用内置 Xray（无需 Homebrew）；OpenVPN 使用内置 openvpn。",
     helper: "AndVPN 网络助手",
     helperHint: "由助手接管隧道进程，连接时不会要求打开 WireGuard、OpenVPN 或终端。",
     helperRunning: "运行中",

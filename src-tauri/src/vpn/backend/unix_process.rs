@@ -28,8 +28,8 @@ pub struct EnginePresence {
 
 pub fn detect_engines() -> EnginePresence {
     EnginePresence {
-        wg_quick: which("wg-quick"),
-        openvpn: which("openvpn"),
+        wg_quick: engines::find_wireguard_exe().or_else(|| which("wg-quick")),
+        openvpn: engines::find_openvpn_exe().or_else(|| which("openvpn")),
         openconnect: which("openconnect"),
         xray: engines::find_xray_exe().or_else(|| which("xray").or_else(|| which("v2ray"))),
         nmcli: which("nmcli"),
@@ -271,10 +271,13 @@ pub struct UnixOpenVpnBackend;
 
 impl VpnBackend for UnixOpenVpnBackend {
     fn connect(&self, params: &ConnectParams) -> Result<TunnelSession, BackendError> {
-        let exe = detect_engines().openvpn.ok_or_else(|| {
-            BackendError::message(
-                "openvpn not found. Install openvpn (apt/brew). Not bundled in the base app.",
-            )
+        // Prefer bundled / app-data OpenVPN (release CI ships it). Never require a
+        // separate Homebrew/apt OpenVPN install for end users.
+        let exe = engines::ensure_openvpn().map_err(|e| {
+            BackendError::message(format!(
+                "{e} ({})",
+                BackendError::OpenVpnMissing
+            ))
         })?;
         if params.config.trim().is_empty() {
             return Err(BackendError::EmptyConfig);

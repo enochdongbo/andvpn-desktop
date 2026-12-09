@@ -130,7 +130,7 @@ export default {
     themeLight: "Light",
     protocols: "Protocol backends",
     protocolsHint:
-      "Lean installer: engines resolve from app bundle → app data → system PATH. Missing WireGuard / OpenVPN / Xray can download into app data on first connect (~8–25 MB each).",
+      "Self-contained: OpenVPN and Xray ship inside AndVPN (bundle → app data → PATH). No separate OpenVPN/WireGuard GUI install. Missing engines can still download on first connect.",
     about: "About",
     aboutBody:
       "AndVPN is developed by EKD Digital, a faith-driven software company creating ethical, innovative technology that serves businesses, communities, and people worldwide.",
@@ -138,7 +138,7 @@ export default {
     websiteOpen: "Visit website",
     privileges: "Privileges",
     privilegesBody:
-      "Windows needs one AndVPN Helper permission to create a real tunnel (AndVPN-branded, not WireGuard/OpenVPN/PowerShell). After that, Connect uses the helper quietly. macOS may ask for administrator approval once (osascript) for WireGuard / OpenVPN / OpenConnect; Linux elevates with pkexec. V2Ray runs as a local Xray proxy on all platforms.",
+      "Windows needs one AndVPN Helper permission to create a real tunnel (AndVPN-branded, not WireGuard/OpenVPN/PowerShell). After that, Connect uses the helper quietly. macOS may ask for administrator approval once (osascript) for WireGuard / OpenVPN / OpenConnect; Linux elevates with pkexec. V2Ray uses the bundled Xray proxy (no Homebrew). OpenVPN uses the bundled openvpn binary.",
     helper: "AndVPN Helper",
     helperHint:
       "Owns network tunnel control so Connect never asks to open WireGuard, OpenVPN, or a terminal.",

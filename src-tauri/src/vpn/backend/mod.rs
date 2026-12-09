@@ -52,8 +52,9 @@ pub enum BackendError {
     )]
     WireGuardMissing,
     #[error(
-        "AndVPN could not prepare its OpenVPN-compatible engine. Check your network, then retry. \
-         Or place openvpn.exe under the AndVPN engines folder (app data)."
+        "AndVPN could not prepare its OpenVPN engine. Check your network, then retry. \
+         Or place an `openvpn` binary under the AndVPN engines/openvpn folder. \
+         Prefer V2Ray when your profile includes it — no separate VPN app install is required."
     )]
     OpenVpnMissing,
     #[error(

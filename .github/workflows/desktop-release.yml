@@ -162,21 +162,12 @@ jobs:
 
       - run: npm ci
 
-      - name: Bundle Xray engine for offline/GFW-ready V2Ray
+      - name: Bundle Xray + OpenVPN engines (self-contained)
         shell: pwsh
         run: |
-          $url = "https://github.com/XTLS/Xray-core/releases/download/v25.3.6/Xray-windows-64.zip"
-          $zip = Join-Path $env:RUNNER_TEMP "xray-windows-64.zip"
-          $ext = Join-Path $env:RUNNER_TEMP "xray-extract"
-          $dst = "src-tauri/engines/xray"
-          New-Item -ItemType Directory -Force -Path $ext, $dst | Out-Null
-          Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
-          Expand-Archive -LiteralPath $zip -DestinationPath $ext -Force
-          $xray = Get-ChildItem -Path $ext -Filter "xray.exe" -Recurse | Select-Object -First 1
-          if (-not $xray) { throw "xray.exe not found inside Xray-windows-64.zip" }
-          Copy-Item $xray.FullName (Join-Path $dst "xray.exe") -Force
-          Remove-Item $zip, $ext -Recurse -Force -ErrorAction SilentlyContinue
-          Write-Host "Bundled xray.exe ($((Get-Item (Join-Path $dst 'xray.exe')).Length) bytes)"
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/windows/bundle-engines.ps1
+          if (-not (Test-Path 'src-tauri/engines/xray/xray.exe')) { throw 'xray.exe missing after bundle' }
+          if (-not (Test-Path 'src-tauri/engines/openvpn/openvpn.exe')) { throw 'openvpn.exe missing after bundle' }
 
       - name: Build NSIS installer
         run: npm run tauri -- build --target x86_64-pc-windows-msvc --bundles nsis
@@ -335,6 +326,19 @@ jobs:
 
       - run: npm ci
 
+      - name: Bundle Xray + OpenVPN engines (self-contained)
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x scripts/macos/*.sh
+          bash scripts/macos/bundle-engines.sh "${{ matrix.arch }}"
+          test -x src-tauri/engines/xray/xray
+          test -x src-tauri/engines/openvpn/openvpn
+          mkdir -p release-engines
+          tar -czf "release-engines/engine-openvpn-macos-${{ matrix.arch }}.tar.gz" -C src-tauri/engines/openvpn .
+          tar -czf "release-engines/engine-xray-macos-${{ matrix.arch }}.tar.gz" -C src-tauri/engines/xray .
+          ls -la release-engines
+
       - name: Materialize App Store Connect API key (optional path)
         id: api_key
         if: needs.validate.outputs.apple_ready == 'true'
@@ -475,6 +479,7 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
             src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.tar.gz
             src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.tar.gz.sig
+            release-engines/*.tar.gz
           if-no-files-found: error
           retention-days: 7
 
@@ -516,6 +521,20 @@ jobs:
 
       - run: npm ci
 
+      - name: Bundle Xray + OpenVPN engines (self-contained)
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x scripts/linux/*.sh
+          sudo apt-get update
+          sudo apt-get install -y unzip
+          bash scripts/linux/bundle-engines.sh
+          test -x src-tauri/engines/xray/xray
+          test -x src-tauri/engines/openvpn/openvpn
+          mkdir -p release-engines
+          tar -czf release-engines/engine-openvpn-linux-x64.tar.gz -C src-tauri/engines/openvpn .
+          tar -czf release-engines/engine-xray-linux-x64.tar.gz -C src-tauri/engines/xray .
+
       - name: Build signed updater bundle and installers
         run: npm run tauri -- build --target x86_64-unknown-linux-gnu --bundles appimage,deb
 
@@ -526,6 +545,7 @@ jobs:
             src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
             src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage.sig
             src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
+            release-engines/*.tar.gz
           if-no-files-found: error
           retention-days: 7
 

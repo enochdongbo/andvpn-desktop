@@ -1,14 +1,13 @@
 //! Portable engine resolution + optional first-connect download.
 //!
-//! Lookup order (Windows):
-//! 1. Bundled resources (`$RESOURCE/engines/<name>/…`)
-//! 2. App-data sidecars (`$APPDATA/…/engines/<name>/…`)
-//! 3. System PATH / Program Files (fallback)
+//! Lookup order (all platforms):
+//! 1. Bundled resources (`$RESOURCE/engines/<name>/…`) — preferred; release CI
+//!    ships OpenVPN + Xray inside the installer/DMG so users need no system VPN apps
+//! 2. App-data sidecars (`…/engines/<name>/…`) — first-connect download lands here
+//! 3. System PATH / Program Files (fallback only)
 //!
-//! When nothing is found, WireGuard / OpenVPN / Xray can be fetched into
-//! app-data on first connect so users do not need a pre-installed client.
-//! Size impact (approx., amd64): WireGuard MSI ~8–12 MB, OpenVPN ~5 MB,
-//! Xray zip ~15–25 MB. Base NSIS stays lean — engines are not in the setup EXE.
+//! Users are never told to “install OpenVPN / WireGuard first” when AndVPN can
+//! provide the engine. Size impact (approx.): OpenVPN ~2–6 MB, Xray ~15–25 MB.
 
 use parking_lot::RwLock;
 use std::fs;
@@ -50,6 +49,15 @@ const XRAY_ZIP_URL: &str =
 const XRAY_ZIP_URL: &str =
     "https://github.com/XTLS/Xray-core/releases/download/v25.3.6/Xray-linux-64.zip";
 
+/// Relocatable OpenVPN sidecar published with AndVPN Desktop releases (macOS).
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const OPENVPN_SIDECAR_URL: &str = "https://github.com/enochdongbo/andvpn-desktop/releases/latest/download/engine-openvpn-macos-arm64.tar.gz";
+#[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
+const OPENVPN_SIDECAR_URL: &str = "https://github.com/enochdongbo/andvpn-desktop/releases/latest/download/engine-openvpn-macos-x64.tar.gz";
+#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+const OPENVPN_SIDECAR_URL: &str = "https://github.com/enochdongbo/andvpn-desktop/releases/latest/download/engine-openvpn-linux-arm64.tar.gz";
+#[cfg(all(target_os = "linux", not(target_arch = "aarch64")))]
+const OPENVPN_SIDECAR_URL: &str = "https://github.com/enochdongbo/andvpn-desktop/releases/latest/download/engine-openvpn-linux-x64.tar.gz";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EngineKind {
     WireGuard,
@@ -328,7 +336,13 @@ pub fn ensure_openvpn() -> Result<PathBuf, String> {
     }
     #[cfg(not(windows))]
     {
-        Err("openvpn not found. Install openvpn (apt/brew), then retry.".into())
+        download_and_extract_tar_gz_unix(EngineKind::OpenVpn, OPENVPN_SIDECAR_URL, &["openvpn"])?;
+        find_openvpn_exe().ok_or_else(|| {
+            "OpenVPN engine was downloaded but openvpn was not found under app data. \
+             Prefer V2Ray if your profile includes it, or place an `openvpn` binary under \
+             AndVPN’s engines/openvpn folder."
+                .into()
+        })
     }
 }
 
@@ -508,27 +522,89 @@ fn download_and_extract_zip_unix(
     download_file(url, &zip_path)?;
 
     set_install_note("Preparing AndVPN network engine…");
-    let status = Command::new("unzip")
-        .args(["-o", &zip_path.display().to_string(), "-d", &dest_dir.display().to_string()])
+    extract_archive_unix(&zip_path, &dest_dir)?;
+
+    chmod_found_bins(&dest_dir, must_contain)?;
+    let _ = fs::remove_file(&zip_path);
+    set_install_note("AndVPN network engine ready.");
+    let _ = kind;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn download_and_extract_tar_gz_unix(
+    kind: EngineKind,
+    url: &str,
+    must_contain: &[&str],
+) -> Result<(), String> {
+    let root = app_engines_root().ok_or_else(|| {
+        "App data engines folder is not initialized — restart AndVPN and try again.".to_string()
+    })?;
+    let dest_dir = root.join(kind.dir_name());
+    fs::create_dir_all(&dest_dir).map_err(|e| e.to_string())?;
+    let archive = dest_dir.join(format!("{}.tar.gz", kind.dir_name()));
+
+    set_install_note("Downloading AndVPN OpenVPN engine for first use…");
+    download_file(url, &archive).map_err(|e| {
+        format!(
+            "{e} AndVPN could not fetch its OpenVPN engine. Prefer V2Ray if available, \
+             or place an `openvpn` binary under {}.",
+            dest_dir.display()
+        )
+    })?;
+
+    set_install_note("Preparing AndVPN OpenVPN engine…");
+    extract_archive_unix(&archive, &dest_dir)?;
+    chmod_found_bins(&dest_dir, must_contain)?;
+    let _ = fs::remove_file(&archive);
+    set_install_note("AndVPN OpenVPN engine ready.");
+    let _ = kind;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn extract_archive_unix(archive: &Path, dest_dir: &Path) -> Result<(), String> {
+    let status = Command::new("bsdtar")
+        .args([
+            "-xf",
+            &archive.display().to_string(),
+            "-C",
+            &dest_dir.display().to_string(),
+        ])
         .status()
         .or_else(|_| {
-            Command::new("bsdtar")
+            Command::new("tar")
                 .args([
-                    "-xf",
-                    &zip_path.display().to_string(),
+                    "-xzf",
+                    &archive.display().to_string(),
                     "-C",
                     &dest_dir.display().to_string(),
                 ])
                 .status()
         })
-        .map_err(|e| format!("Could not extract Xray zip (need unzip or bsdtar): {e}"))?;
+        .or_else(|_| {
+            // Zip fallback (Xray path historically used unzip).
+            Command::new("unzip")
+                .args([
+                    "-o",
+                    &archive.display().to_string(),
+                    "-d",
+                    &dest_dir.display().to_string(),
+                ])
+                .status()
+        })
+        .map_err(|e| format!("Could not extract engine archive (need bsdtar/tar/unzip): {e}"))?;
     if !status.success() {
         return Err(
             "Could not prepare AndVPN network engine. Check disk space and retry.".into(),
         );
     }
+    Ok(())
+}
 
-    if let Some(bin) = walk_find(&dest_dir, must_contain) {
+#[cfg(not(windows))]
+fn chmod_found_bins(dest_dir: &Path, must_contain: &[&str]) -> Result<(), String> {
+    if let Some(bin) = walk_find(dest_dir, must_contain) {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -537,18 +613,33 @@ fn download_and_extract_zip_unix(
                 .permissions();
             perms.set_mode(perms.mode() | 0o755);
             let _ = fs::set_permissions(&bin, perms);
+            // Also mark sibling libs executable-bit free but readable.
+            if let Some(parent) = bin.parent() {
+                let lib = parent.join("lib");
+                if lib.is_dir() {
+                    if let Ok(entries) = fs::read_dir(&lib) {
+                        for entry in entries.flatten() {
+                            let path = entry.path();
+                            if path.is_file() {
+                                if let Ok(meta) = fs::metadata(&path) {
+                                    let mut p = meta.permissions();
+                                    p.set_mode(p.mode() | 0o755);
+                                    let _ = fs::set_permissions(&path, p);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
+        Ok(())
     } else {
-        return Err(format!(
+        Err(format!(
             "AndVPN engine extract finished but {} was not found under {}.",
             must_contain.join(" / "),
             dest_dir.display()
-        ));
+        ))
     }
-    let _ = fs::remove_file(&zip_path);
-    set_install_note("AndVPN network engine ready.");
-    let _ = kind;
-    Ok(())
 }
 
 fn walk_find(root: &Path, names: &[&str]) -> Option<PathBuf> {

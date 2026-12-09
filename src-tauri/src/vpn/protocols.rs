@@ -134,8 +134,8 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
         ),
         ("macos", "OPENVPN") => (
             BackendReadiness::Ready,
-            "openvpn daemon with one-time administrator approval; detects openvpn binary",
-            "openvpn (Homebrew / system)",
+            "bundled openvpn daemon with one-time administrator approval (osascript); no Homebrew required",
+            "AndVPN OpenVPN engine (bundled / app-data / first-connect download / PATH)",
         ),
         ("macos", "IPSEC") => (
             BackendReadiness::Planned,
@@ -165,8 +165,8 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
         ),
         ("linux", "OPENVPN") => (
             BackendReadiness::Ready,
-            "openvpn daemon via pkexec/root; detects openvpn binary",
-            "openvpn (system)",
+            "bundled openvpn daemon via pkexec/root; no apt install required for end users",
+            "AndVPN OpenVPN engine (bundled / app-data / first-connect download / PATH)",
         ),
         ("linux", "IPSEC") => (
             BackendReadiness::Planned,

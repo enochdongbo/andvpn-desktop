@@ -132,7 +132,7 @@ export default {
     themeLight: "Clair",
     protocols: "Moteurs de protocole",
     protocolsHint:
-      "Installation légère : les moteurs sont recherchés dans le paquet de l’application, les données de l’application, puis le PATH système. Les moteurs WireGuard / OpenVPN / Xray manquants peuvent être téléchargés dans les données de l’application lors de la première connexion (~8–25 Mo chacun).",
+      "Autonome : OpenVPN et Xray sont fournis avec AndVPN (paquet → données → PATH). Aucune installation séparée d’OpenVPN/WireGuard. Les moteurs manquants peuvent encore se télécharger à la première connexion.",
     about: "À propos",
     aboutBody:
       "AndVPN est développé par EKD Digital, une entreprise logicielle guidée par la foi qui crée des technologies éthiques et innovantes au service des entreprises, des communautés et des personnes dans le monde entier.",
@@ -140,7 +140,7 @@ export default {
     websiteOpen: "Visiter le site",
     privileges: "Autorisations",
     privilegesBody:
-      "Sous Windows, une autorisation unique pour l’assistant AndVPN est nécessaire afin de créer un véritable tunnel (la demande est au nom d’AndVPN, pas de WireGuard / OpenVPN / PowerShell). Ensuite, l’assistant se charge de la connexion. Sur macOS, WireGuard / OpenVPN / OpenConnect peuvent demander une approbation administrateur une fois ; sous Linux, l’élévation passe par pkexec. V2Ray utilise un proxy Xray local sur toutes les plateformes.",
+      "Sous Windows, une autorisation unique pour l’assistant AndVPN est nécessaire afin de créer un véritable tunnel (la demande est au nom d’AndVPN, pas de WireGuard / OpenVPN / PowerShell). Ensuite, l’assistant se charge de la connexion. Sur macOS, WireGuard / OpenVPN / OpenConnect peuvent demander une approbation administrateur une fois ; sous Linux, l’élévation passe par pkexec. V2Ray utilise le Xray intégré (sans Homebrew) ; OpenVPN utilise le binaire openvpn intégré.",
     helper: "Assistant AndVPN",
     helperHint:
       "Gère le contrôle du tunnel réseau pour que la connexion n’ouvre ni WireGuard, ni OpenVPN, ni un terminal.",

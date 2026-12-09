@@ -175,6 +175,21 @@ await copyInstaller(
 );
 releaseAssets.push(linuxDebName);
 
+// Optional engine sidecars (first-connect download fallback; DMG/NSIS already embed engines).
+async function copyEngineSidecars(files, label) {
+  for (const file of files) {
+    const name = path.basename(file);
+    if (!/^engine-(openvpn|xray)-.+\.tar\.gz$/i.test(name)) continue;
+    const destination = path.join(outputRoot, name);
+    await copyFile(file, destination);
+    releaseAssets.push(name);
+    console.log(`Included ${label} sidecar ${name}`);
+  }
+}
+await copyEngineSidecars(macosArm64Files, "macOS arm64");
+await copyEngineSidecars(macosX64Files, "macOS x64");
+await copyEngineSidecars(linuxFiles, "Linux x64");
+
 const notes =
   (await changelogNotes()) ||
   `AndVPN Desktop ${version} is available. See the release page for details.`;
@@ -249,13 +264,14 @@ ${
 | Protocol | Windows | macOS | Linux |
 |---|---|---|---|
 | WireGuard | Ready | Ready (wg-quick + admin) | Ready (wg-quick + pkexec) |
-| OpenVPN | Ready | Ready (admin) | Ready (pkexec) |
-| V2Ray / Xray | Ready | Ready (local proxy) | Ready (local proxy) |
+| OpenVPN | Ready (bundled) | Ready (bundled + admin once) | Ready (bundled + pkexec) |
+| V2Ray / Xray | Ready (bundled Xray) | Ready (bundled Xray) | Ready (bundled Xray) |
 | OpenConnect | Ready | Ready (admin) | Ready (pkexec) |
 | IKEv2 / SoftEther | Ready | Planned | Planned |
 
 ## Residual OS limits
 
+- **No separate OpenVPN/Xray install** — engines ship inside the app (and as optional \`engine-*.tar.gz\` sidecars). Prefer **V2Ray** when the profile includes it.
 - WireGuard / OpenVPN / OpenConnect on macOS/Linux need a **one-time admin** approval (or root/pkexec); **V2Ray** does not.
 - IKEv2 and SoftEther remain Windows-ready; macOS/Linux slots are planned.
 - V2Ray sets a best-effort system HTTP proxy; some desktop environments may need manual proxy settings.

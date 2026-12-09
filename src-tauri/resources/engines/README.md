@@ -1,28 +1,22 @@
-# Portable VPN engines (optional)
+# Portable VPN engines
 
-AndVPN keeps the NSIS installer lean. Engines are **not** shipped inside the
-base setup EXE by default. They stay **internal** to AndVPN — users are never
-asked to install or open the WireGuard / OpenVPN GUI apps.
+Release CI populates `src-tauri/engines/{openvpn,xray}/` before packaging so
+installers/DMGs are **self-contained**. Users must **not** install OpenVPN,
+WireGuard GUI, or Xray separately.
+
+Scripts:
+
+- `scripts/windows/bundle-engines.ps1`
+- `scripts/macos/bundle-engines.sh`
+- `scripts/linux/bundle-engines.sh`
 
 ## Lookup order
 
-1. **Bundled here** — drop binaries under `wireguard/`, `openvpn/`, or `xray/`
-   and enable Tauri `bundle.resources` if you want them in the install tree.
-2. **App data** — `%LOCALAPPDATA%\…\AndVPN\engines\<name>\` (or the Tauri app
-   data `engines\` folder). First-connect download lands here.
-3. **System PATH** — last resort only; AndVPN Helper still owns elevation so
-   Windows never shows a WireGuard/OpenVPN-branded UAC.
+1. **Bundled** — `engines/openvpn`, `engines/xray` inside the app resources
+2. **App data** — first-connect sidecar download if a binary was stripped/missing
+3. **System PATH** — last resort only
 
 ## Elevation
 
-Windows needs admin once to create a real TUN. AndVPN shows a **single
-AndVPN-branded** consent (AndVPN Helper). After that, Connect/Disconnect is IPC
-to the helper — no PowerShell windows, no per-protocol product UAC.
-
-## Approximate download sizes (amd64)
-
-| Engine | Typical size | Source |
-|---|---|---|
-| WireGuard tools | ~8–12 MB | Official Windows MSI (msiexec extract into AndVPN app data) |
-| OpenVPN Community | ~5 MB | Official MSI extract (not OpenVPN Connect) |
-| Xray-core | ~15–25 MB | GitHub release zip |
+Windows needs admin once (AndVPN Helper). macOS may prompt once via osascript
+for OpenVPN/WireGuard/OpenConnect. V2Ray/Xray stays user-local (no admin).

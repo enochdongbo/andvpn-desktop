@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.28
+
+- **Self-contained OpenVPN + Xray** — macOS/Windows/Linux release builds bundle OpenVPN and Xray inside the app (no Homebrew/apt “install OpenVPN first”). Unix connect uses `engines::ensure_openvpn()` (bundle → app-data download → PATH).
+- **Mac “openvpn not found” fix** — removed the apt/brew hard-fail that blocked Connect while the protocol chip showed OpenVPN READY.
+- Prefer **V2Ray** when the profile includes it (unchanged); OpenVPN works from the bundled binary when selected.
+- Engine sidecars (`engine-openvpn-*.tar.gz`) published with the release for first-connect fallback.
+- Carries Language/Appearance, update marquee, Mac chrome, Share sheet from 0.1.25–0.1.27.
+
 ## 0.1.27
 
 - **Settings IA** — separate **Language** (en/zh/fr) and **Appearance** (system/dark/light theme); Appearance is no longer a language alias.

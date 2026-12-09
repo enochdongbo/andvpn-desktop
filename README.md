@@ -33,7 +33,7 @@ Signing details for maintainers: [`docs/CODE_SIGNING.md`](docs/CODE_SIGNING.md).
 2. Open the DMG → double-click **Install AndVPN** (until Apple notarization is live — do not open AndVPN.app directly from the disk image).
 3. Install AndVPN places the app in Applications, clears download quarantine there, and launches AndVPN. Tap **Continue anyway** if shown.
 4. If Install AndVPN is blocked once: **Privacy & Security → Open Anyway**, then run Install AndVPN again.
-5. Import your **`.andvpn`** → **Connect**. V2Ray needs no Homebrew tools; WireGuard / OpenVPN / OpenConnect may ask for administrator approval once.
+5. Import your **`.andvpn`** → **Connect**. Defaults to **V2Ray** when the profile includes it (bundled Xray — no Homebrew). **OpenVPN** uses a bundled `openvpn` binary (no separate OpenVPN install). WireGuard / OpenConnect may still need system tools + one admin approval.
 
 ### End-user install (Linux)
 
@@ -48,8 +48,8 @@ CI builds installers on `v*` tags (or `workflow_dispatch` with a matching tag).
 | Protocol | Windows | macOS | Linux |
 |---|---|---|---|
 | **WIREGUARD** | **Ready** | **Ready** (wg-quick + admin) | **Ready** (wg-quick + pkexec) |
-| **OPENVPN** | **Ready** | **Ready** (admin) | **Ready** (pkexec) |
-| **V2RAY** | **Ready** | **Ready** (local proxy) | **Ready** (local proxy) |
+| **OPENVPN** | **Ready** (bundled) | **Ready** (bundled + admin) | **Ready** (bundled + pkexec) |
+| **V2RAY** | **Ready** (bundled Xray) | **Ready** (bundled Xray) | **Ready** (bundled Xray) |
 | **OPENCONNECT** | **Ready** | **Ready** (admin) | **Ready** (pkexec) |
 | **IPSEC / IKEv2** | **Ready** | Planned | Planned |
 | **SOFTETHER** | **Ready** | Planned | Planned |
@@ -88,12 +88,11 @@ transfer command or Xray's StatsService and are shown as unavailable there.
 
 Without an imported config, **Locations** shows a **demo placeholder** list (Singapore / US East / Frankfurt). Real servers, endpoints, and protocol blobs come from your imported `.andvpn` (v1) or API-hydrated v2 manifest. Session start / heartbeat / end hit the live API at `vpn.andgroupco.com`.
 
-## Size strategy (lean installer)
+## Size strategy (self-contained engines)
 
 - Base app = **orchestrator** (Tauri + Vue + Rust session/import/status/traffic).
-- Engines are **not** embedded in the setup by default (keeps the installer small).
-- Resolution: **bundle resources → app-data `engines/` → system PATH**.
-- Optional first-connect download into app data (Xray on all platforms; WireGuard/OpenVPN MSI on Windows).
+- Release CI **bundles OpenVPN + Xray** into the installer/DMG so users never install a separate VPN client.
+- Resolution: **bundle resources → app-data `engines/` → system PATH** (+ first-connect sidecar download if stripped).
 - Release profile uses `lto`, `strip`, `codegen-units=1`, `panic=abort`.
 
 ## Dev
