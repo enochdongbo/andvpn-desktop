@@ -1,6 +1,6 @@
 [package]
 name = "andvpn-desktop"
-version = "0.1.34"
+version = "0.1.35"
 description = "AndVPN cross-platform desktop client"
 authors = ["Enoch Kwateh Dongbo"]
 edition = "2021"

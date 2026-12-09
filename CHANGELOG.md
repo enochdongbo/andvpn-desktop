@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.35
+
+- **Light mode surfaces** — semantic theme tokens drive panels, chrome, insets, sheets, hairlines, and soft accent text so Connect/Profiles/Servers/Settings (protocol/server chips, data usage, bottom nav, subscription footer) use white/soft-gray surfaces with readable dark text instead of leftover navy slabs. Dark mode keeps prior slate look.
+
 ## 0.1.34
 
 - **Mac DMG pack CI (fix)** — skip Finder icon layout entirely under CI (`-nobrowse` mounts are invisible to Finder → −1728; probing Finder left Intel `hdiutil detach` at exit 16). Unique RW volume name, attach/detach retries, restore user-facing `AndVPN` label via `diskutil rename`.
