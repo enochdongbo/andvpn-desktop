@@ -5,12 +5,15 @@ import fr from "../i18n/locales/fr";
 import zh from "../i18n/locales/zh";
 import {
   EMPTY_PROGRESS,
+  compareVersions,
   describeLastCheck,
   formatBytes,
   isNoticeVisible,
+  isRemoteNewer,
   normalizeVersion,
   percentOf,
   reduceDownloadEvent,
+  shouldOfferUpdate,
   summarizeNotes,
 } from "./updateState";
 
@@ -70,6 +73,38 @@ describe("release notes + version formatting", () => {
   it("normalizes leading v", () => {
     expect(normalizeVersion("v0.1.5")).toBe("0.1.5");
     expect(normalizeVersion(" 0.1.5 ")).toBe("0.1.5");
+  });
+});
+
+describe("version comparison for updater", () => {
+  it("treats equal versions (with or without v) as not newer", () => {
+    expect(compareVersions("0.1.21", "0.1.21")).toBe(0);
+    expect(compareVersions("v0.1.21", "0.1.21")).toBe(0);
+    expect(isRemoteNewer("0.1.21", "0.1.21")).toBe(false);
+    expect(isRemoteNewer("v0.1.21", "0.1.21")).toBe(false);
+    expect(shouldOfferUpdate("0.1.21", ["0.1.21"])).toBe(false);
+    expect(shouldOfferUpdate("v0.1.21", ["0.1.21", "0.1.21"])).toBe(false);
+  });
+
+  it("offers only when remote is strictly newer than every installed candidate", () => {
+    expect(isRemoteNewer("0.1.22", "0.1.21")).toBe(true);
+    expect(isRemoteNewer("0.1.21", "0.1.22")).toBe(false);
+    expect(shouldOfferUpdate("0.1.22", ["0.1.21"])).toBe(true);
+    expect(shouldOfferUpdate("0.1.21", ["0.1.20", "0.1.21"])).toBe(false);
+    expect(shouldOfferUpdate("0.1.22", ["0.1.21", "0.1.20"])).toBe(true);
+  });
+
+  it("does not offer when remote is older or unparseable", () => {
+    expect(shouldOfferUpdate("0.1.20", ["0.1.21"])).toBe(false);
+    expect(shouldOfferUpdate("", ["0.1.21"])).toBe(false);
+    expect(shouldOfferUpdate("0.1.22", [])).toBe(false);
+    expect(shouldOfferUpdate("not-a-version", ["0.1.21"])).toBe(false);
+  });
+
+  it("orders prerelease below the matching release", () => {
+    expect(compareVersions("0.1.22-beta", "0.1.22")).toBe(-1);
+    expect(isRemoteNewer("0.1.22", "0.1.22-beta")).toBe(true);
+    expect(shouldOfferUpdate("0.1.22-beta", ["0.1.22"])).toBe(false);
   });
 });
 

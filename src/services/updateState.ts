@@ -131,6 +131,99 @@ export function normalizeVersion(version: string): string {
   return version.trim().replace(/^v/i, "");
 }
 
+export type VersionOrder = -1 | 0 | 1;
+
+interface ParsedVersion {
+  core: number[];
+  /** Empty when there is no prerelease; otherwise hyphen-split identifiers. */
+  prerelease: string[];
+}
+
+/**
+ * Parse a loose semver string (optional leading v, optional +build ignored).
+ * Returns null when the core MAJOR.MINOR.PATCH… part is missing or non-numeric.
+ */
+export function parseVersion(version: string): ParsedVersion | null {
+  const normalized = normalizeVersion(version).split("+", 1)[0] ?? "";
+  if (!normalized) return null;
+  const [corePart, ...preParts] = normalized.split("-");
+  const core = (corePart ?? "").split(".").map((part) => Number(part));
+  if (core.length === 0 || core.some((n) => !Number.isInteger(n) || n < 0)) return null;
+  const prerelease = preParts.length > 0 ? preParts.join("-").split(".").filter(Boolean) : [];
+  return { core, prerelease };
+}
+
+function compareIdentifiers(a: string, b: string): VersionOrder {
+  const aNum = /^\d+$/.test(a) ? Number(a) : null;
+  const bNum = /^\d+$/.test(b) ? Number(b) : null;
+  if (aNum !== null && bNum !== null) {
+    if (aNum < bNum) return -1;
+    if (aNum > bNum) return 1;
+    return 0;
+  }
+  if (aNum !== null) return -1;
+  if (bNum !== null) return 1;
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
+/**
+ * Semver-ish ordering: -1 if `left < right`, 0 if equal, 1 if `left > right`.
+ * Invalid inputs compare as equal to avoid false "update available" prompts.
+ */
+export function compareVersions(left: string, right: string): VersionOrder {
+  const a = parseVersion(left);
+  const b = parseVersion(right);
+  if (!a || !b) return 0;
+
+  const len = Math.max(a.core.length, b.core.length);
+  for (let i = 0; i < len; i++) {
+    const av = a.core[i] ?? 0;
+    const bv = b.core[i] ?? 0;
+    if (av < bv) return -1;
+    if (av > bv) return 1;
+  }
+
+  const aPre = a.prerelease.length > 0;
+  const bPre = b.prerelease.length > 0;
+  if (!aPre && !bPre) return 0;
+  if (!aPre) return 1;
+  if (!bPre) return -1;
+
+  const preLen = Math.max(a.prerelease.length, b.prerelease.length);
+  for (let i = 0; i < preLen; i++) {
+    const ai = a.prerelease[i];
+    const bi = b.prerelease[i];
+    if (ai === undefined) return -1;
+    if (bi === undefined) return 1;
+    const cmp = compareIdentifiers(ai, bi);
+    if (cmp !== 0) return cmp;
+  }
+  return 0;
+}
+
+/**
+ * True only when `remote` is strictly newer than `installed`.
+ * Equal / older / unparseable → false (treat as up to date).
+ */
+export function isRemoteNewer(remote: string, installed: string): boolean {
+  return compareVersions(remote, installed) === 1;
+}
+
+/**
+ * Offer an update only when `remote` is newer than every installed candidate
+ * (UI `APP_VERSION` and/or plugin `currentVersion`). Empty candidates → no offer.
+ */
+export function shouldOfferUpdate(remote: string, installedCandidates: string[]): boolean {
+  const remoteNorm = normalizeVersion(remote);
+  const installed = installedCandidates
+    .map(normalizeVersion)
+    .filter((version) => version.length > 0);
+  if (!remoteNorm || installed.length === 0) return false;
+  return installed.every((candidate) => isRemoteNewer(remoteNorm, candidate));
+}
+
 /** Which i18n key describes the last check (and its params) for Settings. */
 export function describeLastCheck(
   last: LastCheck | null,

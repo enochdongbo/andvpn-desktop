@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.23
+
+- **Updater same-version guard** — after `check()`, compare remote vs installed (`APP_VERSION` + plugin `currentVersion`); equal or older clears “Update available” and does not start Install/download. Fixes Mac loop offering v0.1.21 again when already on v0.1.21.
+- Carries 0.1.22 compact Profiles ping/rename.
+
 ## 0.1.22
 
 - **Compact Profiles** — V2Box-style dense rows (proto strip, host, ping badge, rename/remove) with AndVPN branding.

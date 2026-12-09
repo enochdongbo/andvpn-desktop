@@ -1,9 +1,11 @@
 import { computed, ref } from "vue";
+import { APP_VERSION } from "../version";
 import {
   EMPTY_PROGRESS,
   isNoticeVisible,
   normalizeVersion,
   reduceDownloadEvent,
+  shouldOfferUpdate,
   summarizeNotes,
   type DownloadProgress,
   type LastCheck,
@@ -13,6 +15,8 @@ import {
 /** Minimal slice of `Update` from @tauri-apps/plugin-updater we depend on. */
 interface PendingUpdate {
   version: string;
+  /** Version the plugin believes is installed (may diverge from UI `APP_VERSION`). */
+  currentVersion?: string;
   body?: string;
   download: (onEvent?: (event: never) => void) => Promise<void>;
   install: () => Promise<void>;
@@ -104,20 +108,31 @@ export function useUpdater(options: UpdaterOptions) {
     try {
       const { check } = await import("@tauri-apps/plugin-updater");
       const update = (await check({ timeout: CHECK_TIMEOUT_MS })) as PendingUpdate | null;
-      if (!update) {
+      const markUpToDate = async () => {
         await releasePending();
         version.value = "";
         notes.value = "";
         phase.value = "idle";
         lastCheck.value = { at: Date.now(), result: "upToDate" };
+      };
+      if (!update) {
+        await markUpToDate();
+        return;
+      }
+      const remote = normalizeVersion(update.version);
+      // Belt-and-suspenders: Tauri should already filter equals, but Mac installs have
+      // shown "Update available" for the same build the UI reports. Compare against both
+      // the baked UI version and the plugin's currentVersion; only newer → offer install.
+      if (!shouldOfferUpdate(remote, [APP_VERSION, update.currentVersion ?? ""])) {
+        await markUpToDate();
         return;
       }
       await releasePending();
       pending = update;
-      version.value = normalizeVersion(update.version);
+      version.value = remote;
       notes.value = summarizeNotes(update.body);
       phase.value = "available";
-      lastCheck.value = { at: Date.now(), result: "available", version: version.value };
+      lastCheck.value = { at: Date.now(), result: "available", version: remote };
     } catch (err) {
       lastCheck.value = { at: Date.now(), result: "error" };
       if (manual) {
