@@ -1,9 +1,8 @@
-## AndVPN Desktop 0.1.17
+## AndVPN Desktop 0.1.18
 
 **Production — Windows / macOS / Linux**
 
-- **OpenVPN (Windows):** prefer reachable public TCP `9443` when the probe succeeds; require a post-ready stability window before Connected; abort flapping tunnels with clear failure + **V2Ray** fallback (no Connected black-hole).
-- Localhost TCP-forward / optional SSH assist only when direct OpenVPN TCP is unreachable (still off by default; no hardcoded hosts/keys).
-- Profile remotes + TCP `9443` last-resort when public TCP is closed; never inject nginx `:443`.
-- Live WireGuard, OpenVPN, OpenConnect, and V2Ray tunnels on macOS and Linux.
-- Residual limits: one-time admin on macOS/Linux for WG/OpenVPN/OpenConnect; Gatekeeper until Apple notarization secrets exist; IKEv2/SoftEther remain Windows-ready / planned elsewhere.
+- **Settings hub:** V2Box-inspired tunnel, DNS, routing, and geo panels (prefs persist; reconnect to apply live-session changes).
+- **V2Ray:** merge safe DNS + routing domain strategy / managed rules into Xray on connect when enabled.
+- Still production tunnels on Win/macOS/Linux; residual limits unchanged (admin elevation, Gatekeeper, IKEv2/SoftEther planned on non-Windows).
+- Not yet: OS WFP kill-switch, geo.dat download I/O, subscription HTTP fetch, speed-test runner.

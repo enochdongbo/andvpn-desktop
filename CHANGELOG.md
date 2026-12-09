@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.18
+
+- **V2Box-inspired Settings** — tunnel, DNS, routing, and geo controls in AndVPN chrome (sectioned hub; prefs persist across launches).
+- **V2Ray connect merge** — safe DNS object + routing domain strategy / managed rules prepend into Xray config on connect when enabled (does not strip imported full-JSON routing unless the user opts into AndVPN-managed rules).
+- **Follow-ups (not in this release)** — Windows WFP kill-switch / route enforce, geo.dat download I/O, subscription HTTP fetch wiring, and speed-test probe runner.
+
 ## 0.1.17
 
 - **OpenVPN usable-tunnel gate (Windows)** — do not claim Connected on the first ready marker; require an 8s post-ready stability window. Soft-reset / connection-reset flaps abort with honest failure copy and one-click **V2Ray** fallback (avoids Connected + black-hole `redirect-gateway` routes).
