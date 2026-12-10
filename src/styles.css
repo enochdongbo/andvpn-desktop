@@ -241,17 +241,8 @@ html[data-theme="light"] .app-shell {
 }
 
 html[data-platform="macos"] .view {
-  /* Keep page titles clear of traffic lights under Overlay chrome */
+  /* The drag strip above owns titlebar clearance; keep content aligned. */
   padding-top: 12px;
-}
-
-/* Indent top titles past traffic lights (Overlay titleBarStyle). */
-html[data-platform="macos"] .view > .section-title:first-child,
-html[data-platform="macos"] .profiles-head,
-html[data-platform="macos"] .settings-hub-head,
-html[data-platform="macos"] .settings-sub-head {
-  padding-left: 72px;
-  box-sizing: border-box;
 }
 
 .brand-row {
@@ -280,14 +271,6 @@ html[data-platform="macos"] .settings-sub-head {
   object-fit: contain;
   flex: 0 0 auto;
   pointer-events: none;
-}
-
-html[data-platform="macos"] .brand-row,
-html[data-platform="macos"] .connect-view > .tagline,
-html[data-platform="macos"] .tagline-row {
-  /* Indent Connect chrome past traffic lights (Overlay + trafficLightPosition) */
-  padding-left: 72px;
-  box-sizing: border-box;
 }
 
 .brand-row .quick-actions,
