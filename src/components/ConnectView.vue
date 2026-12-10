@@ -49,6 +49,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const brandLogoSrc = "/andvpn.png";
 
 const label = computed(() => {
   switch (props.status.state) {
@@ -192,7 +193,10 @@ const showStatusChips = computed(
 <template>
   <section class="view connect-view">
     <div class="brand-row" data-tauri-drag-region>
-      <h1 class="brand" data-tauri-drag-region>{{ t("brand") }}</h1>
+      <div class="brand-lockup" data-tauri-drag-region>
+        <img class="brand-mark" :src="brandLogoSrc" alt="" aria-hidden="true" />
+        <h1 class="brand" data-tauri-drag-region>{{ t("brand") }}</h1>
+      </div>
       <div class="quick-actions">
         <button
           type="button"

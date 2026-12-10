@@ -265,6 +265,23 @@ html[data-platform="macos"] .settings-sub-head {
   app-region: drag;
 }
 
+.brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+.brand-mark {
+  display: block;
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  flex: 0 0 auto;
+  pointer-events: none;
+}
+
 html[data-platform="macos"] .brand-row,
 html[data-platform="macos"] .connect-view > .tagline,
 html[data-platform="macos"] .tagline-row {
