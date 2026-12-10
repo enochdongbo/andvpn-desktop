@@ -1,6 +1,11 @@
-## AndVPN Desktop 0.1.36
+## AndVPN Desktop 0.1.37
 
 **Production — Windows / macOS / Linux**
+
+### AndVPN branding
+
+- Updated the transparent AndVPN mark in the desktop header and favicon.
+- Refreshed Windows, macOS, and Linux app icons to use the consistent shield mark without a white logo tile.
 
 ### macOS window drag
 
@@ -10,10 +15,10 @@
 
 ### Install
 
-- **Windows:** `AndVPN_0.1.36_x64-setup.exe`
+- **Windows:** `AndVPN_0.1.37_x64-setup.exe`
 - **macOS:** open the DMG → **Install AndVPN** (not AndVPN.app from the disk image) → `/Applications/AndVPN.app`
   - Then Spotlight: **Cmd+Space** → type `AndVPN`
-- **Linux:** `AndVPN_0.1.36_x64.deb` or AppImage
+- **Linux:** `AndVPN_0.1.37_x64.deb` or AppImage
 
 ### Maintainers
 

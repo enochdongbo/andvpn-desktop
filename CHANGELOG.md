@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.37
+
+- **Branding refresh** — use the supplied transparent AndVPN mark in the app header and favicon, and refresh the Windows, macOS, and Linux app/document icons to remove the mismatched white logo background.
+
 ## 0.1.36
 
 - **macOS window drag** — Overlay titlebar no longer leaves an empty non-draggable top padding. Adds a real drag strip + `data-tauri-drag-region` on Connect/Profiles/Servers/Settings chrome, and `core:window:allow-start-dragging`. Header buttons/inputs stay `no-drag` / without the attribute so they remain clickable. Light-mode tokens from 0.1.35 unchanged.
