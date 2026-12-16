@@ -1,10 +1,10 @@
 # Changelog
 
-## 0.1.38
+## 0.1.39
 
-- **Config file open/import reliability** — `.andvpn` files now open directly and are prioritized as the native application format.
-- **Fallback format confirmation** — `.conf`, `.ovpn`, `.json`, and `.txt` imports now ask for an explicit format choice, preventing ambiguous config blobs from being imported as the wrong protocol.
-- **macOS and drag/drop support** — Finder open events and Tauri drag/drop events feed the same importer, with startup queuing and visible read errors.
+- **Desktop config import fix** — native `.andvpn` files open and import directly, while fallback `.conf`, `.ovpn`, `.json`, and `.txt` files require an explicit format choice.
+- **Mac/Windows open-event hardening** — launch file paths and macOS Opened URLs feed the same importer, with startup queuing and visible read errors.
+- **Cross-platform build fix** — replaced the Windows Rust iterator mismatch in launch-file argument parsing and retained focused parser tests.
 
 ## 0.1.36
 

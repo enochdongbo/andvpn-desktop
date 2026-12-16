@@ -14,10 +14,14 @@ const IMPORT_EXTENSIONS: &[&str] = &["andvpn", "conf", "ovpn", "json", "txt"];
 
 /// First CLI argument (after argv[0]) that looks like an importable file.
 pub fn launch_file_arg(argv: &[String]) -> Option<String> {
-    argv.iter()
-        .skip(1)
-        .filter_map(normalize_import_path)
-        .find(|path| is_supported_import_path(path))
+    for argument in argv.iter().skip(1) {
+        if let Some(path) = normalize_import_path(argument) {
+            if is_supported_import_path(&path) {
+                return Some(path);
+            }
+        }
+    }
+    None
 }
 
 pub fn normalize_import_path(value: &str) -> Option<String> {

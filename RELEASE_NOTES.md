@@ -1,4 +1,4 @@
-## AndVPN Desktop 0.1.38
+## AndVPN Desktop 0.1.39
 
 **Production — Windows / macOS / Linux**
 
@@ -15,10 +15,10 @@
 
 ### Install
 
-- **Windows:** `AndVPN_0.1.38_x64-setup.exe`
+- **Windows:** `AndVPN_0.1.39_x64-setup.exe`
 - **macOS:** open the DMG → **Install AndVPN** (not AndVPN.app from the disk image) → `/Applications/AndVPN.app`
   - Then Spotlight: **Cmd+Space** → type `AndVPN`
-- **Linux:** `AndVPN_0.1.38_x64.deb` or AppImage
+- **Linux:** `AndVPN_0.1.39_x64.deb` or AppImage
 
 ### Maintainers
 
