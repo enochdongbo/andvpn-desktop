@@ -197,6 +197,7 @@ export async function pingTarget(req: PingRequest): Promise<PingResult> {
 export async function importConfig(
   raw: string,
   fileName?: string,
+  formatHint?: string,
 ): Promise<{ ok: boolean; message: string; config?: AndVpnConfig | null }> {
   if (!isTauri()) {
     try {
@@ -221,13 +222,19 @@ export async function importConfig(
       };
     }
   }
-  return invoke("vpn_import_config", { request: { raw, name: fileName ?? null } });
+  return invoke("vpn_import_config", {
+    request: { raw, name: fileName ?? null, formatHint: formatHint ?? null },
+  });
 }
 
 /** File this process was launched with (double-clicked `.andvpn`), if any. */
 export async function getLaunchFile(): Promise<OpenFilePayload | null> {
   if (!isTauri()) return null;
   return invoke<OpenFilePayload | null>("vpn_launch_file");
+}
+
+export async function readImportPath(path: string): Promise<OpenFilePayload> {
+    return invoke<OpenFilePayload>("vpn_read_import_path", { path });
 }
 
 /** Files forwarded by a second launch (single-instance). Returns unlisten. */
@@ -237,6 +244,14 @@ export async function onOpenFile(
   if (!isTauri()) return () => {};
   const { listen } = await import("@tauri-apps/api/event");
   return listen<OpenFilePayload>("andvpn://open-file", (ev) => handler(ev.payload));
+}
+
+export async function onOpenFileError(
+    handler: (message: string) => void,
+): Promise<() => void> {
+    if (!isTauri()) return () => {};
+    const { listen } = await import("@tauri-apps/api/event");
+    return listen<string>("andvpn://open-file-error", (ev) => handler(ev.payload));
 }
 
 /** Open a URL in the system browser. */

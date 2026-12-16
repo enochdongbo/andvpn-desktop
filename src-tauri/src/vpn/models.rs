@@ -183,6 +183,8 @@ pub struct ImportRequest {
     /// Original file name (without path); names bare `.conf` / `.ovpn` profiles.
     #[serde(default)]
     pub name: Option<String>,
+    #[serde(default)]
+    pub format_hint: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

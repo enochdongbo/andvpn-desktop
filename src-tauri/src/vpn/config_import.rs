@@ -40,9 +40,47 @@ pub struct ParsedImport {
 /// Full import path used by `vpn_import_config`: raw WG/OVPN wrap, v1 JSON,
 /// or v2 manifest + HTTPS hydrate.
 pub fn parse_and_resolve(raw: &str) -> Result<ParsedImport, ImportError> {
+    parse_and_resolve_with_hint(raw, None)
+}
+
+pub fn parse_and_resolve_with_hint(raw: &str, format_hint: Option<&str>) -> Result<ParsedImport, ImportError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Err(ImportError::Empty);
+    }
+
+    if let Some(hint) = format_hint.map(|value| value.to_ascii_lowercase()) {
+        return match hint.as_str() {
+            "wireguard" => {
+                if !looks_like_wireguard(trimmed) || trimmed.starts_with('{') {
+                    return Err(ImportError::Message("This file is not a WireGuard configuration.".into()));
+                }
+                Ok(ParsedImport {
+                    config: wrap_wireguard_conf(trimmed),
+                    source: "wireguard-conf".into(),
+                })
+            }
+            "openvpn" => {
+                if !looks_like_openvpn(trimmed) || trimmed.starts_with('{') {
+                    return Err(ImportError::Message("This file is not an OpenVPN profile.".into()));
+                }
+                Ok(ParsedImport {
+                    config: wrap_openvpn_conf(trimmed),
+                    source: "openvpn-conf".into(),
+                })
+            }
+            "andvpn" => match parse_json_local(trimmed)? {
+                ImportOutcome::Config(cfg) => Ok(ParsedImport {
+                    config: cfg,
+                    source: "andvpn-v1".into(),
+                }),
+                ImportOutcome::Manifest(manifest) => Ok(ParsedImport {
+                    config: resolve_manifest(&manifest)?,
+                    source: "andvpn-manifest-v2".into(),
+                }),
+            },
+            _ => Err(ImportError::Message("Unsupported import format selection.".into())),
+        };
     }
 
     if looks_like_wireguard(trimmed) && !trimmed.starts_with('{') {
@@ -360,6 +398,28 @@ mod tests {
         let parsed = parse_and_resolve(raw).unwrap();
         assert_eq!(parsed.source, "wireguard-conf");
         assert_eq!(parsed.config.active_protocol, "WIREGUARD");
+    }
+
+    #[test]
+    fn format_hint_forces_selected_wireguard_type() {
+        let raw = "[Interface]\nPrivateKey=abc\n[Peer]\nPublicKey=def\nEndpoint=1.2.3.4:51820\n";
+        let parsed = parse_and_resolve_with_hint(raw, Some("wireguard")).unwrap();
+        assert_eq!(parsed.source, "wireguard-conf");
+        assert_eq!(parsed.config.active_protocol, "WIREGUARD");
+
+        let error = parse_and_resolve_with_hint("client\nremote vpn.example.com 443", Some("wireguard"));
+        assert!(error.is_err());
+    }
+
+    #[test]
+    fn format_hint_forces_selected_openvpn_type() {
+        let raw = "client\nremote vpn.example.com 443\n";
+        let parsed = parse_and_resolve_with_hint(raw, Some("openvpn")).unwrap();
+        assert_eq!(parsed.source, "openvpn-conf");
+        assert_eq!(parsed.config.active_protocol, "OPENVPN");
+
+        let error = parse_and_resolve_with_hint("plain text", Some("openvpn"));
+        assert!(error.is_err());
     }
 
     #[test]

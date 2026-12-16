@@ -1,24 +1,24 @@
-## AndVPN Desktop 0.1.37
+## AndVPN Desktop 0.1.38
 
 **Production — Windows / macOS / Linux**
 
-### AndVPN branding
+### Configuration file importing
 
-- Updated the transparent AndVPN mark in the desktop header and favicon.
-- Refreshed Windows, macOS, and Linux app icons to use the consistent shield mark without a white logo tile.
+- Native `.andvpn` files open and import directly as the preferred profile format.
+- `.conf`, `.ovpn`, `.json`, and `.txt` files show an explicit format choice before import: AndVPN, WireGuard, or OpenVPN where applicable.
+- Double-click/Open-with, Finder/Explorer launch, and drag/drop now use the same importer and surface file-read errors clearly.
 
-### macOS window drag
+### macOS file opening
 
-- Overlay titlebar windows can be moved again by dragging the top chrome / Connect header (AndVPN) and other tab headers.
-- Header buttons (pin, QR, add, Settings back, Profiles tools) stay clickable — not drag targets.
-- Light-mode surface tokens from 0.1.35 are unchanged.
+- Added macOS document association coverage for `.andvpn`, `.conf`, `.ovpn`, `.json`, and `.txt`.
+- Opened files are queued until the desktop UI is ready, preventing startup-time imports from disappearing.
 
 ### Install
 
-- **Windows:** `AndVPN_0.1.37_x64-setup.exe`
+- **Windows:** `AndVPN_0.1.38_x64-setup.exe`
 - **macOS:** open the DMG → **Install AndVPN** (not AndVPN.app from the disk image) → `/Applications/AndVPN.app`
   - Then Spotlight: **Cmd+Space** → type `AndVPN`
-- **Linux:** `AndVPN_0.1.37_x64.deb` or AppImage
+- **Linux:** `AndVPN_0.1.38_x64.deb` or AppImage
 
 ### Maintainers
 

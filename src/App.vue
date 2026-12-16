@@ -12,6 +12,7 @@ import QrScanner from "./components/QrScanner.vue";
 import ServersView from "./components/ServersView.vue";
 import SettingsView from "./components/SettingsView.vue";
 import InstallPermissionSheet from "./components/InstallPermissionSheet.vue";
+import ImportFormatSheet from "./components/ImportFormatSheet.vue";
 import UpdateMarquee from "./components/UpdateMarquee.vue";
 import UpdateNotice from "./components/UpdateNotice.vue";
 import { isManifestV2, parseAndVpnJson, protocolConfigBlob } from "./services/configParse";
@@ -28,6 +29,7 @@ import {
   profileProbeTarget,
 } from "./services/profiles";
 import type { PingUi } from "./components/ProfilesView.vue";
+import { fallbackImportChoices, nativeAndVpnFile, type ImportFormatChoice } from "./services/importPolicy";
 import { useUpdater } from "./services/updater";
 import * as vpnApi from "./services/vpnApi";
 import type {
@@ -78,6 +80,9 @@ let statusPollInFlight = false;
 let connectSeq = 0;
 let stopStartupCheck: (() => void) | undefined;
 let unlistenOpenFile: (() => void) | undefined;
+let unlistenOpenFileError: (() => void) | undefined;
+let unlistenDragDrop: (() => void) | undefined;
+const fallbackImport = ref<{ raw: string; fileName: string; choices: ImportFormatChoice[] } | null>(null);
 
 const busy = computed(
   () => status.value.state === "connecting" || status.value.state === "disconnecting",
@@ -200,9 +205,20 @@ async function refreshProfiles(forceSync = false) {
 }
 
 async function onImportText(raw: string, fileName?: string) {
+  if (fileName && !nativeAndVpnFile(fileName)) {
+    const choices = fallbackImportChoices(fileName);
+    if (choices.length > 0) {
+      fallbackImport.value = { raw, fileName, choices };
+      return;
+    }
+  }
+  await onImportTextConfirmed(raw, fileName);
+}
+
+async function onImportTextConfirmed(raw: string, fileName?: string, formatHint?: string) {
   importError.value = null;
   try {
-    const result = await vpnApi.importConfig(raw, fileName);
+    const result = await vpnApi.importConfig(raw, fileName, formatHint);
     if (!result.ok) {
       importError.value = result.message;
       return;
@@ -217,6 +233,13 @@ async function onImportText(raw: string, fileName?: string) {
 function openAddSheet() {
   importError.value = null;
   sheet.value = "add";
+}
+
+async function confirmFallbackImport(format: string) {
+  const pending = fallbackImport.value;
+  fallbackImport.value = null;
+  if (!pending) return;
+  await onImportTextConfirmed(pending.raw, pending.fileName, format);
 }
 
 function openQrSheet() {
@@ -583,6 +606,28 @@ onMounted(async () => {
   // Auto marquee discovery (launch + periodic + resume). Settings still has manual Check.
   stopStartupCheck = up.scheduleBackgroundChecks();
   unlistenOpenFile = await vpnApi.onOpenFile((file) => void onOpenedFile(file));
+  unlistenOpenFileError = await vpnApi.onOpenFileError((message) => {
+    importError.value = message;
+    tab.value = "profiles";
+  });
+  if (isTauri()) {
+    const { getCurrentWebview } = await import("@tauri-apps/api/webview");
+    unlistenDragDrop = await getCurrentWebview().onDragDropEvent((event) => {
+      if (event.payload.type !== "drop") return;
+      const paths = event.payload.paths ?? [];
+      if (paths.length !== 1) {
+        importError.value = paths.length === 0
+          ? "No file was dropped."
+          : "Drop one VPN configuration file at a time.";
+        tab.value = "profiles";
+        return;
+      }
+      void vpnApi.readImportPath(paths[0]).then(onOpenedFile).catch((err) => {
+        importError.value = err instanceof Error ? err.message : String(err);
+        tab.value = "profiles";
+      });
+    });
+  }
   await refreshProfiles(true);
   await migrateLegacyConfig();
   await refresh();
@@ -615,6 +660,8 @@ onUnmounted(() => {
   stopStartupCheck?.();
   if (tick) window.clearInterval(tick);
   unlistenOpenFile?.();
+  unlistenOpenFileError?.();
+  unlistenDragDrop?.();
 });
 </script>
 
@@ -755,6 +802,14 @@ onUnmounted(() => {
       @import-text="onQuickImport"
       @scan-qr="openQrSheet"
     />
+    <ImportFormatSheet
+      :open="fallbackImport !== null"
+      :file-name="fallbackImport?.fileName ?? ''"
+      :choices="fallbackImport?.choices ?? []"
+      @confirm="confirmFallbackImport"
+      @cancel="fallbackImport = null"
+    />
+
     <QrScanner
       v-if="sheet === 'qr'"
       @result="(text: string) => onQuickImport(text, 'qr-code')"

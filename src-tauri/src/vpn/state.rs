@@ -408,7 +408,8 @@ impl VpnManager {
     }
 
     pub fn import_config(&self, req: ImportRequest) -> ImportResult {
-        match parse_and_resolve(&req.raw) {
+        let format_hint = req.format_hint.as_deref();
+        match super::config_import::parse_and_resolve_with_hint(&req.raw, format_hint) {
             Ok(mut parsed) => {
                 name_bare_profile(&mut parsed.config, req.name.as_deref());
                 let saved = self.add_profile(parsed.config.clone());

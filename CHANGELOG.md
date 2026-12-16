@@ -1,8 +1,10 @@
 # Changelog
 
-## 0.1.37
+## 0.1.38
 
-- **Branding refresh** — use the supplied transparent AndVPN mark in the app header and favicon, and refresh the Windows, macOS, and Linux app/document icons to remove the mismatched white logo background.
+- **Config file open/import reliability** — `.andvpn` files now open directly and are prioritized as the native application format.
+- **Fallback format confirmation** — `.conf`, `.ovpn`, `.json`, and `.txt` imports now ask for an explicit format choice, preventing ambiguous config blobs from being imported as the wrong protocol.
+- **macOS and drag/drop support** — Finder open events and Tauri drag/drop events feed the same importer, with startup queuing and visible read errors.
 
 ## 0.1.36
 

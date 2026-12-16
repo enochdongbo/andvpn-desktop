@@ -31,6 +31,10 @@
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>andvpn</string>
+				<string>conf</string>
+				<string>ovpn</string>
+				<string>json</string>
+				<string>txt</string>
 			</array>
 		</dict>
 	</array>
@@ -53,6 +57,10 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>andvpn</string>
+					<string>conf</string>
+					<string>ovpn</string>
+					<string>json</string>
+					<string>txt</string>
 				</array>
 				<key>public.mime-type</key>
 				<array>

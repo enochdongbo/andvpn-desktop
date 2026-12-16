@@ -18,6 +18,7 @@ pub use vpn::helper::try_run_as_helper;
 
 /// Event the UI listens to for files opened via a (second) launch.
 const OPEN_FILE_EVENT: &str = "andvpn://open-file";
+const OPEN_FILE_ERROR_EVENT: &str = "andvpn://open-file-error";
 
 #[tauri::command]
 async fn vpn_status(state: tauri::State<'_, VpnManager>) -> Result<VpnStatusSnapshotDto, String> {
@@ -130,12 +131,24 @@ async fn vpn_ping(request: PingRequest) -> Result<PingResult, String> {
 #[tauri::command]
 async fn vpn_launch_file() -> Result<Option<OpenFilePayload>, String> {
     tauri::async_runtime::spawn_blocking(|| {
+        if let Some(payload) = launch::take_pending_open_file() {
+            return Ok(Some(payload));
+        }
         let argv: Vec<String> = std::env::args().collect();
-        let path = launch::launch_file_arg(&argv)?;
-        launch::read_import_file(&path).ok()
+        let Some(path) = launch::launch_file_arg(&argv) else {
+            return Ok(None);
+        };
+        launch::read_import_file(&path).map(Some)
     })
     .await
-    .map_err(|e| format!("launch file task failed: {e}"))
+    .map_err(|e| format!("launch file task failed: {e}"))?
+}
+
+#[tauri::command]
+async fn vpn_read_import_path(path: String) -> Result<OpenFilePayload, String> {
+    tauri::async_runtime::spawn_blocking(move || launch::read_import_file(&path))
+        .await
+        .map_err(|e| format!("import file task failed: {e}"))?
 }
 
 #[derive(serde::Serialize)]
@@ -235,8 +248,13 @@ pub fn run() {
             }
             focus_main_window(app);
             if let Some(path) = launch::launch_file_arg(&argv) {
-                if let Ok(payload) = launch::read_import_file(&path) {
-                    let _ = app.emit(OPEN_FILE_EVENT, payload);
+                match launch::read_import_file(&path) {
+                    Ok(payload) => {
+                        let _ = app.emit(OPEN_FILE_EVENT, payload);
+                    }
+                    Err(err) => {
+                        let _ = app.emit(OPEN_FILE_ERROR_EVENT, err);
+                    }
                 }
             }
         }))
@@ -281,6 +299,7 @@ pub fn run() {
             vpn_profile_rename,
             vpn_ping,
             vpn_launch_file,
+            vpn_read_import_path,
             vpn_helper_status,
             vpn_helper_install,
             install_permission_prepare,
@@ -289,6 +308,28 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building AndVPN desktop")
         .run(|app, event| match event {
+            #[cfg(target_os = "macos")]
+            RunEvent::Opened { urls } => {
+                for url in urls {
+                    if let Ok(path) = url.to_file_path() {
+                        if let Some(path) = launch::normalize_import_path(path.to_string_lossy().as_ref()) {
+                            if launch::is_supported_import_path(&path) {
+                                match launch::read_import_file(&path) {
+                                    Ok(payload) => {
+                                        launch::queue_open_file(payload.clone());
+                                        focus_main_window(app);
+                                        let _ = app.emit(OPEN_FILE_EVENT, payload);
+                                    }
+                                    Err(err) => {
+                                        focus_main_window(app);
+                                        let _ = app.emit(OPEN_FILE_ERROR_EVENT, err);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             // Quit / window close: tear down AndVPN Desktop tunnels (never the
             // Desktop\AndVPN SSH+OpenVPN strip).
             RunEvent::ExitRequested { .. } | RunEvent::Exit => {

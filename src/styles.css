@@ -2309,6 +2309,32 @@ html[data-theme="light"] .icon-btn svg {
   line-height: 1.45;
 }
 
+.import-format-options {
+  display: grid;
+  gap: 8px;
+}
+
+.import-format-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--andvpn-line);
+  border-radius: 10px;
+  background: var(--andvpn-surface-raised);
+  cursor: pointer;
+}
+
+.import-format-option:has(input:checked) {
+  border-color: var(--andvpn-accent);
+  background: color-mix(in srgb, var(--andvpn-accent) 10%, var(--andvpn-surface-raised));
+}
+
+.import-format-option input {
+  accent-color: var(--andvpn-accent);
+}
+
 .confirm-actions {
   display: flex;
   justify-content: flex-end;
