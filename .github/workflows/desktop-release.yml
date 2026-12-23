@@ -418,6 +418,9 @@ jobs:
             "$mp/AndVPN.app/Contents/Info.plist" | grep -q AndVPNDocIcon
           /usr/libexec/PlistBuddy -c 'Print :UTExportedTypeDeclarations:0:UTTypeIdentifier' \
             "$mp/AndVPN.app/Contents/Info.plist" | grep -q com.ekddigital.andvpn.config
+          # AndVPN owns .andvpn and nothing else (other apps keep their files).
+          test "$(plutil -extract CFBundleDocumentTypes.0.CFBundleTypeExtensions json -o - \
+            "$mp/AndVPN.app/Contents/Info.plist")" = '["andvpn"]'
           /usr/libexec/PlistBuddy -c 'Print :CFBundleName' \
             "$mp/AndVPN.app/Contents/Info.plist" | grep -q AndVPN
           hdiutil detach "$mp" -quiet
