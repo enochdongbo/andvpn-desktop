@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Real version in reports** — the app always told the server it was 0.1.7; it now sends its actual version and system.
+- **Data totals** — each heartbeat carries bytes received and sent, so the session monitor can show them.
+- **Sessions recover after sleep** — if the site closed a quiet session while the tunnel is still up, the app opens a new one; if the site ended it on purpose, the app stops reporting.
+- **OpenVPN tells the truth (Mac, Linux)** — it is "connected" only when OpenVPN says it is ready. After 45 seconds without that, the app stops it and explains, where it used to show Connected.
+- **WireGuard on Mac** — the release bundles `bash` 5 and `wireguard-go`, without which `wg-quick` could not start.
+- **Honest labels** — OpenConnect, IKEv2 and SoftEther show Planned until the server can serve them.
+
 ## 0.1.39
 
 - **Desktop config import fix** — native `.andvpn` files open and import directly, while fallback `.conf`, `.ovpn`, `.json`, and `.txt` files require an explicit format choice.

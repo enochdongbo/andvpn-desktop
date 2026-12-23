@@ -66,11 +66,21 @@ impl SessionClient {
             .ok_or(SessionError::MissingToken)
     }
 
-    pub fn heartbeat(&self, session_token: &str) -> Result<(), SessionError> {
-        self.post_json(
-            "/api/vpn/session/heartbeat",
-            &json!({ "sessionToken": session_token }),
-        )
+    /// `bytes` is (received, sent) since this connection started.
+    pub fn heartbeat(
+        &self,
+        session_token: &str,
+        bytes: Option<(u64, u64)>,
+    ) -> Result<HeartbeatOutcome, SessionError> {
+        let url = format!("{BASE_URL}/api/vpn/session/heartbeat");
+        let response = self
+            .http
+            .post(&url)
+            .json(&heartbeat_payload(session_token, bytes))
+            .send()?;
+        let status = response.status().as_u16();
+        let body = response.text().unwrap_or_default();
+        Ok(heartbeat_outcome(status, &body))
     }
 
     pub fn end(&self, session_token: &str, device_id: &str) -> Result<(), SessionError> {
@@ -91,9 +101,73 @@ impl SessionClient {
     }
 }
 
+/// What the site said about a heartbeat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeartbeatOutcome {
+    Ok,
+    /// The session closed because it went quiet (for example the computer
+    /// slept). The tunnel may still be up, so open a new session.
+    Restart,
+    /// The site closed the session on purpose. Stop reporting it.
+    Ended,
+    /// Server or network trouble. Try again at the next beat.
+    Retry,
+}
+
+fn heartbeat_payload(session_token: &str, bytes: Option<(u64, u64)>) -> serde_json::Value {
+    match bytes {
+        Some((received, sent)) => json!({
+            "sessionToken": session_token,
+            "bytesReceived": received,
+            "bytesSent": sent
+        }),
+        None => json!({ "sessionToken": session_token }),
+    }
+}
+
+fn heartbeat_outcome(status: u16, body: &str) -> HeartbeatOutcome {
+    if (200..300).contains(&status) {
+        return HeartbeatOutcome::Ok;
+    }
+    if status != 400 {
+        return HeartbeatOutcome::Retry;
+    }
+    let restart = serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v.get("restart").and_then(|r| r.as_bool()));
+    match restart {
+        Some(true) => HeartbeatOutcome::Restart,
+        Some(false) => HeartbeatOutcome::Ended,
+        // Sites from before this field: keep the old behaviour.
+        None => HeartbeatOutcome::Retry,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn heartbeat_reports_data_when_known() {
+        let p = heartbeat_payload("t", Some((786, 193)));
+        assert_eq!(p["bytesReceived"], 786);
+        assert_eq!(p["bytesSent"], 193);
+        assert!(heartbeat_payload("t", None).get("bytesSent").is_none());
+    }
+
+    #[test]
+    fn heartbeat_follows_the_sites_answer() {
+        assert_eq!(heartbeat_outcome(200, "{}"), HeartbeatOutcome::Ok);
+        assert_eq!(heartbeat_outcome(400, r#"{"restart":true}"#), HeartbeatOutcome::Restart);
+        assert_eq!(heartbeat_outcome(400, r#"{"restart":false}"#), HeartbeatOutcome::Ended);
+        assert_eq!(heartbeat_outcome(400, r#"{"error":"x"}"#), HeartbeatOutcome::Retry);
+        assert_eq!(heartbeat_outcome(502, "<html>"), HeartbeatOutcome::Retry);
+    }
+
+    #[test]
+    fn user_agent_carries_the_real_version() {
+        assert!(USER_AGENT.starts_with(&format!("AndVPN-Desktop/{}", env!("CARGO_PKG_VERSION"))));
+    }
 
     #[test]
     fn api_error_does_not_expose_response_body() {

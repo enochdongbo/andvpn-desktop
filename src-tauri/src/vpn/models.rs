@@ -6,7 +6,19 @@ use serde::{Deserialize, Serialize};
 use super::protocols::ProtocolCapability;
 
 pub const BASE_URL: &str = "https://vpn.andgroupco.com";
-pub const USER_AGENT: &str = "AndVPN-Desktop/0.1.7";
+/// Sent with every request. The version comes from Cargo.toml: it used to be
+/// typed here by hand and stayed at 0.1.7 through 32 releases.
+#[cfg(target_os = "macos")]
+pub const USER_AGENT: &str =
+    concat!("AndVPN-Desktop/", env!("CARGO_PKG_VERSION"), " (macOS)");
+#[cfg(target_os = "windows")]
+pub const USER_AGENT: &str =
+    concat!("AndVPN-Desktop/", env!("CARGO_PKG_VERSION"), " (Windows)");
+#[cfg(target_os = "linux")]
+pub const USER_AGENT: &str =
+    concat!("AndVPN-Desktop/", env!("CARGO_PKG_VERSION"), " (Linux)");
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+pub const USER_AGENT: &str = concat!("AndVPN-Desktop/", env!("CARGO_PKG_VERSION"));
 pub const CONFIG_VERSION: i32 = 1;
 pub const MANIFEST_VERSION: i32 = 2;
 

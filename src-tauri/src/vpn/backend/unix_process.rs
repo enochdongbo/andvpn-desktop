@@ -358,14 +358,12 @@ impl VpnBackend for UnixOpenVpnBackend {
                 ))
             })?;
 
-        // Wait for readiness; also accept PUSH_REPLY when mute hid the classic marker.
         let deadline = Instant::now() + Duration::from_secs(45);
         while Instant::now() < deadline {
             let log = fs::read_to_string(&log_path).unwrap_or_default();
             let lower = log.to_ascii_lowercase();
-            let ready = lower.contains("initialization sequence completed")
-                || (lower.contains("push_reply")
-                    && (lower.contains("route") || lower.contains("tun/tap device")));
+            // Only this line means traffic can flow.
+            let ready = lower.contains("initialization sequence completed");
             if ready {
                 let tun = parse_openvpn_tun_name(&log)
                     .unwrap_or_else(|| format!("andvpn-ovpn-{id}"));
@@ -395,22 +393,13 @@ impl VpnBackend for UnixOpenVpnBackend {
             thread::sleep(Duration::from_millis(250));
         }
 
-        // Process still running — expose session with best-effort utun name for traffic.
+        // Still not up. Saying "connected" here showed a working VPN while
+        // traffic was going out unprotected. Stop it and say so.
         let log = fs::read_to_string(&log_path).unwrap_or_default();
-        let tun = parse_openvpn_tun_name(&log).unwrap_or_else(|| format!("andvpn-ovpn-{id}"));
-        Ok(TunnelSession {
-            protocol: "OPENVPN".into(),
-            tunnel_name: Some(tun),
-            config_path: Some(config_path.display().to_string()),
-            log_path: Some(log_path.display().to_string()),
-            process_id: Some(pid),
-            xray_stats_api: None,
-            message: format!(
-                "OpenVPN process started (pid {pid}); watch {} for readiness.",
-                log_path.display()
-            ),
-            live: true,
-        })
+        let _ = run_privileged_shell(&format!("kill -TERM {pid} 2>/dev/null || true"));
+        persist_openvpn_failure(&log_path, &config_path);
+        let _ = fs::remove_file(&config_path);
+        Err(BackendError::message(summarize_openvpn_timeout(&log)))
     }
 
     fn disconnect(&self, session: &TunnelSession) -> Result<(), BackendError> {
@@ -465,6 +454,16 @@ fn parse_openvpn_tun_name(log: &str) -> Option<String> {
         }
     }
     None
+}
+
+fn summarize_openvpn_timeout(log: &str) -> String {
+    let lower = log.to_ascii_lowercase();
+    if lower.contains("tls: initial packet from") {
+        "OpenVPN reached the server but could not finish signing in. Try again, or use V2Ray."
+            .into()
+    } else {
+        "OpenVPN got no answer from the server. This network may block it; use V2Ray.".into()
+    }
 }
 
 fn summarize_openvpn_failure(log: &str) -> String {

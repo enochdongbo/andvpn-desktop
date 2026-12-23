@@ -12,7 +12,7 @@ use super::models::{
 };
 use super::profiles::ProfileStore;
 use super::protocols::{all_capabilities, current_os};
-use super::session::SessionClient;
+use super::session::{HeartbeatOutcome, SessionClient};
 use super::traffic::{
     load_daily_totals, local_date_key, read_traffic, save_daily_totals, DailyTrafficTotals,
     TrafficTracker,
@@ -156,7 +156,19 @@ fn stop_heartbeat(flag: &Option<Arc<AtomicBool>>) {
     stop_flag(flag);
 }
 
-fn spawn_heartbeat(session_token: String, interval_secs: u64) -> Arc<AtomicBool> {
+/// What a heartbeat needs to open a new session for the same connection.
+struct HeartbeatIdentity {
+    device_id: String,
+    protocol: String,
+    device_token: Option<String>,
+}
+
+fn spawn_heartbeat(
+    manager: Arc<Mutex<ManagerInner>>,
+    mut session_token: String,
+    identity: HeartbeatIdentity,
+    interval_secs: u64,
+) -> Arc<AtomicBool> {
     let stop = Arc::new(AtomicBool::new(false));
     let stop_flag = Arc::clone(&stop);
     let interval = interval_secs.max(15);
@@ -170,8 +182,34 @@ fn spawn_heartbeat(session_token: String, interval_secs: u64) -> Arc<AtomicBool>
         if stop_flag.load(Ordering::SeqCst) {
             return;
         }
-        if let Ok(client) = SessionClient::new() {
-            let _ = client.heartbeat(&session_token);
+        let bytes = {
+            let guard = manager.lock();
+            guard.status.bytes_rx.zip(guard.status.bytes_tx)
+        };
+        let Ok(client) = SessionClient::new() else {
+            continue;
+        };
+        match client.heartbeat(&session_token, bytes) {
+            Ok(HeartbeatOutcome::Ended) => return,
+            Ok(HeartbeatOutcome::Restart) => {
+                let Ok(token) = client.start(
+                    &identity.device_id,
+                    &identity.protocol,
+                    identity.device_token.as_deref(),
+                ) else {
+                    continue;
+                };
+                // Disconnected while the request was out: close it again.
+                let mut guard = manager.lock();
+                if stop_flag.load(Ordering::SeqCst) {
+                    drop(guard);
+                    let _ = client.end(&token, &identity.device_id);
+                    return;
+                }
+                guard.status.session_token = Some(token.clone());
+                session_token = token;
+            }
+            Ok(HeartbeatOutcome::Ok | HeartbeatOutcome::Retry) | Err(_) => {}
         }
     });
     stop
@@ -570,8 +608,16 @@ impl VpnManager {
                         let tunnel_name = session.tunnel_name.clone();
                         let message = session.message.clone();
                         if let Some(ref token) = session_token {
-                            guard.heartbeat_stop =
-                                Some(spawn_heartbeat(token.clone(), DEFAULT_HEARTBEAT_SECS));
+                            guard.heartbeat_stop = Some(spawn_heartbeat(
+                                Arc::clone(&self.inner),
+                                token.clone(),
+                                HeartbeatIdentity {
+                                    device_id: device_id.clone().unwrap_or_default(),
+                                    protocol: req.protocol.clone(),
+                                    device_token: req.device_token.clone(),
+                                },
+                                DEFAULT_HEARTBEAT_SECS,
+                            ));
                         }
                         let xray_stats_api = session.xray_stats_api.clone();
                         let has_traffic_source = if req.protocol.eq_ignore_ascii_case("V2RAY") {
@@ -928,6 +974,7 @@ mod tests {
         let m = VpnManager::default();
         assert!(
             m.import_config(ImportRequest {
+                format_hint: None,
                 raw: wg_conf("1.1.1.1"),
                 name: None
             })
@@ -936,6 +983,7 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(1100)); // unique local-* id
         assert!(
             m.import_config(ImportRequest {
+                format_hint: None,
                 raw: wg_conf("2.2.2.2"),
                 name: None
             })
@@ -953,6 +1001,7 @@ mod tests {
     fn bare_conf_import_is_named_after_the_file() {
         let m = VpnManager::default();
         let res = m.import_config(ImportRequest {
+            format_hint: None,
             raw: wg_conf("9.9.9.9"),
             name: Some("Office VPN.conf".into()),
         });

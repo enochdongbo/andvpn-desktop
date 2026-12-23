@@ -337,6 +337,8 @@ jobs:
           test -x src-tauri/engines/openvpn/openvpn
           test -x src-tauri/engines/wireguard/wg-quick
           test -x src-tauri/engines/wireguard/wg
+          test -x src-tauri/engines/wireguard/bash
+          test -x src-tauri/engines/wireguard/wireguard-go
           mkdir -p release-engines
           tar -czf "release-engines/engine-openvpn-macos-${{ matrix.arch }}.tar.gz" -C src-tauri/engines/openvpn .
           tar -czf "release-engines/engine-xray-macos-${{ matrix.arch }}.tar.gz" -C src-tauri/engines/xray .

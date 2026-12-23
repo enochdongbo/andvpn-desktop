@@ -246,15 +246,14 @@ mod tests {
     #[test]
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     fn unix_ready_protocols_are_not_not_ready_stubs() {
-        for p in ["WIREGUARD", "OPENVPN", "V2RAY", "OPENCONNECT"] {
+        // WireGuard on a Mac depends on the bundled engine; OpenConnect waits
+        // for accounts on the server. See protocols.rs.
+        for p in ["OPENVPN", "V2RAY"] {
             let backend = select_backend(p);
             let err = backend
                 .connect(&ConnectParams {
                     protocol: p.into(),
-                    config: if p == "WIREGUARD" {
-                        "[Interface]\nPrivateKey=x\n[Peer]\nPublicKey=y\nEndpoint=1.2.3.4:51820\n"
-                            .into()
-                    } else if p == "OPENVPN" {
+                    config: if p == "OPENVPN" {
                         "client\nremote example.com 1194\n".into()
                     } else {
                         " ".into()
