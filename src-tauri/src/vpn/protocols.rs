@@ -107,8 +107,8 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             "AndVPN OpenVPN engine (bundled / app-data / first-connect download)",
         ),
         ("windows", "IPSEC") => (
-            BackendReadiness::Ready,
-            "AndVPN Helper configures Windows RAS/IKEv2; JSON or mobileconfig",
+            BackendReadiness::Planned,
+            "not available yet: the AndVPN server has no accounts for this protocol",
             "Windows RAS (built-in)",
         ),
         ("windows", "V2RAY") => (
@@ -117,16 +117,21 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             "AndVPN Xray engine (bundled / app-data / first-connect download)",
         ),
         ("windows", "SOFTETHER") => (
-            BackendReadiness::Ready,
-            "AndVPN Helper drives SoftEther client commands",
+            BackendReadiness::Planned,
+            "not available yet: the AndVPN server has no accounts for this protocol",
             "SoftEther VPN Client (system)",
         ),
         ("windows", "OPENCONNECT") => (
-            BackendReadiness::Ready,
-            "AndVPN Helper starts OpenConnect (hidden); optional binary",
+            BackendReadiness::Planned,
+            "not available yet: the AndVPN server has no accounts for this protocol",
             "OpenConnect (optional)",
         ),
         // ── macOS (process helpers + one-time admin via osascript) ──
+        ("macos", "WIREGUARD") if !super::engines::macos_wireguard_complete() => (
+            BackendReadiness::Planned,
+            "this copy of the app is missing part of its WireGuard engine; update AndVPN",
+            "AndVPN WireGuard engine (incomplete)",
+        ),
         ("macos", "WIREGUARD") => (
             BackendReadiness::Ready,
             "bundled wg-quick up/down with one-time administrator approval (osascript); no Homebrew required",
@@ -148,8 +153,8 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             "AndVPN Xray engine (bundled / app-data / first-connect download / PATH)",
         ),
         ("macos", "OPENCONNECT") => (
-            BackendReadiness::Ready,
-            "openconnect --passwd-on-stdin with administrator approval; refuses interactive hang",
+            BackendReadiness::Planned,
+            "not available yet: the AndVPN server has no accounts for this protocol",
             "openconnect (Homebrew / system)",
         ),
         ("macos", "SOFTETHER") => (
@@ -179,8 +184,8 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             "AndVPN Xray engine (bundled / app-data / first-connect download / PATH)",
         ),
         ("linux", "OPENCONNECT") => (
-            BackendReadiness::Ready,
-            "openconnect --passwd-on-stdin via pkexec/root; refuses interactive hang",
+            BackendReadiness::Planned,
+            "not available yet: the AndVPN server has no accounts for this protocol",
             "openconnect (system)",
         ),
         ("linux", "SOFTETHER") => (
@@ -223,19 +228,16 @@ mod tests {
     fn capabilities_cover_all() {
         let caps = all_capabilities();
         assert_eq!(caps.len(), 6);
-        #[cfg(windows)]
-        {
-            for id in ALL_PROTOCOLS {
-                let c = caps.iter().find(|c| c.id == *id).unwrap();
-                assert_eq!(c.readiness, "ready", "{id}");
-            }
-        }
-        #[cfg(any(target_os = "linux", target_os = "macos"))]
-        {
-            for id in ["WIREGUARD", "OPENVPN", "OPENCONNECT", "V2RAY"] {
-                let c = caps.iter().find(|c| c.id == id).unwrap();
-                assert_eq!(c.readiness, "ready", "{id}");
-            }
+        for (id, expected) in [
+            ("OPENVPN", "ready"),
+            ("V2RAY", "ready"),
+            // The server cannot serve these yet, whatever the app can do.
+            ("OPENCONNECT", "planned"),
+            ("IPSEC", "planned"),
+            ("SOFTETHER", "planned"),
+        ] {
+            let c = caps.iter().find(|c| c.id == id).unwrap();
+            assert_eq!(c.readiness, expected, "{id}");
         }
     }
 }

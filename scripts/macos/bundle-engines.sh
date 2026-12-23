@@ -122,6 +122,16 @@ if file "${WG_DST}/wg" | grep -qi 'Mach-O'; then
     -p "@executable_path/lib/" || true
 fi
 
+# wg-quick needs bash 4+ (macOS has 3.2) and wireguard-go. The app puts this
+# folder first on PATH, so wg-quick's "env bash" finds the copy here.
+brew list bash >/dev/null 2>&1 || brew install bash
+brew list wireguard-go >/dev/null 2>&1 || brew install wireguard-go
+cp "$(brew --prefix bash)/bin/bash" "${WG_DST}/bash"
+cp "$(brew --prefix wireguard-go)/bin/wireguard-go" "${WG_DST}/wireguard-go"
+chmod 755 "${WG_DST}/bash" "${WG_DST}/wireguard-go"
+dylibbundler -of -cd -b -x "${WG_DST}/bash" -d "${WG_DST}/lib" -p "@executable_path/lib/"
+# (After the step above: its -od empties the lib folder.)
+
 if [ ! -x "${WG_DST}/wg" ] || [ ! -x "${WG_DST}/wg-quick" ]; then
   echo "error: bundled WireGuard tools missing" >&2
   exit 1
@@ -130,5 +140,14 @@ if ! "${WG_DST}/wg" version >/dev/null 2>&1 && ! "${WG_DST}/wg" help >/dev/null 
   echo "warning: bundled wg did not respond to version/help (continuing)"
 fi
 
-echo "Bundled ${WG_DST}/wg + wg-quick"
+# With no arguments wg-quick prints its usage (and exits 1), but only after
+# its bash check.
+WG_SAYS="$(env -i PATH="${WG_DST}:/usr/bin:/bin:/usr/sbin:/sbin" "${WG_DST}/wg-quick" 2>&1 || true)"
+if [[ "$WG_SAYS" != *"Usage: wg-quick"* ]]; then
+  echo "error: bundled wg-quick cannot run on a Mac without Homebrew" >&2
+  exit 1
+fi
+[ -x "${WG_DST}/wireguard-go" ] || { echo "error: wireguard-go missing" >&2; exit 1; }
+
+echo "Bundled ${WG_DST}/wg + wg-quick + bash + wireguard-go"
 echo "Done. Engines ready under ${ENGINES}"

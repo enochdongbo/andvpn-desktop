@@ -245,6 +245,18 @@ pub fn find_wireguard_exe() -> Option<PathBuf> {
     }
 }
 
+/// macOS has no WireGuard of its own and ships bash 3, while wg-quick needs
+/// bash 4 and `wireguard-go`. Both must sit beside wg-quick.
+pub fn macos_wireguard_complete() -> bool {
+    find_wireguard_exe().is_some_and(|exe| wireguard_companions_present(&exe))
+}
+
+fn wireguard_companions_present(wg_quick: &Path) -> bool {
+    ["wg", "wireguard-go", "bash"]
+        .iter()
+        .all(|name| wg_quick.with_file_name(name).is_file())
+}
+
 pub fn find_wg_exe() -> Option<PathBuf> {
     // Prefer sibling of wireguard.exe.
     if let Some(wg) = find_wireguard_exe() {
