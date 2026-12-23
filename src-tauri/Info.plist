@@ -19,7 +19,7 @@
 			<string>Editor</string>
 			<key>LSHandlerRank</key>
 			<string>Owner</string>
-			<!-- Branded .andvpn document icon (copied into Contents/Resources via bundle.resources). -->
+			<!-- Only .andvpn is ours. Branded document icon (copied into Contents/Resources via bundle.resources). -->
 			<key>CFBundleTypeIconFile</key>
 			<string>AndVPNDocIcon</string>
 			<key>CFBundleTypeIconSystemGenerated</key>
@@ -31,10 +31,21 @@
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>andvpn</string>
-				<string>conf</string>
+			</array>
+		</dict>
+		<!-- Other apps' formats: offered under "Open With", never taken over, and
+		     without our icon. JSON and text files can be imported inside the app. -->
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>VPN Profile</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
 				<string>ovpn</string>
-				<string>json</string>
-				<string>txt</string>
+				<string>conf</string>
 			</array>
 		</dict>
 	</array>
@@ -57,10 +68,6 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>andvpn</string>
-					<string>conf</string>
-					<string>ovpn</string>
-					<string>json</string>
-					<string>txt</string>
 				</array>
 				<key>public.mime-type</key>
 				<array>

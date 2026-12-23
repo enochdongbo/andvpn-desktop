@@ -40,7 +40,7 @@
     },
     "fileAssociations": [
       {
-        "ext": ["andvpn", "conf", "ovpn", "json", "txt"],
+        "ext": ["andvpn"],
         "name": "AndVPN Configuration",
         "description": "AndVPN configuration profile (.andvpn)",
         "mimeType": "application/x-andvpn+json",

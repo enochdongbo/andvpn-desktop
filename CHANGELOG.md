@@ -7,6 +7,7 @@
 - **Sessions recover after sleep** — if the site closed a quiet session while the tunnel is still up, the app opens a new one; if the site ended it on purpose, the app stops reporting.
 - **OpenVPN tells the truth (Mac, Linux)** — it is "connected" only when OpenVPN says it is ready. After 45 seconds without that, the app stops it and explains, where it used to show Connected.
 - **WireGuard on Mac** — the release bundles `bash` 5 and `wireguard-go`, without which `wg-quick` could not start.
+- **Only `.andvpn` files are ours** — the app no longer puts its icon on, or opens by default, `.ovpn`, `.conf`, `.json` and `.txt` files. `.ovpn` and `.conf` list AndVPN under "Open with", and everything can still be imported inside the app. Updating on Windows gives the old file types back.
 - **Honest labels** — OpenConnect, IKEv2 and SoftEther show Planned until the server can serve them.
 
 ## 0.1.39
