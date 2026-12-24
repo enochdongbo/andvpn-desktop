@@ -75,6 +75,8 @@ function readinessLabel(readiness: string): string {
   switch (readiness) {
     case "ready":
       return t("protocol.ready");
+    case "untested":
+      return t("protocol.untested");
     case "planned":
       return t("protocol.planned");
     default:

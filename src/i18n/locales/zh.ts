@@ -70,6 +70,7 @@ export default {
     done: "完成",
     ready: "就绪",
     planned: "计划中",
+    untested: "未验证",
     unavailable: "不可用",
     inConfig: "已配置",
     missingConfig: "无配置",

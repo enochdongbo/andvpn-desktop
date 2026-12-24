@@ -490,6 +490,7 @@ html[data-platform="macos"] .view {
   color: var(--andvpn-success-fg);
 }
 
+.selector-chip__state[data-readiness="untested"],
 .selector-chip__state[data-readiness="planned"] {
   background: rgba(245, 158, 11, 0.15);
   color: var(--andvpn-warning-fg);
@@ -639,6 +640,7 @@ html[data-platform="macos"] .view {
   color: var(--andvpn-success-fg);
 }
 
+.proto-badge[data-readiness="untested"],
 .proto-badge[data-readiness="planned"] {
   background: rgba(245, 158, 11, 0.15);
   color: var(--andvpn-warning-fg);

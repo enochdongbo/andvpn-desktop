@@ -149,7 +149,9 @@ pub fn select_backend(protocol: &str) -> Box<dyn VpnBackend> {
     let proto = protocol.trim().to_ascii_uppercase();
     let cap = capability_for(&proto);
 
-    if cap.readiness == BackendReadiness::Ready.as_str() {
+    if cap.readiness == BackendReadiness::Ready.as_str()
+        || cap.readiness == BackendReadiness::Untested.as_str()
+    {
         #[cfg(windows)]
         {
             match proto.as_str() {

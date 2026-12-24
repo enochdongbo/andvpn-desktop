@@ -648,7 +648,24 @@ jobs:
             echo "Release ${TAG} already has ${count} asset(s)."
           fi
 
-      # Upload as draft first; only promote to Latest after assets (incl. latest.json) exist.
+      - name: Check the update feed is signed with the key installed apps trust
+        env:
+          TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os
+          def key_id(text):
+              return base64.b64decode(base64.b64decode(text).decode().split('\n')[1])[2:10]
+          conf = json.load(open('src-tauri/tauri.conf.json'))
+          feed = json.load(open('release-assets/latest.json'))
+          want = key_id(conf['plugins']['updater']['pubkey'])
+          assert feed['version'] == os.environ['TAG'].lstrip('v'), feed['version']
+          for name in ('windows-x86_64', 'darwin-x86_64', 'darwin-aarch64', 'linux-x86_64'):
+              assert key_id(feed['platforms'][name]['signature']) == want, name
+              print(name, 'signed with the app key')
+          PY
+
+      # A tag leaves a draft. A person publishes it; nothing reaches customers before.
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.validate.outputs.tag }}
@@ -663,6 +680,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish release as Latest
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.validate.outputs.tag }}
@@ -672,6 +690,7 @@ jobs:
           echo "Published ${TAG} as Latest."
 
       - name: Verify updater latest.json platforms
+        if: github.event_name == 'workflow_dispatch'
         env:
           TAG: ${{ needs.validate.outputs.tag }}
           REPO: ${{ github.repository }}

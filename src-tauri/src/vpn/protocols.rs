@@ -27,6 +27,8 @@ pub const DESKTOP_FETCH_PROTOCOLS: &[&str] = &[
 pub enum BackendReadiness {
     /// Real OS helper is implemented and will be invoked.
     Ready,
+    /// Wired like `Ready`, but not yet seen working against our server.
+    Untested,
     /// Trait/slot exists; connect returns a clear not-wired error.
     Planned,
     /// Not applicable on this OS (rare).
@@ -37,6 +39,7 @@ impl BackendReadiness {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Ready => "ready",
+            Self::Untested => "untested",
             Self::Planned => "planned",
             Self::Unavailable => "unavailable",
         }
@@ -107,8 +110,8 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             "AndVPN OpenVPN engine (bundled / app-data / first-connect download)",
         ),
         ("windows", "IPSEC") => (
-            BackendReadiness::Planned,
-            "not available yet: the AndVPN server has no accounts for this protocol",
+            BackendReadiness::Untested,
+            "not proven yet: connect and tell us if it does not work",
             "Windows RAS (built-in)",
         ),
         ("windows", "V2RAY") => (
@@ -117,13 +120,13 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             "AndVPN Xray engine (bundled / app-data / first-connect download)",
         ),
         ("windows", "SOFTETHER") => (
-            BackendReadiness::Planned,
-            "not available yet: the AndVPN server has no accounts for this protocol",
+            BackendReadiness::Untested,
+            "not proven yet: connect and tell us if it does not work",
             "SoftEther VPN Client (system)",
         ),
         ("windows", "OPENCONNECT") => (
-            BackendReadiness::Planned,
-            "not available yet: the AndVPN server has no accounts for this protocol",
+            BackendReadiness::Untested,
+            "not proven yet: connect and tell us if it does not work",
             "OpenConnect (optional)",
         ),
         // ── macOS (process helpers + one-time admin via osascript) ──
@@ -153,8 +156,8 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             "AndVPN Xray engine (bundled / app-data / first-connect download / PATH)",
         ),
         ("macos", "OPENCONNECT") => (
-            BackendReadiness::Planned,
-            "not available yet: the AndVPN server has no accounts for this protocol",
+            BackendReadiness::Untested,
+            "not proven yet: connect and tell us if it does not work",
             "openconnect (Homebrew / system)",
         ),
         ("macos", "SOFTETHER") => (
@@ -184,8 +187,8 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             "AndVPN Xray engine (bundled / app-data / first-connect download / PATH)",
         ),
         ("linux", "OPENCONNECT") => (
-            BackendReadiness::Planned,
-            "not available yet: the AndVPN server has no accounts for this protocol",
+            BackendReadiness::Untested,
+            "not proven yet: connect and tell us if it does not work",
             "openconnect (system)",
         ),
         ("linux", "SOFTETHER") => (
@@ -231,10 +234,10 @@ mod tests {
         for (id, expected) in [
             ("OPENVPN", "ready"),
             ("V2RAY", "ready"),
-            // The server cannot serve these yet, whatever the app can do.
-            ("OPENCONNECT", "planned"),
-            ("IPSEC", "planned"),
-            ("SOFTETHER", "planned"),
+            // Can be tried, but not yet seen working against our server.
+            ("OPENCONNECT", "untested"),
+            ("IPSEC", "untested"),
+            ("SOFTETHER", "untested"),
         ] {
             let c = caps.iter().find(|c| c.id == id).unwrap();
             assert_eq!(c.readiness, expected, "{id}");

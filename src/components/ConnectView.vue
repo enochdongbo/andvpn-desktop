@@ -124,6 +124,7 @@ const connectDisabled = computed(
 const readinessText = computed(() => {
   const r = props.capability?.readiness;
   if (r === "ready") return t("protocol.ready");
+  if (r === "untested") return t("protocol.untested");
   if (r === "planned") return t("protocol.planned");
   if (r) return t("protocol.unavailable");
   return null;

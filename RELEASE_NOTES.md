@@ -1,24 +1,21 @@
-## AndVPN Desktop 0.1.39
+## AndVPN Desktop 0.1.40
 
-**Production — Windows / macOS / Linux**
+**Windows / macOS / Linux**
 
-### Configuration file importing
+### What is new
 
-- Native `.andvpn` files open and import directly as the preferred profile format.
-- `.conf`, `.ovpn`, `.json`, and `.txt` files show an explicit format choice before import: AndVPN, WireGuard, or OpenVPN where applicable.
-- Double-click/Open-with, Finder/Explorer launch, and drag/drop now use the same importer and surface file-read errors clearly.
-
-### macOS file opening
-
-- Added macOS document association coverage for `.andvpn`, `.conf`, `.ovpn`, `.json`, and `.txt`.
-- Opened files are queued until the desktop UI is ready, preventing startup-time imports from disappearing.
+- **All versions** (Settings → About): see earlier releases and go back to one if a new version does not work. Your profiles are kept.
+- IKEv2, OpenConnect and SoftEther are marked **Not proven**: you can try them, but do not rely on them yet.
+- OpenVPN on Mac and Linux shows connected only once the connection is really up.
+- Mac: WireGuard now comes with the engine parts it needs.
+- The app claims only `.andvpn` files; `.ovpn` and `.conf` are offered under Open with.
 
 ### Install
 
-- **Windows:** `AndVPN_0.1.39_x64-setup.exe`
+- **Windows:** `AndVPN_0.1.40_x64-setup.exe`
 - **macOS:** open the DMG → **Install AndVPN** (not AndVPN.app from the disk image) → `/Applications/AndVPN.app`
   - Then Spotlight: **Cmd+Space** → type `AndVPN`
-- **Linux:** `AndVPN_0.1.39_x64.deb` or AppImage
+- **Linux:** `AndVPN_0.1.40_x64.deb` or AppImage
 
 ### Maintainers
 

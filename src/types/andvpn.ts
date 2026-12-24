@@ -123,7 +123,7 @@ export interface ConnectResult {
 export interface ProtocolCapability {
   id: string;
   displayName: string;
-  readiness: "ready" | "planned" | "unavailable" | string;
+  readiness: "ready" | "untested" | "planned" | "unavailable" | string;
   helper: string;
   configShape: string;
   systemEngine: string;

@@ -72,6 +72,7 @@ export default {
     done: "Terminé",
     ready: "Prêt",
     planned: "Prévu",
+    untested: "Non vérifié",
     unavailable: "Indisponible",
     inConfig: "Dans le profil",
     missingConfig: "Aucun profil",
