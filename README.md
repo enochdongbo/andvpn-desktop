@@ -1,6 +1,6 @@
 # AndVPN Desktop
 
-![Preview of andvpn-desktop](docs/preview.webp)
+![Screenshot of pc](docs/screenshot.webp)
 
 Cross-platform **meta-protocol** VPN client (**Tauri v2 + Rust + Vue 3**).
 
