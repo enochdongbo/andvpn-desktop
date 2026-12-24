@@ -5,7 +5,7 @@
 ### What is new
 
 - **All versions** (Settings → About): see earlier releases and go back to one if a new version does not work. Your profiles are kept.
-- IKEv2, OpenConnect and SoftEther are marked **Not proven**: you can try them, but do not rely on them yet.
+- OpenConnect on all computers, and IKEv2 and SoftEther on Windows, are marked **Not proven**: you can try them, but do not rely on them yet. IKEv2 and SoftEther are not available on Mac or Linux.
 - OpenVPN on Mac and Linux shows connected only once the connection is really up.
 - Mac: WireGuard now comes with the engine parts it needs.
 - The app claims only `.andvpn` files; `.ovpn` and `.conf` are offered under Open with.

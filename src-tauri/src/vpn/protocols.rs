@@ -236,8 +236,15 @@ mod tests {
             ("V2RAY", "ready"),
             // Can be tried, but not yet seen working against our server.
             ("OPENCONNECT", "untested"),
-            ("IPSEC", "untested"),
-            ("SOFTETHER", "untested"),
+            // Built for Windows only.
+            (
+                "IPSEC",
+                if cfg!(windows) { "untested" } else { "planned" },
+            ),
+            (
+                "SOFTETHER",
+                if cfg!(windows) { "untested" } else { "planned" },
+            ),
         ] {
             let c = caps.iter().find(|c| c.id == id).unwrap();
             assert_eq!(c.readiness, expected, "{id}");
