@@ -2,6 +2,7 @@ import { computed, ref } from "vue";
 import { APP_VERSION } from "../version";
 import {
   EMPTY_PROGRESS,
+  autoUpdateEnabled,
   isNoticeVisible,
   normalizeVersion,
   reduceDownloadEvent,
@@ -137,6 +138,8 @@ export function useUpdater(options: UpdaterOptions) {
       notes.value = summarizeNotes(update.body);
       phase.value = "available";
       lastCheck.value = { at: Date.now(), result: "available", version: remote };
+      // Fetched now, applied when the person presses Restart.
+      if (autoUpdateEnabled()) void downloadUpdate(true);
     } catch (err) {
       lastCheck.value = { at: Date.now(), result: "error" };
       if (manual) {
@@ -192,7 +195,7 @@ export function useUpdater(options: UpdaterOptions) {
   }
 
   /** "Update now": download with real progress, then wait for the restart prompt. */
-  async function downloadUpdate(): Promise<void> {
+  async function downloadUpdate(quiet = false): Promise<void> {
     if (!pending || phase.value === "downloading") return;
     userInitiatedError.value = false;
     errorDetail.value = "";
@@ -205,6 +208,11 @@ export function useUpdater(options: UpdaterOptions) {
       progress.value = { ...progress.value, percent: 100 };
       phase.value = "ready";
     } catch (err) {
+      // A download nobody asked for fails quietly and stays on offer.
+      if (quiet) {
+        phase.value = "available";
+        return;
+      }
       errorDetail.value = err instanceof Error ? err.message : String(err);
       userInitiatedError.value = true;
       phase.value = "error";

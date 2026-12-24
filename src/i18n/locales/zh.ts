@@ -336,6 +336,8 @@ export default {
     installFailed: "无法安装该版本。请从发布页面下载。",
   },
   update: {
+    automatic: "自动更新",
+    automaticHint: "新版本会自动下载，点击重启即可完成。",
     aria: "应用更新",
     availableTitle: "AndVPN {version} 现已推出",
     availableHint: "AndVPN 有新版本可供下载。",

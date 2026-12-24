@@ -344,6 +344,8 @@ export default {
     installFailed: "Could not install that version. Download it from the release page instead.",
   },
   update: {
+    automatic: "Update automatically",
+    automaticHint: "New versions download by themselves. Press Restart to finish.",
     aria: "App update",
     availableTitle: "AndVPN {version} is available",
     availableHint: "A new version of AndVPN is ready to download.",

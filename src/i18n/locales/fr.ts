@@ -355,6 +355,8 @@ export default {
     installFailed: "Impossible d’installer cette version. Téléchargez-la depuis la page des versions.",
   },
   update: {
+    automatic: "Mise à jour automatique",
+    automaticHint: "Les nouvelles versions se téléchargent seules. Touchez Redémarrer pour terminer.",
     aria: "Mise à jour de l’application",
     availableTitle: "AndVPN {version} est disponible",
     availableHint: "Une nouvelle version d’AndVPN peut être téléchargée.",

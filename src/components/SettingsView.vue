@@ -28,6 +28,7 @@ import {
 } from "../services/updateState";
 import * as vpnApi from "../services/vpnApi";
 import ReleaseList from "./ReleaseList.vue";
+import { autoUpdateEnabled, setAutoUpdate } from "../services/updateState";
 import { BASE_URL, PRIVACY_POLICY_URL, type ProtocolCapability } from "../types/andvpn";
 import { setLocale, type AppLocale } from "../i18n";
 import { loadTheme, setTheme, type ThemeMode } from "../services/theme";
@@ -57,6 +58,12 @@ const props = defineProps<{
   updatePhase: UpdatePhase;
   lastCheck: LastCheck | null;
 }>();
+
+const automaticUpdates = ref(autoUpdateEnabled());
+function changeAutomatic(on: boolean) {
+  automaticUpdates.value = on;
+  setAutoUpdate(on);
+}
 
 const emit = defineEmits<{
   openPrivacy: [];
@@ -1163,6 +1170,21 @@ const checkLabel = computed(() => {
       <div class="settings-block">
         <h3>{{ t("settings.baseUrl") }}</h3>
         <p>{{ BASE_URL }}</p>
+      </div>
+
+      <div class="settings-block">
+        <label class="settings-toggle">
+          <span>
+            <strong>{{ t("update.automatic") }}</strong>
+            <small>{{ t("update.automaticHint") }}</small>
+          </span>
+          <input
+            type="checkbox"
+            :checked="automaticUpdates"
+            data-testid="settings-auto-update"
+            @change="changeAutomatic(($event.target as HTMLInputElement).checked)"
+          />
+        </label>
       </div>
 
       <div class="settings-block" data-testid="settings-updates">

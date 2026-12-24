@@ -3,6 +3,25 @@
  * everything stays unit-testable (see updateState.test.ts).
  */
 
+const AUTO_KEY = "andvpn.autoUpdate";
+
+/** Whether new versions are fetched without being asked. On unless turned off. */
+export function autoUpdateEnabled(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(AUTO_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export function setAutoUpdate(on: boolean): void {
+  try {
+    globalThis.localStorage?.setItem(AUTO_KEY, on ? "on" : "off");
+  } catch {
+    /* private mode: the choice lasts until the app closes */
+  }
+}
+
 export type UpdatePhase =
   | "idle"
   | "checking"
