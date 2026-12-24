@@ -27,6 +27,7 @@ import {
   type UpdatePhase,
 } from "../services/updateState";
 import * as vpnApi from "../services/vpnApi";
+import ReleaseList from "./ReleaseList.vue";
 import { BASE_URL, PRIVACY_POLICY_URL, type ProtocolCapability } from "../types/andvpn";
 import { setLocale, type AppLocale } from "../i18n";
 import { loadTheme, setTheme, type ThemeMode } from "../services/theme";
@@ -1207,6 +1208,8 @@ const checkLabel = computed(() => {
           </button>
         </div>
       </div>
+
+      <ReleaseList :installed="appVersion" />
     </template>
   </section>
 </template>

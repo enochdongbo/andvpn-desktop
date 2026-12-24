@@ -1,5 +1,6 @@
 mod install_allow;
 mod launch;
+mod releases;
 mod tray;
 mod vpn;
 
@@ -303,7 +304,8 @@ pub fn run() {
             vpn_helper_status,
             vpn_helper_install,
             install_permission_prepare,
-            install_permission_status
+            install_permission_status,
+            releases::install_release
         ])
         .build(tauri::generate_context!())
         .expect("error while building AndVPN desktop")
