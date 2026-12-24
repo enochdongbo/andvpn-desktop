@@ -1,5 +1,7 @@
 # AndVPN Desktop
 
+![Preview of andvpn-desktop](docs/preview.webp)
+
 Cross-platform **meta-protocol** VPN client (**Tauri v2 + Rust + Vue 3**).
 
 AndVPN is **not** a VPN protocol — it orchestrates system / app-data engines from one `.andvpn` config + session API (`https://vpn.andgroupco.com`).
