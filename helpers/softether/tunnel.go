@@ -25,6 +25,7 @@ type tunnel struct {
 	name    string
 	session client.Session
 	router  *dataplane.ClientRouter
+	unblock func() error // takes away our own IPv6 block
 }
 
 // connect signs in and sends all traffic through the server. The server's
@@ -50,17 +51,28 @@ func connect(ctx context.Context, p profile) (*tunnel, error) {
 		ServerIP:   result.Gateway,
 		DNS:        result.DNS,
 		FullTunnel: true,
+
+		AllowUnroutedFamily: !routerBlocksIPv6,
 	})
 	t := &tunnel{name: result.TUNName, session: session, router: router}
 	if err := router.Apply(); err != nil {
 		t.close()
 		return nil, fmt.Errorf("could not send traffic through the tunnel: %w", err)
 	}
+	if t.unblock, err = blockIPv6(); err != nil {
+		t.close()
+		return nil, fmt.Errorf("could not block IPv6 outside the tunnel: %w", err)
+	}
 	return t, nil
 }
 
 // close puts routes and DNS back, then signs out.
 func (t *tunnel) close() {
+	if t.unblock != nil {
+		if err := t.unblock(); err != nil {
+			fmt.Println("WARNING", err)
+		}
+	}
 	if err := t.router.Revert(); err != nil {
 		fmt.Println("WARNING", err)
 	}

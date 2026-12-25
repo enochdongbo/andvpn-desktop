@@ -203,16 +203,34 @@ mod tests {
             }
         };
 
+        // The tunnel carries IPv4 only, so IPv6 must be refused, not left to
+        // go around it.
+        let ipv6_blocked = || {
+            if cfg!(target_os = "macos") {
+                run("route", &["-n", "get", "-inet6", "2001:db8::1"])
+                    .1
+                    .contains("REJECT")
+            } else {
+                run("ip", &["-6", "route", "show"])
+                    .1
+                    .contains("unreachable ::/1")
+            }
+        };
+
         let backend = UnixSoftEtherBackend;
         let session = backend.connect(&profile("ANDVPN_SE_TEST_PROFILE")).unwrap();
         let interface = session.tunnel_name.clone().unwrap();
         let through = route();
+        let blocked = ipv6_blocked();
         let (answered, ping) = run("ping", &["-c", "3", GATEWAY]);
         println!("interface {interface}\n{through}\n{ping}");
         backend.disconnect(&session).unwrap();
         assert!(through.contains(&interface), "not routed into the tunnel");
         assert!(answered, "no ping through the tunnel");
         assert!(!route().contains(&interface), "route left behind");
+        println!("IPv6 refused while connected: {blocked}");
+        assert!(blocked, "IPv6 not blocked while connected");
+        assert!(!ipv6_blocked(), "IPv6 block left behind");
 
         let refused = backend
             .connect(&profile("ANDVPN_SE_TEST_BAD_PASSWORD"))
