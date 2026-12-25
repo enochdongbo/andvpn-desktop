@@ -15,6 +15,9 @@ const HANDSHAKE_WAIT_SECS: u32 = 15;
 const NO_ENGINE: &str = "This copy of AndVPN has no WireGuard Plus engine. Update AndVPN, \
                          or choose another connection type.";
 
+const NO_ANSWER: &str = "WireGuard Plus got no answer from the server. This network may \
+                         block it; try another type.";
+
 pub struct UnixAmneziaWgBackend;
 
 impl VpnBackend for UnixAmneziaWgBackend {
@@ -36,7 +39,7 @@ impl VpnBackend for UnixAmneziaWgBackend {
         let script = up_script(&exe, &path, &name, has_keepalive(config));
         if let Err(e) = run_privileged_shell(&script) {
             let _ = fs::remove_file(&path);
-            return Err(e);
+            return Err(plain_error(e));
         }
         Ok(TunnelSession {
             protocol: "AMNEZIAWG".into(),
@@ -59,6 +62,16 @@ impl VpnBackend for UnixAmneziaWgBackend {
         let result = run_privileged_shell(&quick_command(&exe, "down", Path::new(path)));
         let _ = fs::remove_file(path);
         result.map(|_| ())
+    }
+}
+
+/// The elevation wraps a failure in the script's whole log, and on a Mac in
+/// words about administrator approval. No answer is not an approval problem.
+fn plain_error(error: BackendError) -> BackendError {
+    if error.to_string().contains(NO_ANSWER) {
+        BackendError::message(NO_ANSWER)
+    } else {
+        error
     }
 }
 
@@ -114,7 +127,7 @@ fn up_script(exe: &Path, config: &Path, name: &str, verify: bool) -> String {
         "{up} || exit 1; i=0; while [ $i -lt {HANDSHAKE_WAIT_SECS} ]; do \
          {awg} show \"{interface}\" latest-handshakes | grep -q '[[:space:]][1-9]' && exit 0; \
          sleep 1; i=$((i+1)); done; {down}; \
-         echo 'WireGuard Plus got no answer from the server. This network may block it; try another type.' >&2; \
+         echo '{NO_ANSWER}' >&2; \
          exit 1"
     )
 }
@@ -141,6 +154,14 @@ mod tests {
         assert!(!script.contains('\n'));
         assert!(script.contains("'/opt/a b/awg-quick' up '/tmp/andvpn1.conf' || exit 1;"));
         assert!(script.contains(" down '/tmp/andvpn1.conf'; "));
+    }
+
+    #[test]
+    fn no_answer_is_shown_without_the_script_log() {
+        let wrapped = BackendError::message(format!("needs approval. [#] ip link {NO_ANSWER}"));
+        assert_eq!(plain_error(wrapped).to_string(), NO_ANSWER);
+        let other = BackendError::message("User canceled.");
+        assert_eq!(plain_error(other).to_string(), "User canceled.");
     }
 
     #[test]
@@ -218,7 +239,7 @@ mod tests {
             .unwrap_err()
             .to_string();
         println!("mismatched values: {error}");
-        assert!(error.contains("got no answer"), "{error}");
+        assert_eq!(error, NO_ANSWER);
         std::thread::sleep(std::time::Duration::from_secs(1));
         assert_eq!(show(&["interfaces"]), before, "interface left behind");
     }
