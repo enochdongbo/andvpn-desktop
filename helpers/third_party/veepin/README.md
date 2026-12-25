@@ -12,6 +12,7 @@ Our changes, each marked `AndVPN` in the code:
   only a shared key here.
 - IKEv2: answers a server's EAP-Identity question.
 - IKEv2: uses Diffie-Hellman group 14, the group our profiles name.
+- IKEv2: resends a sign-in message that gets no answer.
 
 `helpers/tunnel` and the SoftEther and IKEv2 CI tests exercise these against
 real SoftEther and strongSwan servers.

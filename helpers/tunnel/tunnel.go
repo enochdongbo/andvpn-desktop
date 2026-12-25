@@ -111,6 +111,8 @@ func plain(err error) error {
 		return loginRefused{}
 	case errors.Is(err, context.DeadlineExceeded):
 		return errors.New("timed out waiting for the server")
+	case strings.Contains(err.Error(), "i/o timeout"):
+		return errors.New("no answer from the server; this network may block this connection type, try another")
 	}
 	return err
 }

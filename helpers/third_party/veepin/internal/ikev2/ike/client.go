@@ -138,6 +138,8 @@ type ClientResult struct {
 // negotiated Child SA so a data-plane pump can move traffic. One Client manages
 // a single IKE SA.
 type Client struct {
+	pending [][]byte // AndVPN: the request still waiting for its answer
+
 	cfg  ClientConfig
 	log  *vlog.Logger
 	conn *net.UDPConn
@@ -454,6 +456,7 @@ func (c *Client) writeIKEAll(pkts [][]byte) error {
 	if len(pkts) > 1 {
 		c.log.Printf("ikev2 client: fragmenting request into %d RFC 7383 fragments", len(pkts))
 	}
+	c.pending = pkts // AndVPN: what readMessage sends again
 	for _, p := range pkts {
 		if err := c.writeIKE(p); err != nil {
 			return err
@@ -539,7 +542,7 @@ func (c *Client) saInit() error {
 	}
 	req := append(hdr.Marshal(nil), chain...)
 	c.saInitReq = req
-	if err := c.writeIKE(req); err != nil {
+	if err := c.writeIKEAll([][]byte{req}); err != nil {
 		return err
 	}
 
@@ -1395,7 +1398,25 @@ func (c *Client) readMessage() ([]byte, error) {
 		return c.tcp.ReadIKE()
 	}
 	buf := make([]byte, 65535)
-	n, err := c.conn.Read(buf)
+	// AndVPN: send the request again while no answer comes, as RFC 7296 2.1
+	// asks: one lost datagram must not fail the connection.
+	var n int
+	var err error
+	for _, wait := range []time.Duration{1, 2, 3, 4} {
+		if err = c.conn.SetReadDeadline(time.Now().Add(wait * time.Second)); err != nil {
+			return nil, err
+		}
+		n, err = c.conn.Read(buf)
+		var timeout net.Error
+		if err == nil || !errors.As(err, &timeout) || !timeout.Timeout() || wait == 4 {
+			break
+		}
+		for _, p := range c.pending {
+			if werr := c.writeIKE(p); werr != nil {
+				return nil, werr
+			}
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
