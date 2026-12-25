@@ -17,7 +17,9 @@ prefixes=""
 for name in openssl@3 libsodium readline ncurses; do
   prefixes="${prefixes}$(brew --prefix "$name");"
 done
+# A bundled library asks for a CMake older than CMake 4 accepts by default.
 cmake -S "$WORK/src" -B "$WORK/src/build" -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
   -DCMAKE_PREFIX_PATH="$prefixes" >/dev/null
 cmake --build "$WORK/src/build" --parallel 4 >/dev/null
 test -x "$WORK/src/build/vpnserver"
