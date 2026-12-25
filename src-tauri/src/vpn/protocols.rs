@@ -5,12 +5,16 @@ use serde::{Deserialize, Serialize};
 
 pub const ALL_PROTOCOLS: &[&str] = &[
     "WIREGUARD",
+    "AMNEZIAWG",
     "OPENVPN",
     "IPSEC",
     "OPENCONNECT",
     "SOFTETHER",
     "V2RAY",
 ];
+
+/// Server id for the WireGuard entry that also carries AmneziaWG values.
+pub const AMNEZIAWG: &str = "AMNEZIAWG";
 
 /// Protocol IDs advertised to bundle/fetch (`protocols=` query), matching
 /// Windows `ConfigImportService.SupportedProtocolIds` plus OPENCONNECT for parity with API.
@@ -61,6 +65,7 @@ pub struct ProtocolCapability {
 pub fn display_name(id: &str) -> &'static str {
     match id.trim().to_ascii_uppercase().as_str() {
         "WIREGUARD" => "WireGuard",
+        "AMNEZIAWG" => "WireGuard Plus",
         "OPENVPN" => "OpenVPN",
         "IPSEC" => "IKEv2/IPSec",
         "OPENCONNECT" => "OpenConnect",
@@ -73,6 +78,7 @@ pub fn display_name(id: &str) -> &'static str {
 pub fn config_shape(id: &str) -> &'static str {
     match id.trim().to_ascii_uppercase().as_str() {
         "WIREGUARD" => "INI [Interface]/[Peer] (.conf)",
+        "AMNEZIAWG" => "INI [Interface]/[Peer] (.conf) with Jc, S1, H1 … lines",
         "OPENVPN" => "OpenVPN profile (.ovpn)",
         "IPSEC" => "JSON / mobileconfig (IKE host, auth)",
         "OPENCONNECT" => "XML / AnyConnect-style profile",
@@ -91,6 +97,15 @@ pub fn current_os() -> &'static str {
         "linux"
     } else {
         "unknown"
+    }
+}
+
+/// The name the session API knows. It has no separate id for WireGuard Plus.
+pub fn session_protocol(id: &str) -> &str {
+    if id.trim().eq_ignore_ascii_case(AMNEZIAWG) {
+        "WIREGUARD"
+    } else {
+        id
     }
 }
 
@@ -129,6 +144,11 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             "not proven yet: connect and tell us if it does not work",
             "OpenConnect (optional)",
         ),
+        ("windows", "AMNEZIAWG") => (
+            BackendReadiness::Planned,
+            "not available on Windows yet",
+            "AmneziaWG (not yet bundled for Windows)",
+        ),
         // ── macOS (process helpers + one-time admin via osascript) ──
         ("macos", "WIREGUARD") if !super::engines::macos_wireguard_complete() => (
             BackendReadiness::Planned,
@@ -139,6 +159,16 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             BackendReadiness::Ready,
             "bundled wg-quick up/down with one-time administrator approval (osascript); no Homebrew required",
             "AndVPN WireGuard engine (bundled / app-data / first-connect download / PATH)",
+        ),
+        ("macos", "AMNEZIAWG") if !super::engines::macos_amneziawg_complete() => (
+            BackendReadiness::Planned,
+            "this copy of the app is missing part of its WireGuard Plus engine; update AndVPN",
+            "AndVPN WireGuard Plus engine (incomplete)",
+        ),
+        ("macos", "AMNEZIAWG") => (
+            BackendReadiness::Untested,
+            "not proven yet: connect and tell us if it does not work",
+            "AndVPN WireGuard Plus engine (bundled)",
         ),
         ("macos", "OPENVPN") => (
             BackendReadiness::Ready,
@@ -170,6 +200,11 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             BackendReadiness::Ready,
             "bundled wg-quick up/down via pkexec/root (or ANDVPN_ALLOW_ROOTLESS=1); no apt install required",
             "AndVPN WireGuard engine (bundled / app-data / first-connect download / PATH)",
+        ),
+        ("linux", "AMNEZIAWG") => (
+            BackendReadiness::Untested,
+            "not proven yet: connect and tell us if it does not work",
+            "AndVPN WireGuard Plus engine (bundled)",
         ),
         ("linux", "OPENVPN") => (
             BackendReadiness::Ready,
@@ -222,15 +257,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn six_api_protocols() {
-        assert_eq!(ALL_PROTOCOLS.len(), 6);
+    fn api_protocols_and_wireguard_plus() {
+        assert_eq!(ALL_PROTOCOLS.len(), 7);
+        assert_eq!(session_protocol("AMNEZIAWG"), "WIREGUARD");
+        assert_eq!(session_protocol("OPENVPN"), "OPENVPN");
         assert!(ALL_PROTOCOLS.contains(&"OPENCONNECT"));
     }
 
     #[test]
     fn capabilities_cover_all() {
         let caps = all_capabilities();
-        assert_eq!(caps.len(), 6);
+        assert_eq!(caps.len(), 7);
         for (id, expected) in [
             ("OPENVPN", "ready"),
             ("V2RAY", "ready"),

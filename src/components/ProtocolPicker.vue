@@ -26,6 +26,7 @@ const protocolOrder = [
   "V2RAY",
   "OPENVPN",
   "WIREGUARD",
+  "AMNEZIAWG",
   "IPSEC",
   "OPENCONNECT",
   "SOFTETHER",
@@ -56,6 +57,8 @@ function protocolAccent(id: string): string {
   switch (id.toUpperCase()) {
     case "WIREGUARD":
       return "#2563eb";
+    case "AMNEZIAWG":
+      return "#4f46e5";
     case "OPENVPN":
       return "#f97316";
     case "IPSEC":

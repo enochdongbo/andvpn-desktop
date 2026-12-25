@@ -50,6 +50,7 @@ CI builds installers on `v*` tags (or `workflow_dispatch` with a matching tag).
 | Protocol | Windows | macOS | Linux |
 |---|---|---|---|
 | **WIREGUARD** | **Ready** (bundled) | **Ready** (bundled + admin) | **Ready** (bundled + pkexec) |
+| **AMNEZIAWG** (WireGuard Plus) | Not yet | Not proven (bundled + admin) | Not proven (bundled + pkexec) |
 | **OPENVPN** | **Ready** (bundled) | **Ready** (bundled + admin) | **Ready** (bundled + pkexec) |
 | **V2RAY** | **Ready** (bundled Xray) | **Ready** (bundled Xray) | **Ready** (bundled Xray) |
 | **OPENCONNECT** | **Ready** | **Ready** (admin) | **Ready** (pkexec) |

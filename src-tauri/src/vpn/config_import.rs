@@ -298,6 +298,17 @@ fn looks_like_openvpn(text: &str) -> bool {
     lower.contains("client") && (lower.contains("remote ") || lower.contains("<ca>"))
 }
 
+/// AmneziaWG profiles are wg-quick files with a few more `[Interface]` values.
+pub fn is_amneziawg_config(conf: &str) -> bool {
+    conf.lines().any(|line| {
+        line.split_once('=').is_some_and(|(key, _)| {
+            ["Jc", "Jmin", "Jmax", "S1", "S2", "H1"]
+                .iter()
+                .any(|name| key.trim().eq_ignore_ascii_case(name))
+        })
+    })
+}
+
 fn wrap_wireguard_conf(conf: &str) -> AndVpnConfig {
     let endpoint_line = conf.lines().find_map(|l| {
         let t = l.trim();
@@ -315,7 +326,12 @@ fn wrap_wireguard_conf(conf: &str) -> AndVpnConfig {
         ),
         None => (endpoint_raw, 51820),
     };
-    wrap_single("WIREGUARD", "WireGuard", conf, &host, port, "udp")
+    let (id, name) = if is_amneziawg_config(conf) {
+        ("AMNEZIAWG", "WireGuard Plus")
+    } else {
+        ("WIREGUARD", "WireGuard")
+    };
+    wrap_single(id, name, conf, &host, port, "udp")
 }
 
 fn wrap_openvpn_conf(conf: &str) -> AndVpnConfig {
@@ -409,6 +425,18 @@ mod tests {
 
         let error = parse_and_resolve_with_hint("client\nremote vpn.example.com 443", Some("wireguard"));
         assert!(error.is_err());
+    }
+
+    #[test]
+    fn conf_with_disguise_values_is_wireguard_plus() {
+        let raw = "[Interface]\nPrivateKey=abc\nJc = 5\nS1 = 20\nH1 = 7\n[Peer]\nPublicKey=def\nEndpoint=1.2.3.4:51830\n";
+        for parsed in [
+            parse_and_resolve(raw).unwrap(),
+            parse_and_resolve_with_hint(raw, Some("wireguard")).unwrap(),
+        ] {
+            assert_eq!(parsed.config.active_protocol, "AMNEZIAWG");
+            assert_eq!(parsed.config.protocols[0].port, 51830);
+        }
     }
 
     #[test]

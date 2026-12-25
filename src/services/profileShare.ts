@@ -58,7 +58,7 @@ export function profileShareJsonKind(config: AndVpnConfig): ShareJsonKind {
   if (!blob || SHARE_URI_RE.test(blob)) return "andvpn";
   const proto = (v2 ?? preferred)?.protocol?.toUpperCase() ?? "";
   if (proto === "OPENVPN") return "openvpn";
-  if (proto === "WIREGUARD") return "wireguard";
+  if (proto === "WIREGUARD" || proto === "AMNEZIAWG") return "wireguard";
   if (blob.startsWith("{") || blob.startsWith("[")) {
     // Multiprotocol / full profile fallback already handled above when URI.
     return entries.length > 1 || proto === "V2RAY" ? "v2ray" : "andvpn";

@@ -96,11 +96,18 @@ function wrapSingle(
   };
 }
 
+/** AmneziaWG profiles are wg-quick files with a few more values. */
+export function isAmneziaWgConf(text: string): boolean {
+  return /^\s*(Jc|Jmin|Jmax|S1|S2|H1)\s*=/im.test(text);
+}
+
 export function wrapWireGuardConf(conf: string, fileName?: string): AndVpnConfig {
   const endpointMatch = conf.match(/Endpoint\s*=\s*([^:\s\]]+):(\d+)/i);
   const endpoint = endpointMatch?.[1] ?? "wireguard.local";
   const port = endpointMatch ? Number(endpointMatch[2]) : 51820;
-  return wrapSingle("WIREGUARD", "WireGuard", conf, endpoint, port, fileName);
+  return isAmneziaWgConf(conf)
+    ? wrapSingle("AMNEZIAWG", "WireGuard Plus", conf, endpoint, port, fileName)
+    : wrapSingle("WIREGUARD", "WireGuard", conf, endpoint, port, fileName);
 }
 
 export function wrapOpenVpnConf(conf: string, fileName?: string): AndVpnConfig {

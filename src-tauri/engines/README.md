@@ -4,6 +4,8 @@ Release workflows run `scripts/*/bundle-engines.*` and place binaries here:
 
 - `openvpn/` — OpenVPN client (+ macOS `lib/` dylibs)
 - `xray/` — Xray-core
-- `wireguard/` — optional
+- `wireguard/` — `wg`, `wg-quick`; on macOS and Linux also WireGuard Plus
+  (`awg`, `awg-quick`, `amneziawg-go`, built by `scripts/build-amneziawg.sh`,
+  licences in `wireguard/licenses/`)
 
 These directories are gitignored; never commit binaries.

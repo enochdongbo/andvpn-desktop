@@ -2,6 +2,7 @@
 
 export type ProtoId =
   | "WIREGUARD"
+  | "AMNEZIAWG"
   | "OPENVPN"
   | "IPSEC"
   | "OPENCONNECT"
@@ -154,6 +155,7 @@ export const CONFIG_VERSION = 1;
 
 export const ALL_PROTOCOL_IDS = [
   "WIREGUARD",
+  "AMNEZIAWG",
   "OPENVPN",
   "IPSEC",
   "OPENCONNECT",
@@ -163,6 +165,7 @@ export const ALL_PROTOCOL_IDS = [
 
 export const PROTO_LABELS: Record<string, string> = {
   WIREGUARD: "WireGuard",
+  AMNEZIAWG: "WireGuard Plus",
   OPENVPN: "OpenVPN",
   IPSEC: "IKEv2/IPSec",
   OPENCONNECT: "OpenConnect",

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Bundle Xray + relocatable OpenVPN + WireGuard tools into src-tauri/engines/
 # for the macOS DMG. Usage: bundle-engines.sh [arm64|x64]
-# Requires: curl, unzip, brew (openvpn, wireguard-tools, dylibbundler).
+# Requires: curl, unzip, git, go, brew (openvpn, wireguard-tools, dylibbundler).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -150,4 +150,12 @@ fi
 [ -x "${WG_DST}/wireguard-go" ] || { echo "error: wireguard-go missing" >&2; exit 1; }
 
 echo "Bundled ${WG_DST}/wg + wg-quick + bash + wireguard-go"
+
+# WireGuard Plus lives beside them and shares the bash above.
+bash "${ROOT}/scripts/build-amneziawg.sh" "${WG_DST}" "${ARCH}"
+AWG_SAYS="$(env -i PATH="${WG_DST}:/usr/bin:/bin:/usr/sbin:/sbin" "${WG_DST}/awg-quick" 2>&1 || true)"
+if [[ "$AWG_SAYS" != *"Usage: awg-quick"* ]]; then
+  echo "error: bundled awg-quick cannot run on a Mac without Homebrew" >&2
+  exit 1
+fi
 echo "Done. Engines ready under ${ENGINES}"

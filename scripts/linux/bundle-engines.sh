@@ -1,6 +1,7 @@
 #!/bin/bash
 # Bundle Xray + OpenVPN + WireGuard tools into src-tauri/engines/ for Linux packages.
 # Usage: bundle-engines.sh
+# Requires: curl, unzip, apt, git, go, make, gcc.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -59,4 +60,6 @@ cp "$WG_BIN" "${WG_DST}/wg"
 cp "$WG_QUICK" "${WG_DST}/wg-quick"
 chmod 755 "${WG_DST}/wg" "${WG_DST}/wg-quick"
 echo "Bundled ${WG_DST}/wg + wg-quick"
+
+bash "${ROOT}/scripts/build-amneziawg.sh" "${WG_DST}"
 echo "Done."

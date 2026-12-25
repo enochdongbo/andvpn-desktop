@@ -1,0 +1,102 @@
+name: WireGuard Plus test
+
+# Builds the bundled Linux tools and makes a real tunnel with them.
+on:
+  push:
+    paths: &paths
+      - ".github/workflows/amneziawg-test.yml"
+      - "scripts/build-amneziawg.sh"
+      - "scripts/linux/**"
+      - "scripts/macos/*amneziawg*"
+      - "scripts/macos/bundle-engines.sh"
+      - "src-tauri/src/vpn/**"
+      - "src-tauri/Cargo.*"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux handshake and ping
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.25"
+          cache: false
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libayatana-appindicator3-dev libssl-dev \
+            libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev unzip iproute2 nftables iputils-ping
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Bundle engines as the release does
+        run: bash scripts/linux/bundle-engines.sh
+
+      - name: Run Rust tests and build the test binary
+        working-directory: src-tauri
+        run: |
+          set -euo pipefail
+          cargo test
+          cargo test --lib --no-run --message-format=json \
+            | jq -r 'select(.reason == "compiler-artifact" and .profile.test and .executable) | .executable' \
+            > "$RUNNER_TEMP/test-bin"
+          test -x "$(cat "$RUNNER_TEMP/test-bin")"
+
+      - name: Bring up a server and connect through the bundled tools
+        run: sudo bash scripts/linux/test-amneziawg.sh "$(cat "$RUNNER_TEMP/test-bin")"
+
+  macos:
+    name: Mac handshake
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.25"
+          cache: false
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Bundle engines as the release does
+        run: bash scripts/macos/bundle-engines.sh arm64
+
+      - name: Run Rust tests and build the test binary
+        working-directory: src-tauri
+        run: |
+          set -euo pipefail
+          cargo test
+          cargo test --lib --no-run --message-format=json \
+            | jq -r 'select(.reason == "compiler-artifact" and .profile.test and .executable) | .executable' \
+            > "$RUNNER_TEMP/test-bin"
+          test -x "$(cat "$RUNNER_TEMP/test-bin")"
+
+      - name: Bring up a server and connect through the bundled tools
+        run: sudo bash scripts/macos/test-amneziawg.sh "$(cat "$RUNNER_TEMP/test-bin")"

@@ -89,6 +89,7 @@ test.describe("AndVPN Connect UI", () => {
       "V2Ray",
       "OpenVPN",
       "WireGuard",
+      "WireGuard Plus",
       "IKEv2/IPSec",
       "OpenConnect",
       "SoftEther",

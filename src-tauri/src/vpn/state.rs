@@ -11,7 +11,7 @@ use super::models::{
     VpnStatusSnapshotDto,
 };
 use super::profiles::ProfileStore;
-use super::protocols::{all_capabilities, current_os};
+use super::protocols::{all_capabilities, current_os, session_protocol};
 use super::session::{HeartbeatOutcome, SessionClient};
 use super::traffic::{
     load_daily_totals, local_date_key, read_traffic, save_daily_totals, DailyTrafficTotals,
@@ -524,7 +524,11 @@ impl VpnManager {
                     device_id = Some(id.to_string());
                     match SessionClient::new() {
                         Ok(client) => {
-                            match client.start(id, &req.protocol, req.device_token.as_deref()) {
+                            match client.start(
+                                id,
+                                session_protocol(&req.protocol),
+                                req.device_token.as_deref(),
+                            ) {
                                 Ok(token) => session_token = Some(token),
                                 Err(err) => {
                                     eprintln!(
@@ -856,6 +860,7 @@ fn demo_placeholder_servers() -> Vec<AndVpnServerInfo> {
         load: 0,
         protocols: vec![
             "WIREGUARD".into(),
+            "AMNEZIAWG".into(),
             "OPENVPN".into(),
             "V2RAY".into(),
             "IPSEC".into(),

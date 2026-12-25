@@ -93,7 +93,7 @@ fn pkexec_available() -> bool {
 
 /// Run a shell command that needs privileges. Returns stdout (trimmed).
 /// Never uses interactive sudo.
-fn run_privileged_shell(script: &str) -> Result<String, BackendError> {
+pub(super) fn run_privileged_shell(script: &str) -> Result<String, BackendError> {
     if effective_uid_is_root() || allow_rootless_attempt() {
         let output = Command::new("sh")
             .args(["-c", script])
@@ -172,11 +172,11 @@ fn run_privileged_shell(script: &str) -> Result<String, BackendError> {
     }
 }
 
-fn shell_quote(s: &str) -> String {
+pub(super) fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\"'\"'"))
 }
 
-fn session_dir() -> Result<PathBuf, BackendError> {
+pub(super) fn session_dir() -> Result<PathBuf, BackendError> {
     let base = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("TMPDIR").map(PathBuf::from))
@@ -186,7 +186,7 @@ fn session_dir() -> Result<PathBuf, BackendError> {
     Ok(dir)
 }
 
-fn unique_id() -> String {
+pub(super) fn unique_id() -> String {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())

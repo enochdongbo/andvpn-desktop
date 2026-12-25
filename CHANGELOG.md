@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **WireGuard Plus on Mac and Linux (not proven)** — the disguised WireGuard (AmneziaWG) in your profile can now be chosen and connected; it counts as connected only after the server answers. Not on Windows yet.
 - **Real version in reports** — the app always told the server it was 0.1.7; it now sends its actual version and system.
 - **Data totals** — each heartbeat carries bytes received and sent, so the session monitor can show them.
 - **Sessions recover after sleep** — if the site closed a quiet session while the tunnel is still up, the app opens a new one; if the site ended it on purpose, the app stops reporting.

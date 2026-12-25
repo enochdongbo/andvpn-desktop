@@ -257,6 +257,23 @@ fn wireguard_companions_present(wg_quick: &Path) -> bool {
         .all(|name| wg_quick.with_file_name(name).is_file())
 }
 
+/// `awg-quick` ships in the WireGuard engine folder and shares its `bash`.
+/// Only AndVPN's own copy is used: its helpers must match each other.
+pub fn find_awg_quick() -> Option<PathBuf> {
+    find_bundled_or_appdata(EngineKind::WireGuard, &["awg-quick"])
+        .filter(|exe| amneziawg_companions_present(exe))
+}
+
+pub fn macos_amneziawg_complete() -> bool {
+    find_awg_quick().is_some_and(|exe| exe.with_file_name("bash").is_file())
+}
+
+fn amneziawg_companions_present(awg_quick: &Path) -> bool {
+    ["awg", "amneziawg-go"]
+        .iter()
+        .all(|name| awg_quick.with_file_name(name).is_file())
+}
+
 pub fn find_wg_exe() -> Option<PathBuf> {
     // Prefer sibling of wireguard.exe.
     if let Some(wg) = find_wireguard_exe() {
