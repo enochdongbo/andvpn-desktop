@@ -158,5 +158,5 @@ if [[ "$AWG_SAYS" != *"Usage: awg-quick"* ]]; then
   echo "error: bundled awg-quick cannot run on a Mac without Homebrew" >&2
   exit 1
 fi
-bash "${ROOT}/scripts/build-softether.sh" "${ENGINES}/softether" "${ARCH}"
+bash "${ROOT}/scripts/build-tunnel-helper.sh" "${ENGINES}/tunnel" "${ARCH}"
 echo "Done. Engines ready under ${ENGINES}"

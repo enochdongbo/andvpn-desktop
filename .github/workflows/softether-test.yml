@@ -5,8 +5,8 @@ on:
   push:
     paths: &paths
       - ".github/workflows/softether-test.yml"
-      - "helpers/softether/**"
-      - "scripts/build-softether.sh"
+      - "helpers/**"
+      - "scripts/build-tunnel-helper.sh"
       - "scripts/softether-test/**"
       - "scripts/linux/**"
       - "scripts/macos/*softether*"
@@ -59,7 +59,7 @@ jobs:
       - run: npm run build
 
       - name: Test the helper
-        working-directory: helpers/softether
+        working-directory: helpers/tunnel
         run: go test ./...
 
       - name: Bundle engines as the release does

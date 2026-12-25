@@ -64,10 +64,11 @@ write_profiles() {
 }
 
 run_live_test() {
-  local name="vpn::backend::unix_softether::tests::live_tunnel_through_bundled_helper"
-  env ANDVPN_SE_TEST_PROFILE="$TMP/good.vpn" \
-    ANDVPN_SE_TEST_BAD_PASSWORD="$TMP/bad-password.vpn" \
-    ANDVPN_SE_TEST_BAD_NAME="$TMP/bad-name.vpn" \
+  local name="vpn::backend::unix_tunnel::tests::live_tunnel_through_bundled_helper"
+  env ANDVPN_TUNNEL_TEST_TYPE=softether ANDVPN_TUNNEL_TEST_PING=192.168.30.1 \
+    ANDVPN_TUNNEL_TEST_PROFILE="$TMP/good.vpn" \
+    ANDVPN_TUNNEL_TEST_BAD_PASSWORD="$TMP/bad-password.vpn" \
+    ANDVPN_TUNNEL_TEST_BAD_NAME="$TMP/bad-name.vpn" \
     "$1" --ignored --exact --nocapture "$name" | tee "$TMP/result.txt"
   # A renamed test would otherwise "pass" by running nothing.
   grep -q "1 passed" "$TMP/result.txt"

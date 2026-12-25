@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **IKEv2 on Mac and Linux (not proven)** — sign in with your profile's username and password; the server must show a trusted certificate for its name. Nothing to install in the system's settings. Carries IPv4; IPv6 is blocked while connected.
 - **SoftEther on Mac and Linux (not proven)** — sign in to the SoftEther server with your profile, through its SSTP mode, with a bundled helper. The server's certificate is checked. Carries IPv4; IPv6 is blocked while connected.
 - **WireGuard Plus on Mac and Linux (not proven)** — the disguised WireGuard (AmneziaWG) in your profile can now be chosen and connected; it counts as connected only after the server answers. Not on Windows yet.
 - **Real version in reports** — the app always told the server it was 0.1.7; it now sends its actual version and system.

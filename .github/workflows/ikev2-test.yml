@@ -1,0 +1,139 @@
+name: IKEv2 test
+
+# Builds the bundled helper and signs in to a real strongSwan server with it.
+on:
+  push:
+    paths: &paths
+      - ".github/workflows/ikev2-test.yml"
+      - "helpers/**"
+      - "scripts/build-tunnel-helper.sh"
+      - "scripts/ikev2-test/**"
+      - "scripts/linux/**"
+      - "scripts/macos/*ikev2*"
+      - "scripts/macos/bundle-engines.sh"
+      - "src-tauri/src/vpn/**"
+      - "src-tauri/Cargo.*"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux sign-in and ping
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27"
+          cache: false
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libayatana-appindicator3-dev libssl-dev \
+            libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev unzip iproute2 iputils-ping
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Test the helper
+        working-directory: helpers/tunnel
+        run: go test ./...
+
+      - name: Bundle engines as the release does
+        run: bash scripts/linux/bundle-engines.sh
+
+      - name: Run Rust tests and build the test binary
+        working-directory: src-tauri
+        run: |
+          set -euo pipefail
+          cargo test
+          cargo test --lib --no-run --message-format=json \
+            | jq -r 'select(.reason == "compiler-artifact" and .profile.test and .executable) | .executable' \
+            > "$RUNNER_TEMP/test-bin"
+          test -x "$(cat "$RUNNER_TEMP/test-bin")"
+
+      - name: Sign in to a strongSwan server and ping through the tunnel
+        timeout-minutes: 8
+        run: sudo CI=true bash scripts/linux/test-ikev2.sh "$(cat "$RUNNER_TEMP/test-bin")"
+
+  # An Intel Mac: only there can a CI machine run the Linux server beside it.
+  macos:
+    name: Mac sign-in and ping
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27"
+          cache: false
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Bundle engines as the release does
+        run: bash scripts/macos/bundle-engines.sh x64
+
+      - name: Start a strongSwan server in a Linux virtual machine
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          brew install lima
+          mkdir -p "$RUNNER_TEMP/certs"
+          TMP="$RUNNER_TEMP/certs" bash -c 'source scripts/ikev2-test/common.sh; make_certificates'
+          limactl start --name=ikev2 --tty=false --vm-type=vz --network=vzNAT template://ubuntu-24.04
+          tar -C "$RUNNER_TEMP/certs" -cf - . | limactl shell ikev2 sh -c 'mkdir -p /tmp/certs && tar -C /tmp/certs -xf -'
+          limactl copy scripts/ikev2-test/server.sh ikev2:/tmp/server.sh
+          limactl shell ikev2 sudo bash /tmp/server.sh /tmp/certs
+          address="$(limactl shell ikev2 ip -4 -o addr show lima0 | awk '{print $4}' | cut -d/ -f1)"
+          test -n "$address"
+          echo "IKEV2_SERVER=$address" >> "$GITHUB_ENV"
+
+      # Not the whole suite: with OpenVPN installed, an older test asks macOS
+      # for an administrator password and waits for ever on a CI machine.
+      - name: Build the test binary
+        working-directory: src-tauri
+        run: |
+          set -euo pipefail
+          cargo test --lib --no-run --message-format=json \
+            | jq -r 'select(.reason == "compiler-artifact" and .profile.test and .executable) | .executable' \
+            > "$RUNNER_TEMP/test-bin"
+          test -x "$(cat "$RUNNER_TEMP/test-bin")"
+
+      - name: Sign in to the strongSwan server and ping through the tunnel
+        timeout-minutes: 8
+        run: |
+          sudo CI=true IKEV2_SERVER="$IKEV2_SERVER" IKEV2_CERTS="$RUNNER_TEMP/certs" \
+            bash scripts/macos/test-ikev2.sh "$(cat "$RUNNER_TEMP/test-bin")"
+
+      - name: Show the server's side if it failed
+        if: failure()
+        run: limactl shell ikev2 sudo journalctl --no-pager -n 80 || true

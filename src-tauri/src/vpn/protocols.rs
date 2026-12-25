@@ -175,11 +175,6 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             "bundled openvpn daemon with one-time administrator approval (osascript); no Homebrew required",
             "AndVPN OpenVPN engine (bundled / app-data / first-connect download / PATH)",
         ),
-        ("macos", "IPSEC") => (
-            BackendReadiness::Planned,
-            "NEVPNManager / NEVPNProtocolIKEv2 companion (not yet wired in Tauri host)",
-            "macOS built-in IKEv2",
-        ),
         ("macos", "V2RAY") => (
             BackendReadiness::Ready,
             "Xray local HTTP/SOCKS proxy (JSON or vmess:// / vless://); optional system proxy",
@@ -190,10 +185,10 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             "not proven yet: connect and tell us if it does not work",
             "openconnect (Homebrew / system)",
         ),
-        ("macos" | "linux", "SOFTETHER") => (
+        ("macos" | "linux", "SOFTETHER" | "IPSEC") => (
             BackendReadiness::Untested,
             "not proven yet: connect and tell us if it does not work",
-            "AndVPN SoftEther engine (bundled)",
+            "AndVPN tunnel engine (bundled)",
         ),
         // ── Linux (process helpers + pkexec; no interactive sudo) ─────────
         ("linux", "WIREGUARD") => (
@@ -210,11 +205,6 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             BackendReadiness::Ready,
             "bundled openvpn daemon via pkexec/root; no apt install required for end users",
             "AndVPN OpenVPN engine (bundled / app-data / first-connect download / PATH)",
-        ),
-        ("linux", "IPSEC") => (
-            BackendReadiness::Planned,
-            "strongswan / NetworkManager IPsec (not yet wired)",
-            "strongswan or NM (system)",
         ),
         ("linux", "V2RAY") => (
             BackendReadiness::Ready,
@@ -269,11 +259,7 @@ mod tests {
             // Can be tried, but not yet seen working against our server.
             ("OPENCONNECT", "untested"),
             ("SOFTETHER", "untested"),
-            // Built for Windows only.
-            (
-                "IPSEC",
-                if cfg!(windows) { "untested" } else { "planned" },
-            ),
+            ("IPSEC", "untested"),
         ] {
             let c = caps.iter().find(|c| c.id == id).unwrap();
             assert_eq!(c.readiness, expected, "{id}");

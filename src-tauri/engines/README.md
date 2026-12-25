@@ -8,7 +8,7 @@ Release workflows run `scripts/*/bundle-engines.*` and place binaries here:
   (`awg`, `awg-quick`, `amneziawg-go`, built by `scripts/build-amneziawg.sh`,
   licences in `wireguard/licenses/`)
 
-- `softether/` — `andvpn-softether`, macOS and Linux only, built by
-  `scripts/build-softether.sh` from `helpers/softether`
+- `tunnel/` — `andvpn-tunnel` (SoftEther and IKEv2), macOS and Linux only,
+  built by `scripts/build-tunnel-helper.sh` from `helpers/tunnel`
 
 These directories are gitignored; never commit binaries.

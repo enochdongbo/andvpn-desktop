@@ -9,7 +9,7 @@ mod unix_process;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 mod unix_amneziawg;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-mod unix_softether;
+mod unix_tunnel;
 #[cfg(target_os = "macos")]
 pub mod macos_ne;
 mod pending;
@@ -177,7 +177,8 @@ pub fn select_backend(protocol: &str) -> Box<dyn VpnBackend> {
             match proto.as_str() {
                 "WIREGUARD" => return Box::new(unix_process::UnixWireGuardBackend),
                 "AMNEZIAWG" => return Box::new(unix_amneziawg::UnixAmneziaWgBackend),
-                "SOFTETHER" => return Box::new(unix_softether::UnixSoftEtherBackend),
+                "SOFTETHER" => return Box::new(unix_tunnel::SOFTETHER),
+                "IPSEC" => return Box::new(unix_tunnel::IKEV2),
                 "OPENVPN" => return Box::new(unix_process::UnixOpenVpnBackend),
                 "OPENCONNECT" => return Box::new(unix_process::UnixOpenConnectBackend),
                 "V2RAY" => return Box::new(unix_process::UnixV2RayBackend),

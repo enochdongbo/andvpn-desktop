@@ -33,7 +33,7 @@ src-tauri/gen/schemas/
 src-tauri/engines/xray/
 src-tauri/engines/openvpn/
 src-tauri/engines/wireguard/
-src-tauri/engines/softether/
+src-tauri/engines/tunnel/
 # tauri icon extras (Windows NSIS uses icons/*.ico + pngs only)
 src-tauri/icons/android/
 src-tauri/icons/ios/
