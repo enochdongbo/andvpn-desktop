@@ -32,6 +32,7 @@ import type { PingUi } from "./components/ProfilesView.vue";
 import { fallbackImportChoices, nativeAndVpnFile, type ImportFormatChoice } from "./services/importPolicy";
 import { useUpdater } from "./services/updater";
 import * as vpnApi from "./services/vpnApi";
+import { shownName } from "./services/profileNames";
 import type {
   AndVpnConfig,
   AndVpnServerInfo,
@@ -118,7 +119,7 @@ const selectedServer = computed(
 
 const profileName = computed(() => {
   const cfg = fullConfig.value;
-  return cfg ? cfg.deviceName || cfg.deviceId : null;
+  return cfg ? shownName(cfg, profilesState.value.profiles) : null;
 });
 
 /** Any protocol with a config blob can attempt connect; backend returns honest errors if not ready. */
@@ -271,7 +272,7 @@ async function disconnectNow() {
 
 function profileNameOf(id: string): string {
   const cfg = profilesState.value.profiles.find((p) => p.deviceId === id);
-  return cfg ? cfg.deviceName || cfg.deviceId : id;
+  return cfg ? shownName(cfg, profilesState.value.profiles) : id;
 }
 
 async function runSwitch(id: string) {

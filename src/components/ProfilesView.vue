@@ -8,6 +8,7 @@ import {
   profileProtoTag,
 } from "../services/profiles";
 import type { AndVpnConfig } from "../types/andvpn";
+import { shownName } from "../services/profileNames";
 import ImportConfigView from "./ImportConfigView.vue";
 import ShareProfileSheet from "./ShareProfileSheet.vue";
 
@@ -137,10 +138,14 @@ function renameBlockedReason(id: string): string | null {
   return t("profiles.renameBlocked");
 }
 
+function nameOf(cfg: AndVpnConfig): string {
+  return shownName(cfg, props.profiles);
+}
+
 function startRename(cfg: AndVpnConfig) {
   if (renameBlockedReason(cfg.deviceId)) return;
   editingId.value = cfg.deviceId;
-  draftName.value = cfg.deviceName || cfg.deviceId;
+  draftName.value = nameOf(cfg);
   renameError.value = null;
 }
 
@@ -236,7 +241,7 @@ const localCount = computed(() => props.profiles.length);
           type="button"
           class="profile-select"
           :aria-pressed="cfg.deviceId === activeId"
-          :aria-label="`${t('profiles.use')}: ${cfg.deviceName || cfg.deviceId}`"
+          :aria-label="`${t('profiles.use')}: ${nameOf(cfg)}`"
           @click="emit('select', cfg.deviceId)"
         >
           <span class="profile-proto" aria-hidden="true">
@@ -265,7 +270,7 @@ const localCount = computed(() => props.profiles.length);
             </template>
             <template v-else>
               <span class="profile-name-row">
-                <span class="profile-name">{{ cfg.deviceName || cfg.deviceId }}</span>
+                <span class="profile-name">{{ nameOf(cfg) }}</span>
                 <span
                   v-if="cfg.deviceId === activeId"
                   class="profile-active-dot"
@@ -316,7 +321,7 @@ const localCount = computed(() => props.profiles.length);
             class="profile-icon-btn"
             data-testid="profile-share"
             :title="t('share.title')"
-            :aria-label="`${t('share.title')}: ${cfg.deviceName || cfg.deviceId}`"
+            :aria-label="`${t('share.title')}: ${nameOf(cfg)}`"
             @click.stop="shareProfile = cfg"
           >
             <svg class="profile-share-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -330,7 +335,7 @@ const localCount = computed(() => props.profiles.length);
           <button
             type="button"
             class="profile-icon-btn danger"
-            :aria-label="`${t('profiles.remove')}: ${cfg.deviceName || cfg.deviceId}`"
+            :aria-label="`${t('profiles.remove')}: ${nameOf(cfg)}`"
             :title="t('profiles.remove')"
             @click.stop="emit('remove', cfg.deviceId)"
           >

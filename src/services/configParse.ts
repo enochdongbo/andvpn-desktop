@@ -55,7 +55,7 @@ function wrapSingle(
   port: number,
   fileName?: string,
 ): AndVpnConfig {
-  const label = fileName?.replace(/\.(conf|ovpn|andvpn|json)$/i, "") || `Imported ${displayName}`;
+  const label = fileName?.replace(/\.(conf|ovpn|andvpn|json)$/i, "") || displayName;
   const protocolEntry: AndVpnProtocolEntry = {
     protocol,
     displayName,

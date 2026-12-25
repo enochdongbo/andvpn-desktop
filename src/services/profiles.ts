@@ -67,8 +67,11 @@ export function profileProbeTarget(cfg: AndVpnConfig): { host: string; port: num
     cfg.servers?.[0]?.endpoint?.trim() ||
     "";
   if (!host) return null;
-  const port = entry?.port && entry.port > 0 ? entry.port : 443;
-  return { host, port };
+  // Some files write the port into the address as well ("example.com:443").
+  const inline = /^(\[[^\]]*\]|[^:]*):(\d{1,5})$/.exec(host);
+  const port =
+    entry?.port && entry.port > 0 ? entry.port : inline ? Number(inline[2]) : 443;
+  return { host: inline ? inline[1] : host, port };
 }
 
 /** Short protocol label for the compact row strip (V2Box-style). */
@@ -77,6 +80,8 @@ export function profileProtoTag(cfg: AndVpnConfig): string {
   switch (id) {
     case "WIREGUARD":
       return "WG";
+    case "AMNEZIAWG":
+      return "WG+";
     case "OPENVPN":
       return "OVPN";
     case "IPSEC":

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { localeTagFor } from "../services/expiry";
 import {
@@ -221,6 +221,14 @@ const privilegesCopy = computed(() => {
   return t("settings.privilegesBodyOther");
 });
 
+// Every page shares one scrolling area. Without this the Mac's web view keeps the
+// long menu's position and shows a short page scrolled into nothing.
+const scroller = ref<HTMLElement | null>(null);
+watch(page, async () => {
+  await nextTick();
+  if (scroller.value) scroller.value.scrollTop = 0;
+});
+
 function openPage(next: Exclude<SettingsPage, "hub">) {
   page.value = next;
 }
@@ -418,7 +426,7 @@ const checkLabel = computed(() => {
 </script>
 
 <template>
-  <section class="view settings-view" data-testid="settings-view">
+  <section ref="scroller" class="view settings-view" data-testid="settings-view">
     <header v-if="page === 'hub'" class="settings-hub-head" data-tauri-drag-region>
       <h2 class="section-title" data-tauri-drag-region>{{ t("settings.title") }}</h2>
       <p class="settings-hub-copy" data-tauri-drag-region>{{ t("settings.hubHint") }}</p>
