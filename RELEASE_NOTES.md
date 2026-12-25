@@ -1,20 +1,23 @@
-## AndVPN Desktop 0.1.43
+## AndVPN Desktop 0.1.44
 
 **Windows / macOS / Linux**
 
 ### What is new
 
-- **WireGuard Plus** on Mac and Linux. It is marked **Not proven**: tested
+- **SoftEther** and **IKEv2** on Mac and Linux, marked **Not proven**: tested
   against test servers, not yet on a real computer with our server.
-- On Linux use the `.deb` for WireGuard Plus; the AppImage may not connect.
-- WireGuard Plus is not available on Windows yet.
+- IKEv2 needs UDP ports 500 and 4500; some networks block them.
+- On Linux use the `.deb` for WireGuard Plus, SoftEther and IKEv2; the AppImage
+  may not connect.
+- If a connection drops, the app may still say Connected. Check after a network
+  change. A fix is coming.
 
 ### Install
 
-- **Windows:** `AndVPN_0.1.43_x64-setup.exe`
+- **Windows:** `AndVPN_0.1.44_x64-setup.exe`
 - **macOS:** open the DMG → **Install AndVPN** (not AndVPN.app from the disk image) → `/Applications/AndVPN.app`
   - Then Spotlight: **Cmd+Space** → type `AndVPN`
-- **Linux:** `AndVPN_0.1.43_x64.deb` or AppImage
+- **Linux:** `AndVPN_0.1.44_x64.deb` or AppImage
 
 ### Maintainers
 

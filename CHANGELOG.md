@@ -13,7 +13,7 @@
 - **Only `.andvpn` files are ours** — the app no longer puts its icon on, or opens by default, `.ovpn`, `.conf`, `.json` and `.txt` files. `.ovpn` and `.conf` list AndVPN under "Open with", and everything can still be imported inside the app. Updating on Windows gives the old file types back.
 - **Honest labels** — OpenConnect, IKEv2 and SoftEther show Planned until the server can serve them.
 
-## 0.1.43
+## 0.1.44
 
 - **Desktop config import fix** — native `.andvpn` files open and import directly, while fallback `.conf`, `.ovpn`, `.json`, and `.txt` files require an explicit format choice.
 - **Mac/Windows open-event hardening** — launch file paths and macOS Opened URLs feed the same importer, with startup queuing and visible read errors.
