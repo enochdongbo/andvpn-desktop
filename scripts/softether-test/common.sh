@@ -5,15 +5,28 @@ SERVER_NAME=softether.test
 # A throwaway authority and a server certificate for SERVER_NAME. SoftEther
 # takes only RSA keys in the older "RSA PRIVATE KEY" form.
 make_certificates() {
-  openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=AndVPN CI test authority" \
-    -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" \
+  # Its own settings file: some openssl builds add their defaults on top of
+  # -addext, and a Mac rejects a certificate with an extension twice.
+  cat > "$TMP/ca.cnf" <<'CNF'
+[req]
+distinguished_name = name
+x509_extensions = authority
+prompt = no
+[name]
+CN = AndVPN CI test authority
+[authority]
+basicConstraints = critical,CA:TRUE
+keyUsage = critical,keyCertSign,cRLSign
+subjectKeyIdentifier = hash
+CNF
+  openssl req -x509 -newkey rsa:2048 -nodes -sha256 -days 2 -config "$TMP/ca.cnf" \
     -keyout "$TMP/ca.key" -out "$TMP/ca.pem" 2>/dev/null
   openssl req -newkey rsa:2048 -nodes -subj "/CN=$SERVER_NAME" \
     -keyout "$TMP/server.pk8" -out "$TMP/server.csr" 2>/dev/null
-  printf 'subjectAltName=DNS:%s\nextendedKeyUsage=serverAuth\nkeyUsage=digitalSignature,keyEncipherment\n' \
+  printf 'basicConstraints=CA:FALSE\nsubjectAltName=DNS:%s\nextendedKeyUsage=serverAuth\nkeyUsage=critical,digitalSignature,keyEncipherment\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid\n' \
     "$SERVER_NAME" > "$TMP/server.ext"
   openssl x509 -req -in "$TMP/server.csr" -CA "$TMP/ca.pem" -CAkey "$TMP/ca.key" \
-    -CAcreateserial -days 2 -extfile "$TMP/server.ext" -out "$TMP/server.cer" 2>/dev/null
+    -CAcreateserial -sha256 -days 2 -extfile "$TMP/server.ext" -out "$TMP/server.cer" 2>/dev/null
   openssl rsa -traditional -in "$TMP/server.pk8" -out "$TMP/server.key" 2>/dev/null ||
     openssl rsa -in "$TMP/server.pk8" -out "$TMP/server.key" 2>/dev/null
 }
