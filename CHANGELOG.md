@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **SoftEther on Mac and Linux (not proven)** — sign in to the SoftEther server with your profile, through its SSTP mode, with a bundled helper. The server's certificate is checked. Carries IPv4; IPv6 is blocked while connected.
 - **WireGuard Plus on Mac and Linux (not proven)** — the disguised WireGuard (AmneziaWG) in your profile can now be chosen and connected; it counts as connected only after the server answers. Not on Windows yet.
 - **Real version in reports** — the app always told the server it was 0.1.7; it now sends its actual version and system.
 - **Data totals** — each heartbeat carries bytes received and sent, so the session monitor can show them.

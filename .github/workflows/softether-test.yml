@@ -1,0 +1,125 @@
+name: SoftEther test
+
+# Builds the bundled helper and signs in to a real SoftEther server with it.
+on:
+  push:
+    paths: &paths
+      - ".github/workflows/softether-test.yml"
+      - "helpers/softether/**"
+      - "scripts/build-softether.sh"
+      - "scripts/softether-test/**"
+      - "scripts/linux/**"
+      - "scripts/macos/*softether*"
+      - "scripts/macos/bundle-engines.sh"
+      - "src-tauri/src/vpn/**"
+      - "src-tauri/Cargo.*"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux sign-in and ping (server ${{ matrix.server }})
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        server: ["4.38", "4.44"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27"
+          cache: false
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libayatana-appindicator3-dev libssl-dev \
+            libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev unzip iproute2 iputils-ping
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Test the helper
+        working-directory: helpers/softether
+        run: go test ./...
+
+      - name: Bundle engines as the release does
+        run: bash scripts/linux/bundle-engines.sh
+
+      - name: Run Rust tests and build the test binary
+        working-directory: src-tauri
+        run: |
+          set -euo pipefail
+          cargo test
+          cargo test --lib --no-run --message-format=json \
+            | jq -r 'select(.reason == "compiler-artifact" and .profile.test and .executable) | .executable' \
+            > "$RUNNER_TEMP/test-bin"
+          test -x "$(cat "$RUNNER_TEMP/test-bin")"
+
+      - name: Sign in to a SoftEther server and ping through the tunnel
+        run: sudo CI=true bash scripts/linux/test-softether.sh "$(cat "$RUNNER_TEMP/test-bin")" "${{ matrix.server }}"
+
+  macos:
+    name: Mac sign-in and ping
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.27"
+          cache: false
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Bundle engines as the release does
+        run: bash scripts/macos/bundle-engines.sh arm64
+
+      - name: Install a SoftEther server to test against
+        run: brew install softether
+
+      # Not the whole suite: with OpenVPN installed, an older test asks macOS
+      # for an administrator password and waits for ever on a CI machine.
+      - name: Build the test binary
+        working-directory: src-tauri
+        run: |
+          set -euo pipefail
+          cargo test --lib --no-run --message-format=json \
+            | jq -r 'select(.reason == "compiler-artifact" and .profile.test and .executable) | .executable' \
+            > "$RUNNER_TEMP/test-bin"
+          test -x "$(cat "$RUNNER_TEMP/test-bin")"
+
+      - name: Sign in to a SoftEther server and ping through the tunnel
+        timeout-minutes: 8
+        run: |
+          sudo CI=true SOFTETHER_PREFIX="$(brew --prefix softether)" \
+            bash scripts/macos/test-softether.sh "$(cat "$RUNNER_TEMP/test-bin")"

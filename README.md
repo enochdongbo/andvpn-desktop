@@ -35,7 +35,7 @@ Signing details for maintainers: [`docs/CODE_SIGNING.md`](docs/CODE_SIGNING.md).
 2. Open the DMG → double-click **Install AndVPN** (until Apple notarization is live — do not open AndVPN.app directly from the disk image).
 3. Install AndVPN places the app in Applications, clears download quarantine there, and launches AndVPN. Tap **Continue anyway** if shown.
 4. If Install AndVPN is blocked once: **Privacy & Security → Open Anyway**, then run Install AndVPN again.
-5. Import your **`.andvpn`** → **Connect**. Defaults to **V2Ray** when the profile includes it (bundled Xray — no Homebrew). **OpenVPN** and **WireGuard** use bundled engines (no separate client install). OpenConnect may still need a system binary + one admin approval; SoftEther/IKEv2 stay optional/planned on Mac.
+5. Import your **`.andvpn`** → **Connect**. Defaults to **V2Ray** when the profile includes it (bundled Xray — no Homebrew). **OpenVPN** and **WireGuard** use bundled engines (no separate client install). OpenConnect may still need a system binary + one admin approval; SoftEther is bundled but not yet proven; IKEv2 stays planned on Mac.
 
 ### End-user install (Linux)
 
@@ -55,14 +55,15 @@ CI builds installers on `v*` tags (or `workflow_dispatch` with a matching tag).
 | **V2RAY** | **Ready** (bundled Xray) | **Ready** (bundled Xray) | **Ready** (bundled Xray) |
 | **OPENCONNECT** | **Ready** | **Ready** (admin) | **Ready** (pkexec) |
 | **IPSEC / IKEv2** | **Ready** | Planned | Planned |
-| **SOFTETHER** | **Ready** | Planned | Planned |
+| **SOFTETHER** | **Ready** | Not proven (bundled + admin) | Not proven (bundled + pkexec) |
 
 On Connect, open the **Protocol** chip (chevron) to pick any protocol present in your `.andvpn`.
 
 ## Residual OS limits
 
 - macOS / Linux WireGuard, OpenVPN, and OpenConnect need a **one-time admin** approval (osascript / pkexec) or root; **V2Ray** does not.
-- IKEv2 and SoftEther are Windows-ready; macOS/Linux remain planned.
+- IKEv2 is Windows-ready; macOS/Linux remain planned.
+- macOS / Linux SoftEther uses the server's SSTP mode (SSTP must be on) with a bundled helper (`helpers/softether`). It carries IPv4 only and blocks IPv6 while connected.
 - V2Ray applies a best-effort system HTTP proxy; some desktop environments may need manual proxy settings.
 - **OpenVPN on filtered Wi‑Fi** — AndVPN tries profile UDP remotes, then TCP `9443`. If both are blocked, use **V2Ray** (default / one-click fallback). Optional TCP-over-SSH is advanced and **disabled by default**.
 

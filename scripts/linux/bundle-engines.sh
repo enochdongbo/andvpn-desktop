@@ -62,4 +62,5 @@ chmod 755 "${WG_DST}/wg" "${WG_DST}/wg-quick"
 echo "Bundled ${WG_DST}/wg + wg-quick"
 
 bash "${ROOT}/scripts/build-amneziawg.sh" "${WG_DST}"
+bash "${ROOT}/scripts/build-softether.sh" "${ENGINES}/softether"
 echo "Done."

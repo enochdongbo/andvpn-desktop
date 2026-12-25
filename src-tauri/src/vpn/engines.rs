@@ -75,6 +75,7 @@ pub enum EngineKind {
     WireGuard,
     OpenVpn,
     Xray,
+    SoftEther,
 }
 
 impl EngineKind {
@@ -83,6 +84,7 @@ impl EngineKind {
             Self::WireGuard => "wireguard",
             Self::OpenVpn => "openvpn",
             Self::Xray => "xray",
+            Self::SoftEther => "softether",
         }
     }
 
@@ -91,6 +93,7 @@ impl EngineKind {
             Self::WireGuard => "WireGuard",
             Self::OpenVpn => "OpenVPN",
             Self::Xray => "Xray",
+            Self::SoftEther => "SoftEther",
         }
     }
 }
@@ -272,6 +275,12 @@ fn amneziawg_companions_present(awg_quick: &Path) -> bool {
     ["awg", "amneziawg-go"]
         .iter()
         .all(|name| awg_quick.with_file_name(name).is_file())
+}
+
+/// AndVPN's own SoftEther helper (macOS and Linux).
+#[cfg(not(windows))]
+pub fn find_softether_helper() -> Option<PathBuf> {
+    find_bundled_or_appdata(EngineKind::SoftEther, &["andvpn-softether"])
 }
 
 pub fn find_wg_exe() -> Option<PathBuf> {

@@ -1,12 +1,12 @@
 //! WireGuard Plus (AmneziaWG) on macOS and Linux: bundled `awg-quick`, which
 //! uses the Linux kernel module when there is one and `amneziawg-go` otherwise.
 
-use super::unix_process::{run_privileged_shell, session_dir, shell_quote, unique_id};
+use super::unix_process::{
+    run_privileged_shell, session_dir, shell_quote, unique_id, write_private,
+};
 use super::{is_wireguard_config, BackendError, ConnectParams, TunnelSession, VpnBackend};
 use crate::vpn::engines;
 use std::fs;
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 /// How long the first handshake may take before the connect counts as failed.
@@ -73,16 +73,6 @@ fn plain_error(error: BackendError) -> BackendError {
     } else {
         error
     }
-}
-
-/// The profile holds a private key.
-fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
-    fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)?
-        .write_all(text.as_bytes())
 }
 
 /// Without a keepalive no handshake happens until something sends traffic.

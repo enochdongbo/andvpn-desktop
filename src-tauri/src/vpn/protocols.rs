@@ -190,10 +190,10 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             "not proven yet: connect and tell us if it does not work",
             "openconnect (Homebrew / system)",
         ),
-        ("macos", "SOFTETHER") => (
-            BackendReadiness::Planned,
-            "SoftEther vpnclient / vpncmd (not yet wired on macOS)",
-            "SoftEther client (optional)",
+        ("macos" | "linux", "SOFTETHER") => (
+            BackendReadiness::Untested,
+            "not proven yet: connect and tell us if it does not work",
+            "AndVPN SoftEther engine (bundled)",
         ),
         // ── Linux (process helpers + pkexec; no interactive sudo) ─────────
         ("linux", "WIREGUARD") => (
@@ -225,11 +225,6 @@ pub fn capability_for(protocol: &str) -> ProtocolCapability {
             BackendReadiness::Untested,
             "not proven yet: connect and tell us if it does not work",
             "openconnect (system)",
-        ),
-        ("linux", "SOFTETHER") => (
-            BackendReadiness::Planned,
-            "vpnclient / vpncmd (not yet wired on Linux)",
-            "SoftEther client (optional)",
         ),
         _ => (
             BackendReadiness::Unavailable,
@@ -273,13 +268,10 @@ mod tests {
             ("V2RAY", "ready"),
             // Can be tried, but not yet seen working against our server.
             ("OPENCONNECT", "untested"),
+            ("SOFTETHER", "untested"),
             // Built for Windows only.
             (
                 "IPSEC",
-                if cfg!(windows) { "untested" } else { "planned" },
-            ),
-            (
-                "SOFTETHER",
                 if cfg!(windows) { "untested" } else { "planned" },
             ),
         ] {

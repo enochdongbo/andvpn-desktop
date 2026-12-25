@@ -327,10 +327,10 @@ jobs:
 
       - run: npm ci
 
-      # Builds amneziawg-go (WireGuard Plus).
+      # Builds amneziawg-go (WireGuard Plus) and the SoftEther helper.
       - uses: actions/setup-go@v6
         with:
-          go-version: "1.25"
+          go-version: "1.27"
           cache: false
 
       - name: Bundle Xray + OpenVPN + WireGuard engines (self-contained)
@@ -348,6 +348,7 @@ jobs:
           test -x src-tauri/engines/wireguard/awg
           test -x src-tauri/engines/wireguard/awg-quick
           test -x src-tauri/engines/wireguard/amneziawg-go
+          test -x src-tauri/engines/softether/andvpn-softether
           mkdir -p release-engines
           tar -czf "release-engines/engine-openvpn-macos-${{ matrix.arch }}.tar.gz" -C src-tauri/engines/openvpn .
           tar -czf "release-engines/engine-xray-macos-${{ matrix.arch }}.tar.gz" -C src-tauri/engines/xray .
@@ -564,10 +565,10 @@ jobs:
 
       - run: npm ci
 
-      # Builds amneziawg-go (WireGuard Plus).
+      # Builds amneziawg-go (WireGuard Plus) and the SoftEther helper.
       - uses: actions/setup-go@v6
         with:
-          go-version: "1.25"
+          go-version: "1.27"
           cache: false
 
       - name: Bundle Xray + OpenVPN + WireGuard engines (self-contained)
@@ -585,6 +586,7 @@ jobs:
           test -x src-tauri/engines/wireguard/awg
           test -x src-tauri/engines/wireguard/awg-quick
           test -x src-tauri/engines/wireguard/amneziawg-go
+          test -x src-tauri/engines/softether/andvpn-softether
           mkdir -p release-engines
           tar -czf release-engines/engine-openvpn-linux-x64.tar.gz -C src-tauri/engines/openvpn .
           tar -czf release-engines/engine-xray-linux-x64.tar.gz -C src-tauri/engines/xray .
