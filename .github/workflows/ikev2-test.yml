@@ -104,13 +104,22 @@ jobs:
         run: bash scripts/macos/bundle-engines.sh x64
 
       - name: Start a strongSwan server in a Linux virtual machine
-        timeout-minutes: 15
+        timeout-minutes: 30
         run: |
           set -euo pipefail
-          brew install lima
+          # Lima's own release: Homebrew would compile it on Intel.
+          curl --fail --location --silent --show-error --retry 3 -o "$RUNNER_TEMP/lima.tar.gz" \
+            https://github.com/lima-vm/lima/releases/download/v2.3.2/lima-2.3.2-Darwin-x86_64.tar.gz
+          echo "ee8fdd7001c04ae27056b212cef451a5453fa9533858a2d74773dc8a179f9f6f  $RUNNER_TEMP/lima.tar.gz" \
+            | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/lima"
+          tar -xzf "$RUNNER_TEMP/lima.tar.gz" -C "$RUNNER_TEMP/lima"
+          export PATH="$RUNNER_TEMP/lima/bin:$PATH"
+          echo "$RUNNER_TEMP/lima/bin" >> "$GITHUB_PATH"
           mkdir -p "$RUNNER_TEMP/certs"
           TMP="$RUNNER_TEMP/certs" bash -c 'source scripts/ikev2-test/common.sh; make_certificates'
-          limactl start --name=ikev2 --tty=false --vm-type=vz --network=vzNAT template://ubuntu-24.04
+          limactl start --name=ikev2 --tty=false --vm-type=vz --network=vzNAT --containerd=none \
+            template:ubuntu-24.04
           tar -C "$RUNNER_TEMP/certs" -cf - . | limactl shell ikev2 sh -c 'mkdir -p /tmp/certs && tar -C /tmp/certs -xf -'
           limactl copy scripts/ikev2-test/server.sh ikev2:/tmp/server.sh
           limactl shell ikev2 sudo bash /tmp/server.sh /tmp/certs
