@@ -1,19 +1,20 @@
-## AndVPN Desktop 0.1.42
+## AndVPN Desktop 0.1.43
 
 **Windows / macOS / Linux**
 
 ### What is new
 
-- Settings: a page no longer opens scrolled into a blank area.
-- Profiles with machine-made names ("Imported …", "pool_…") now show their type.
-- The port is no longer shown twice.
+- **WireGuard Plus** on Mac and Linux. It is marked **Not proven**: tested
+  against test servers, not yet on a real computer with our server.
+- On Linux use the `.deb` for WireGuard Plus; the AppImage may not connect.
+- WireGuard Plus is not available on Windows yet.
 
 ### Install
 
-- **Windows:** `AndVPN_0.1.42_x64-setup.exe`
+- **Windows:** `AndVPN_0.1.43_x64-setup.exe`
 - **macOS:** open the DMG → **Install AndVPN** (not AndVPN.app from the disk image) → `/Applications/AndVPN.app`
   - Then Spotlight: **Cmd+Space** → type `AndVPN`
-- **Linux:** `AndVPN_0.1.42_x64.deb` or AppImage
+- **Linux:** `AndVPN_0.1.43_x64.deb` or AppImage
 
 ### Maintainers
 
