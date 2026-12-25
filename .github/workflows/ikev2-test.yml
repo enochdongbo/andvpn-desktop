@@ -79,7 +79,8 @@ jobs:
   macos:
     name: Mac sign-in and ping
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    # Homebrew builds several of the bundled tools from source on Intel.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
 
