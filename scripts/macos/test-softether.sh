@@ -4,27 +4,27 @@
 # tunnel to the server's own virtual network, not traffic to another computer.
 # Changes this machine's trusted certificates, hosts file and, while connected,
 # its routes and DNS, so run it on a throwaway CI machine only.
-# Usage (as root, after bundle-engines.sh and `brew install softether`):
-#   test-softether.sh <cargo test binary>
+# Usage (as root, after bundle-engines.sh and build-softether-test-server.sh):
+#   SOFTETHER_DIR=<server folder> test-softether.sh <cargo test binary>
 set -euo pipefail
 [ "${CI:-}" = "true" ] || { echo "Only for a throwaway CI machine." >&2; exit 1; }
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 TEST_BIN="${1:?usage: test-softether.sh <cargo test binary>}"
 TMP="$(mktemp -d)"
-PREFIX="${SOFTETHER_PREFIX:?set SOFTETHER_PREFIX to the Homebrew softether folder}"
+SERVER="${SOFTETHER_DIR:?set SOFTETHER_DIR to the folder with vpnserver and vpncmd}"
 source "${ROOT}/scripts/softether-test/common.sh"
 
 cleanup() {
-  "$PREFIX/bin/vpnserver" stop >/dev/null 2>&1 || true
+  "$SERVER/vpnserver" stop >/dev/null 2>&1 || true
   rm -rf "$TMP"
 }
 trap cleanup EXIT
 
-"$PREFIX/bin/vpnserver" start
-vpncmd() { "$PREFIX/bin/vpncmd" localhost /SERVER /PASSWORD:testadmin; }
+"$SERVER/vpnserver" start
+vpncmd() { "$SERVER/vpncmd" localhost /SERVER /PASSWORD:testadmin; }
 for _ in $(seq 1 15); do
-  "$PREFIX/bin/vpncmd" localhost /SERVER /CMD ServerPasswordSet testadmin >/dev/null 2>&1 && break
+  "$SERVER/vpncmd" localhost /SERVER /CMD ServerPasswordSet testadmin >/dev/null 2>&1 && break
   sleep 2
 done
 

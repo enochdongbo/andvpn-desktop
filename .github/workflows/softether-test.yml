@@ -104,8 +104,9 @@ jobs:
       - name: Bundle engines as the release does
         run: bash scripts/macos/bundle-engines.sh arm64
 
-      - name: Install a SoftEther server to test against
-        run: brew install softether
+      - name: Build a SoftEther server to test against
+        timeout-minutes: 15
+        run: bash scripts/macos/build-softether-test-server.sh "$RUNNER_TEMP/softether"
 
       # Not the whole suite: with OpenVPN installed, an older test asks macOS
       # for an administrator password and waits for ever on a CI machine.
@@ -121,5 +122,5 @@ jobs:
       - name: Sign in to a SoftEther server and ping through the tunnel
         timeout-minutes: 8
         run: |
-          sudo CI=true SOFTETHER_PREFIX="$(brew --prefix softether)" \
+          sudo CI=true SOFTETHER_DIR="$RUNNER_TEMP/softether/src/build" \
             bash scripts/macos/test-softether.sh "$(cat "$RUNNER_TEMP/test-bin")"
