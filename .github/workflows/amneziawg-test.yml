@@ -18,6 +18,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   linux:
     name: Linux handshake and ping
@@ -66,6 +70,7 @@ jobs:
   macos:
     name: Mac handshake
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
@@ -88,11 +93,12 @@ jobs:
       - name: Bundle engines as the release does
         run: bash scripts/macos/bundle-engines.sh arm64
 
-      - name: Run Rust tests and build the test binary
+      # Not the whole suite: with OpenVPN installed, an older test asks macOS
+      # for an administrator password and waits for ever on a CI machine.
+      - name: Build the test binary
         working-directory: src-tauri
         run: |
           set -euo pipefail
-          cargo test
           cargo test --lib --no-run --message-format=json \
             | jq -r 'select(.reason == "compiler-artifact" and .profile.test and .executable) | .executable' \
             > "$RUNNER_TEMP/test-bin"
