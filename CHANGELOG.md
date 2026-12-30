@@ -2,8 +2,6 @@
 
 ## Unreleased
 
-- **Security: imported profiles cannot run commands** — a `.ovpn` or `.conf` with lines such as `up`, `plugin` or `PostUp` is refused, and OpenVPN runs with `--script-security 1`.
-- **Security: Windows helper** — a random password, and it runs only the tunnel engines and Windows PowerShell.
 - **IKEv2 on Mac and Linux (not proven)** — sign in with your profile's username and password; the server must show a trusted certificate for its name. Nothing to install in the system's settings. Carries IPv4; IPv6 is blocked while connected.
 - **SoftEther on Mac and Linux (not proven)** — sign in to the SoftEther server with your profile, through its SSTP mode, with a bundled helper. The server's certificate is checked. Carries IPv4; IPv6 is blocked while connected.
 - **WireGuard Plus on Mac and Linux (not proven)** — the disguised WireGuard (AmneziaWG) in your profile can now be chosen and connected; it counts as connected only after the server answers. Not on Windows yet.
@@ -14,6 +12,11 @@
 - **WireGuard on Mac** — the release bundles `bash` 5 and `wireguard-go`, without which `wg-quick` could not start.
 - **Only `.andvpn` files are ours** — the app no longer puts its icon on, or opens by default, `.ovpn`, `.conf`, `.json` and `.txt` files. `.ovpn` and `.conf` list AndVPN under "Open with", and everything can still be imported inside the app. Updating on Windows gives the old file types back.
 - **Honest labels** — OpenConnect, IKEv2 and SoftEther show Planned until the server can serve them.
+
+## 0.1.45
+
+- **Security: imported profiles cannot run commands** — a `.ovpn` or `.conf` with lines such as `up`, `plugin` or `PostUp` is refused, and OpenVPN runs with `--script-security 1`.
+- **Security: Windows helper** — a random password, and it runs only the tunnel engines and Windows PowerShell.
 
 ## 0.1.44
 
