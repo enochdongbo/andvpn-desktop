@@ -218,6 +218,15 @@ mod tests {
             println!("{what}: {text}");
             assert!(text.split_whitespace().nth(1).is_some_and(|v| v != "0"));
         }
+        // The data usage view counts this interface: the app must find it from
+        // the route alone, and read what went through it.
+        use crate::vpn::tunnel_counters;
+        assert_eq!(tunnel_counters::tunnel_interface(), Some(interface.clone()));
+        let counted = tunnel_counters::read(&interface).expect("interface counters");
+        println!("counted: {} received, {} sent", counted.bytes_rx, counted.bytes_tx);
+        if cfg!(target_os = "linux") {
+            assert!(counted.bytes_rx > 0 && counted.bytes_tx > 0);
+        }
         backend.disconnect(&session).unwrap();
         std::thread::sleep(std::time::Duration::from_secs(1));
         assert_eq!(show(&["interfaces"]), before, "interface left behind");
