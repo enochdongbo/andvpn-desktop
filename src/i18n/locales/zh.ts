@@ -100,7 +100,6 @@ export default {
     bodyLinux:
       "如有需要，AndVPN 已为安装包添加可执行权限。点“继续安装”即可。",
     bodyGeneric: "AndVPN 已在后台处理安装权限。点“继续安装”即可。",
-    hint: "之后接入 Apple 公证与 Windows 可信签名后，此提示会移除。",
     continue: "继续安装",
     openSettings: "打开系统设置",
   },
@@ -383,6 +382,25 @@ export default {
     statusFailed: "无法检查更新。请检查网络后重试。",
     restartNow: "重启 AndVPN 以更新",
     updateNowShort: "立即更新",
+  },
+  common: {
+    formatTitle: "用哪种方式打开此文件？",
+    fileFormat: "文件格式",
+    openSelected: "按所选格式打开",
+    cancel: "取消",
+    protections: "网络保护",
+    mainMenu: "主菜单",
+    noEndpoint: "无服务器地址",
+    connectingVia: "正在通过 {protocol} 连接…",
+    useDefault: "默认",
+    custom: "自定义",
+    connectionMethod: "连接",
+  },
+  tray: {
+    show: "显示 AndVPN",
+    connect: "连接",
+    disconnect: "断开连接",
+    quit: "退出 AndVPN",
   },
 } as const;
 

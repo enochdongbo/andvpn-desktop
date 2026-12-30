@@ -331,7 +331,7 @@ const showStatusChips = computed(
       v-if="showStatusChips"
       class="status-chip-row"
       data-testid="network-status-chips"
-      aria-label="Network protections"
+      :aria-label="t('common.protections')"
     >
       <span v-if="showKillChip" class="status-chip">{{ t("connect.killSwitchOn") }}</span>
       <span v-if="showDnsChip" class="status-chip">{{ t("connect.dnsChip") }}</span>

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.48
+
+- **Arabic** — with right-to-left screens, next to English, French and Chinese; the tray menu and the Windows installer follow too. Translations are machine drafts.
+
 ## 0.1.47
 
 - **Plain words** — developer notes are gone from Settings, Servers and the install screen; the Windows helper section shows only on Windows.

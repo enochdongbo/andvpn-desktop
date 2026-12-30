@@ -297,6 +297,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             vpn_status,
             vpn_usage,
+            tray::set_tray_labels,
             vpn_list_servers,
             vpn_protocols,
             vpn_import_config,

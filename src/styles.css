@@ -185,7 +185,7 @@ html[data-theme="light"] .app-shell {
 .update-marquee__track {
   min-width: 0;
   overflow: hidden;
-  text-align: left;
+  text-align: start;
   color: inherit;
   -webkit-app-region: no-drag;
   app-region: no-drag;
@@ -456,7 +456,7 @@ html[data-platform="macos"] .view {
   background: var(--andvpn-panel);
   box-shadow: var(--andvpn-elev-shadow);
   color: var(--andvpn-fg);
-  text-align: left;
+  text-align: start;
   transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
 }
 
@@ -502,7 +502,7 @@ html[data-platform="macos"] .view {
 }
 
 .selector-chip__chevron {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--andvpn-info-fg);
   font-size: 0.95rem;
   line-height: 1;
@@ -584,7 +584,7 @@ html[data-platform="macos"] .view {
   border-radius: 14px;
   border: 1px solid transparent;
   background: var(--andvpn-elevated);
-  text-align: left;
+  text-align: start;
   transition: border-color 150ms ease, background 150ms ease;
 }
 
@@ -750,7 +750,7 @@ html[data-platform="macos"] .view {
 
 .meta-item span:last-child {
   color: var(--andvpn-muted);
-  text-align: right;
+  text-align: end;
 }
 
 .traffic-panel {
@@ -880,7 +880,7 @@ html[data-platform="macos"] .view {
   background: var(--andvpn-elevated);
   border: 1px solid var(--andvpn-hairline);
   box-shadow: var(--andvpn-elev-shadow);
-  text-align: left;
+  text-align: start;
   transition: border-color 150ms ease, background 150ms ease;
 }
 
@@ -909,7 +909,7 @@ html[data-platform="macos"] .view {
 .server-load {
   font-size: 0.78rem;
   color: var(--andvpn-muted);
-  text-align: right;
+  text-align: end;
 }
 
 .settings-hub-head,
@@ -985,7 +985,7 @@ html[data-platform="macos"] .view {
   gap: 12px;
   width: 100%;
   padding: 13px 14px;
-  text-align: left;
+  text-align: start;
   border-bottom: 1px solid var(--andvpn-hairline-soft);
   min-height: 52px;
   box-sizing: border-box;
@@ -1321,7 +1321,7 @@ html[data-platform="macos"] .view {
 }
 
 .link-btn {
-  margin-left: 8px;
+  margin-inline-start: 8px;
   color: var(--andvpn-primary);
   text-decoration: underline;
   font-size: 0.82rem;
@@ -1655,7 +1655,7 @@ html[data-theme="light"] .icon-btn svg {
   border-radius: 10px;
   border: 1px solid var(--andvpn-hairline-strong);
   background: var(--andvpn-inset);
-  text-align: left;
+  text-align: start;
   transition: border-color 150ms ease;
 }
 
@@ -1764,7 +1764,7 @@ html[data-theme="light"] .icon-btn svg {
   align-items: center;
   gap: 8px;
   padding: 5px 6px 5px 5px;
-  text-align: left;
+  text-align: start;
   min-width: 0;
   background: transparent;
   border: 0;
@@ -2139,7 +2139,7 @@ html[data-theme="light"] .icon-btn svg {
   border-radius: 12px;
   border: 1px solid var(--andvpn-hairline-strong);
   background: var(--andvpn-inset);
-  text-align: left;
+  text-align: start;
   transition: border-color 150ms ease, background 150ms ease;
 }
 

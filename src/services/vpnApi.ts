@@ -84,6 +84,17 @@ export async function getUsage(profileId: string): Promise<ProfileUsage> {
   return invoke<ProfileUsage>("vpn_usage", { profileId });
 }
 
+/** Writes the tray menu in the app's language. */
+export async function setTrayLabels(labels: {
+  show: string;
+  connect: string;
+  disconnect: string;
+  quit: string;
+}): Promise<void> {
+  if (!isTauri()) return;
+  await invoke("set_tray_labels", labels);
+}
+
 export async function getStatus(): Promise<VpnStatusSnapshot> {
   if (!isTauri()) return { ...browserStub };
   return invoke<VpnStatusSnapshot>("vpn_status");

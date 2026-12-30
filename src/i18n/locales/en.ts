@@ -102,7 +102,6 @@ export default {
       "AndVPN marked this install executable when needed. Tap Continue anyway to keep going.",
     bodyGeneric:
       "AndVPN applied install permissions in the background. Tap Continue anyway to keep going.",
-    hint: "Paid Apple notarization and Windows Trusted Signing come later — this screen goes away once those ship.",
     continue: "Continue anyway",
     openSettings: "Open system settings",
   },
@@ -392,6 +391,25 @@ export default {
     statusFailed: "Couldn’t check for updates. Check your connection and try again.",
     restartNow: "Restart AndVPN to update",
     updateNowShort: "Update now",
+  },
+  common: {
+    formatTitle: "How should this file open?",
+    fileFormat: "File format",
+    openSelected: "Open selected format",
+    cancel: "Cancel",
+    protections: "Network protections",
+    mainMenu: "Main menu",
+    noEndpoint: "No endpoint",
+    connectingVia: "Connecting via {protocol}…",
+    useDefault: "Default",
+    custom: "Custom",
+    connectionMethod: "Connection",
+  },
+  tray: {
+    show: "Show AndVPN",
+    connect: "Connect",
+    disconnect: "Disconnect",
+    quit: "Quit AndVPN",
   },
 } as const;
 

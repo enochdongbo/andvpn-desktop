@@ -84,6 +84,27 @@ fn tray_disconnect(app: &AppHandle) {
     });
 }
 
+/// The four menu lines, kept so the app can write them in its language.
+pub struct TrayItems([MenuItem<tauri::Wry>; 4]);
+
+/// Called by the screen on start and when the language changes.
+#[tauri::command]
+pub fn set_tray_labels(
+    app: AppHandle,
+    show: String,
+    connect: String,
+    disconnect: String,
+    quit: String,
+) -> Result<(), String> {
+    let Some(items) = app.try_state::<TrayItems>() else {
+        return Ok(());
+    };
+    for (item, text) in items.0.iter().zip([show, connect, disconnect, quit]) {
+        item.set_text(text).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// Register the menu-bar / tray icon. Call once from `setup`.
 pub fn setup_tray(app: &AppHandle) -> Result<(), String> {
     let show_i = MenuItem::with_id(app, "show", "Show AndVPN", true, None::<&str>)
@@ -101,6 +122,8 @@ pub fn setup_tray(app: &AppHandle) -> Result<(), String> {
         &[&show_i, &sep, &connect_i, &disconnect_i, &sep, &quit_i],
     )
     .map_err(|e| e.to_string())?;
+
+    app.manage(TrayItems([show_i, connect_i, disconnect_i, quit_i]));
 
     let icon = app
         .default_window_icon()

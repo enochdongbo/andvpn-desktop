@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { LANGUAGES } from "../i18n/languages";
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { localeTagFor } from "../services/expiry";
@@ -919,8 +920,8 @@ const checkLabel = computed(() => {
           @change="persist({ subscription: { userAgent: ($event.target as HTMLSelectElement).value as SubUserAgent } })"
         >
           <option value="andvpn">AndVPN</option>
-          <option value="default">Default</option>
-          <option value="custom">Custom</option>
+          <option value="default">{{ t("common.useDefault") }}</option>
+          <option value="custom">{{ t("common.custom") }}</option>
           <option value="chrome">Chrome</option>
           <option value="safari">Safari</option>
         </select>
@@ -948,7 +949,7 @@ const checkLabel = computed(() => {
           data-testid="settings-speed-method"
           @change="persist({ speedTest: { method: ($event.target as HTMLSelectElement).value as SpeedTestMethod } })"
         >
-          <option value="connection">Connection</option>
+          <option value="connection">{{ t("common.connectionMethod") }}</option>
           <option value="tcp">TCP</option>
           <option value="icmp">ICMP</option>
         </select>
@@ -1037,31 +1038,15 @@ const checkLabel = computed(() => {
       <p class="settings-hub-copy">{{ t("settings.languageHint") }}</p>
       <div class="lang-row">
         <button
+          v-for="language in LANGUAGES"
+          :key="language.code"
           type="button"
           class="lang-btn"
-          :class="{ active: locale === 'en' }"
-          data-testid="settings-lang-en"
-          @click="choose('en')"
+          :class="{ active: locale === language.code }"
+          :data-testid="`settings-lang-${language.code}`"
+          @click="choose(language.code)"
         >
-          EN
-        </button>
-        <button
-          type="button"
-          class="lang-btn"
-          :class="{ active: locale === 'zh' }"
-          data-testid="settings-lang-zh"
-          @click="choose('zh')"
-        >
-          中文
-        </button>
-        <button
-          type="button"
-          class="lang-btn"
-          :class="{ active: locale === 'fr' }"
-          data-testid="settings-lang-fr"
-          @click="choose('fr')"
-        >
-          FR
+          {{ language.name }}
         </button>
       </div>
     </div>

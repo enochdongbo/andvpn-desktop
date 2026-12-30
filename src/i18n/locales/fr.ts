@@ -103,7 +103,6 @@ export default {
       "AndVPN a rendu l’installation exécutable si besoin. Touchez Continuer quand même.",
     bodyGeneric:
       "AndVPN a appliqué les permissions d’installation en arrière-plan. Touchez Continuer quand même.",
-    hint: "La notarisation Apple et la signature Azure arriveront plus tard — cet écran disparaîtra alors.",
     continue: "Continuer quand même",
     openSettings: "Ouvrir les réglages système",
   },
@@ -406,5 +405,24 @@ export default {
     statusFailed: "Impossible de rechercher des mises à jour. Vérifiez votre connexion et réessayez.",
     restartNow: "Redémarrer AndVPN pour mettre à jour",
     updateNowShort: "Mettre à jour",
+  },
+  common: {
+    formatTitle: "Comment ouvrir ce fichier ?",
+    fileFormat: "Format du fichier",
+    openSelected: "Ouvrir avec ce format",
+    cancel: "Annuler",
+    protections: "Protections réseau",
+    mainMenu: "Menu principal",
+    noEndpoint: "Aucun point d’accès",
+    connectingVia: "Connexion via {protocol}…",
+    useDefault: "Par défaut",
+    custom: "Personnalisé",
+    connectionMethod: "Connexion",
+  },
+  tray: {
+    show: "Afficher AndVPN",
+    connect: "Se connecter",
+    disconnect: "Se déconnecter",
+    quit: "Quitter AndVPN",
   },
 } as const;

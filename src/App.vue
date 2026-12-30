@@ -51,7 +51,19 @@ const LEGACY_STORAGE_KEY = "andvpn.importedConfig";
 /** First-run Continue anyway sheet for interim unsigned installs. */
 const INSTALL_ALLOW_KEY = "andvpn.installAllow.dismissed";
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+watch(
+  locale,
+  () => {
+    void vpnApi.setTrayLabels({
+      show: t("tray.show"),
+      connect: t("tray.connect"),
+      disconnect: t("tray.disconnect"),
+      quit: t("tray.quit"),
+    });
+  },
+  { immediate: true },
+);
 const tab = ref<Tab>("connect");
 const installAllowOpen = ref(false);
 const installAllowBusy = ref(false);
@@ -331,7 +343,7 @@ async function runProfilePing(id: string) {
   } else {
     const probe = profileProbeTarget(cfg);
     if (!probe) {
-      profilePings[id] = { status: "fail", message: "No endpoint" };
+      profilePings[id] = { status: "fail", message: t("common.noEndpoint") };
       return;
     }
     result = await vpnApi.pingTarget({
@@ -440,7 +452,7 @@ async function toggleConnect() {
   status.value = {
     state: "connecting",
     protocol: selectedProtocol.value,
-    message: `Connecting via ${selectedProtocol.value}…`,
+    message: t("common.connectingVia", { protocol: selectedProtocol.value }),
     stub: true,
   };
 
@@ -743,7 +755,7 @@ onUnmounted(() => {
       />
     </main>
 
-    <nav class="bottom-nav" aria-label="Primary">
+    <nav class="bottom-nav" :aria-label="t('common.mainMenu')">
       <button
         type="button"
         class="nav-btn"

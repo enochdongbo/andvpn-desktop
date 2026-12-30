@@ -1,30 +1,26 @@
 import { createI18n } from "vue-i18n";
-import en from "./locales/en";
-import fr from "./locales/fr";
-import zh from "./locales/zh";
+import { LANGUAGES, type AppLocale } from "./languages";
 
-export type AppLocale = "en" | "zh" | "fr";
+export { LANGUAGES, type AppLocale };
 
 /** localStorage key for the user's Appearance language override. */
 export const LOCALE_STORAGE_KEY = "andvpn.locale";
 
-const APP_LOCALES: readonly AppLocale[] = ["en", "zh", "fr"];
-
 function isAppLocale(value: string | null | undefined): value is AppLocale {
-  return value === "en" || value === "zh" || value === "fr";
+  return LANGUAGES.some((language) => language.code === value);
+}
+
+function primaryOf(tag: string): string {
+  return tag.trim().toLowerCase().replace(/_/g, "-").split("-")[0] ?? "";
 }
 
 /**
  * Map a BCP 47 / OS language tag to an app locale.
- * fr* → fr, zh* → zh, en* → en, anything else → en.
+ * A tag whose language we have maps to it; anything else to English.
  */
 export function mapSystemLanguageTag(tag: string | null | undefined): AppLocale {
-  if (!tag) return "en";
-  const primary = tag.trim().toLowerCase().replace(/_/g, "-").split("-")[0] ?? "";
-  if (primary === "fr") return "fr";
-  if (primary === "zh") return "zh";
-  if (primary === "en") return "en";
-  return "en";
+  const primary = tag ? primaryOf(tag) : "";
+  return isAppLocale(primary) ? primary : "en";
 }
 
 /**
@@ -51,11 +47,8 @@ export function detectSystemLocale(
       : language;
   const tags = list?.length ? [...list] : single ? [single] : [];
   for (const tag of tags) {
-    const primary = tag.trim().toLowerCase().replace(/_/g, "-").split("-")[0] ?? "";
-    // Walk the preference list until we hit a supported primary (fr/zh/en).
-    if (primary === "fr" || primary === "zh" || primary === "en") {
-      return mapSystemLanguageTag(tag);
-    }
+    // Walk the preference list until we hit a language we have.
+    if (isAppLocale(primaryOf(tag))) return mapSystemLanguageTag(tag);
   }
   return "en";
 }
@@ -89,13 +82,26 @@ export const i18n = createI18n({
   legacy: false,
   locale: initialLocale,
   fallbackLocale: "en",
-  messages: { en, zh, fr },
+  messages: Object.fromEntries(
+    LANGUAGES.map((language) => [language.code, language.messages]),
+  ),
 });
+
+/** Right to left for the languages written that way. */
+export function applyDirection(locale: string) {
+  if (typeof document === "undefined") return;
+  const language = LANGUAGES.find((entry) => entry.code === locale);
+  document.documentElement.lang = locale;
+  document.documentElement.dir = language?.rtl ? "rtl" : "ltr";
+}
+
+applyDirection(initialLocale);
 
 /** Persist an explicit user choice from Settings (Appearance). */
 export function setLocale(locale: AppLocale) {
-  if (!APP_LOCALES.includes(locale)) return;
+  if (!isAppLocale(locale)) return;
   i18n.global.locale.value = locale;
+  applyDirection(locale);
   try {
     localStorage.setItem(LOCALE_STORAGE_KEY, locale);
   } catch {

@@ -1,3 +1,4 @@
+import { LANGUAGES } from "../i18n/languages";
 /**
  * Subscription expiry helpers — mirrors Android `AndVPNConfig`
  * (`daysRemaining` / `daysRemainingLabel` / badge tones).
@@ -82,7 +83,5 @@ export function formatExpiry(
 }
 
 export function localeTagFor(locale: string): string {
-  if (locale === "zh") return "zh-CN";
-  if (locale === "fr") return "fr-FR";
-  return "en-US";
+  return LANGUAGES.find((language) => language.code === locale)?.dateTag ?? "en-US";
 }
