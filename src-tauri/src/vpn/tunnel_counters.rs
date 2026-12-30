@@ -35,11 +35,16 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
 
 /// The tunnel interface that internet traffic currently goes through.
 pub fn tunnel_interface() -> Option<String> {
+    tunnel_interface_to(PROBE)
+}
+
+/// The tunnel interface that traffic to `address` goes through.
+pub fn tunnel_interface_to(address: &str) -> Option<String> {
     let name = if cfg!(target_os = "macos") {
-        let text = output("/sbin/route", &["-n", "get", PROBE])?;
+        let text = output("/sbin/route", &["-n", "get", address])?;
         word_after(&text, "interface:")?.to_string()
     } else {
-        let text = output("ip", &["route", "get", PROBE])?;
+        let text = output("ip", &["route", "get", address])?;
         word_after(&text, "dev")?.to_string()
     };
     is_tunnel(&name).then_some(name)

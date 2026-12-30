@@ -221,7 +221,13 @@ mod tests {
         // The data usage view counts this interface: the app must find it from
         // the route alone, and read what went through it.
         use crate::vpn::tunnel_counters;
-        assert_eq!(tunnel_counters::tunnel_interface(), Some(interface.clone()));
+        // The Mac test tunnel carries only the server's address; Linux's carries all.
+        let found = if cfg!(target_os = "macos") {
+            tunnel_counters::tunnel_interface_to("100.90.0.1")
+        } else {
+            tunnel_counters::tunnel_interface()
+        };
+        assert_eq!(found, Some(interface.clone()));
         let counted = tunnel_counters::read(&interface).expect("interface counters");
         println!("counted: {} received, {} sent", counted.bytes_rx, counted.bytes_tx);
         if cfg!(target_os = "linux") {
