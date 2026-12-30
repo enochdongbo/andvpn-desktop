@@ -21,7 +21,7 @@ export default {
     stubBanner:
       "AndVPN is a meta-client: import a multi-protocol .andvpn, then pick WireGuard / OpenVPN / V2Ray / IKEv2 / SoftEther / OpenConnect.",
     plannedBanner:
-      "{protocol} is planned on this OS — connect will explain what’s missing (system engine / platform API).",
+      "{protocol} is not available on this computer yet.",
     engineMissingBanner:
       "{protocol} is wired — AndVPN uses bundled or app-data engines first, then system PATH.",
     needConfig: "Import a .andvpn config first (Profiles) so the selected protocol has a profile.",
@@ -87,7 +87,7 @@ export default {
   servers: {
     title: "Locations",
     subtitle:
-      "Servers come from your imported .andvpn (dashboard bundle). Until then: live API if public, else a primary-host placeholder.",
+      "Choose where your connection goes out.",
     load: "Load",
     current: "Current",
     empty: "No servers yet — import a config in Profiles.",
@@ -108,7 +108,7 @@ export default {
   },
   settings: {
     title: "Settings",
-    hubHint: "Open a category. Each page keeps one job — connection, DNS, routing, or app info.",
+    hubHint: "Connection, privacy and app options.",
     back: "Back",
     groupNetwork: "Network",
     groupApp: "App",
@@ -121,7 +121,7 @@ export default {
     navSubscription: "Subscription settings",
     navSubscriptionHint: "Auto-update, announcements, and User-Agent.",
     navSpeedTest: "Speed test settings",
-    navSpeedTestHint: "Latency probe method and endpoints.",
+    navSpeedTestHint: "How server speed is measured.",
     navAdvanced: "Advanced settings",
     navAdvancedHint: "Proxy sharing and on-demand preferences.",
     navLanguage: "Language",
@@ -129,7 +129,7 @@ export default {
     navAppearance: "Appearance",
     navAppearanceHint: "Theme for the AndVPN interface.",
     navAbout: "About",
-    navAboutHint: "Version, helper, privacy, and protocol backends.",
+    navAboutHint: "Version, helper, privacy and protocols.",
     language: "Language",
     languageHint: "Choose from English, Chinese, and French.",
     appearanceHint: "Choose system, dark, or light theme.",
@@ -137,9 +137,9 @@ export default {
     themeSystem: "System",
     themeDark: "Dark",
     themeLight: "Light",
-    protocols: "Protocol backends",
+    protocols: "Protocols",
     protocolsHint:
-      "Self-contained: OpenVPN, WireGuard tools, and Xray ship inside AndVPN (bundle → app data → PATH). No separate OpenVPN/WireGuard/Xray install. Missing engines can still download on first connect.",
+      "Everything AndVPN needs to connect comes with the app.",
     about: "About",
     aboutBody:
       "AndVPN is developed by EKD Digital, a faith-driven software company creating ethical, innovative technology that serves businesses, communities, and people worldwide.",
@@ -149,22 +149,22 @@ export default {
     privilegesBody:
       "Windows needs one AndVPN Helper permission to create a real tunnel (AndVPN-branded, not WireGuard/OpenVPN/PowerShell). After that, Connect uses the helper quietly. macOS may ask for administrator approval once (osascript) for WireGuard / OpenVPN / OpenConnect; Linux elevates with pkexec. V2Ray, OpenVPN, and WireGuard use bundled engines (no Homebrew/apt client install).",
     privilegesBodyWindows:
-      "Windows needs one AndVPN Helper permission to create a real tunnel (AndVPN-branded, not WireGuard/OpenVPN/PowerShell). After that, Connect uses the helper quietly. V2Ray, OpenVPN, and WireGuard use bundled engines (no separate client install).",
+      "Windows asks you once to allow AndVPN. After that, Connect works without asking again.",
     privilegesBodyMacos:
-      "macOS may ask for administrator approval once (osascript) when WireGuard, OpenVPN, or OpenConnect needs elevated tunnel control. V2Ray, OpenVPN, and WireGuard use bundled engines — no Homebrew client install.",
+      "macOS may ask for your administrator password when AndVPN starts a tunnel.",
     privilegesBodyLinux:
-      "Linux elevates tunnel control with pkexec when needed. V2Ray, OpenVPN, and WireGuard use bundled engines (no apt/Homebrew client install).",
+      "Linux may ask for your password when AndVPN starts a tunnel.",
     privilegesBodyOther:
-      "Tunnel control may require a one-time privilege grant depending on your OS. V2Ray, OpenVPN, and WireGuard use bundled engines where available.",
+      "Your system may ask for permission when AndVPN starts a tunnel.",
     helper: "AndVPN Helper",
     helperHint:
-      "Owns network tunnel control so Connect never asks to open WireGuard, OpenVPN, or a terminal.",
+      "A small background service that sets up the connection for AndVPN.",
     helperRunning: "Running",
     helperNeedsPermission: "Needs permission",
     helperUnavailable: "Unavailable",
     helperInstall: "Grant permission",
     helperGrantHint:
-      "Windows will ask once to allow AndVPN. Approve AndVPN — not WireGuard or OpenVPN.",
+      "Windows will ask once to allow AndVPN.",
     privacy: "Privacy Policy",
     privacyHint: "How AndVPN handles your data.",
     privacyOpen: "Open in browser",
@@ -183,7 +183,7 @@ export default {
     includeLocalNetworksHint: "Route LAN destinations through the tunnel when supported.",
     dns: "DNS",
     dnsHint:
-      "Applied to V2Ray JSON on connect when enabled. Share links keep the engine defaults until expanded.",
+      "Applied to V2Ray connections when enabled.",
     fakeDns: "FakeDNS",
     queryStrategy: "Query strategy",
     applyDnsV2Ray: "Apply DNS to V2Ray",
@@ -203,7 +203,7 @@ export default {
     addDnsServer: "Add DNS server",
     routing: "Routing",
     routingHint:
-      "Domain strategy updates V2Ray safely. Managed geosite rules stay off by default so imported geo access is preserved.",
+      "Rules apply to V2Ray connections. Managed rules are off by default.",
     domainStrategy: "Domain strategy",
     manageRules: "Manage routing rules",
     manageRulesHint: "Prepend enabled geosite/geoip rules without deleting existing ones.",
@@ -225,7 +225,7 @@ export default {
     cancel: "Cancel",
     geoAssets: "Geo assets",
     geoAssetsHint:
-      "Keep bundled geosite/geoip intact. Import or download hooks queue until the helper applies files.",
+      "Downloaded or imported files are not applied yet.",
     geoSource: "Source",
     geoImportUrl: "Import URL",
     geoImportFile: "Import from file",
@@ -245,12 +245,12 @@ export default {
     userAgent: "User-Agent",
     customUserAgent: "Custom User-Agent",
     advanced: "Advanced",
-    advancedHint: "Proxy sharing and on-demand preferences (scaffolded; Windows wiring later).",
+    advancedHint: "Proxy sharing and on-demand connect.",
     proxyShare: "Share SOCKS5 & HTTP proxy",
     proxyShareHint: "Expose the local proxy on LAN when a backend bind is available.",
     proxySharePort: "SOCKS port",
     onDemand: "On demand",
-    onDemandHint: "Auto-connect rules for trusted networks (desktop scaffold).",
+    onDemandHint: "Not working yet.",
     reconnectNote: "Reconnect the VPN to apply tunnel, DNS, and routing changes.",
   },
   profiles: {
@@ -299,7 +299,7 @@ export default {
     qrAlt: "QR code for this profile",
     qrLoading: "Building QR…",
     qrFailed: "Could not build a QR code for this profile.",
-    qrCrowded: "This URI is large — QR may be hard to scan. Prefer Copy Uri Code or Export.",
+    qrCrowded: "This link is long, so the QR code may be hard to scan. Copy the link or export the file instead.",
     copiedUri: "URI copied.",
     copiedJson: "JSON copied.",
     exported: "File saved.",
@@ -310,7 +310,7 @@ export default {
     title: "Add a profile",
     hint: "Pick one way to import. Each import is saved as its own profile — nothing is overwritten.",
     fileTitle: "Import file / Open .andvpn",
-    fileSub: ".andvpn, WireGuard .conf or OpenVPN .ovpn — or double-click a .andvpn in Finder/Explorer",
+    fileSub: ".andvpn, WireGuard .conf or OpenVPN .ovpn — or double-click a .andvpn file",
     scanTitle: "Scan QR code",
     scanSub: "Use your webcam",
     imageTitle: "Upload QR image",
@@ -331,7 +331,7 @@ export default {
     allowCamera: "Allow camera",
     noCamera: "No camera available. Upload a QR image instead.",
     denied:
-      "Camera access was blocked. Allow AndVPN in Windows Settings → Privacy → Camera, or upload a QR image instead.",
+      "Camera access was blocked. Allow AndVPN to use the camera in your system settings, or upload a QR image instead.",
     inUse: "Camera is in use by another app. Close it and try again, or upload a QR image instead.",
     cameraError: "Could not start the camera. Upload a QR image instead.",
     notFound: "No QR code found in that image.",

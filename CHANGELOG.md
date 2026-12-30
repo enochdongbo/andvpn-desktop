@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.47
+
+- **Plain words** — developer notes are gone from Settings, Servers and the install screen; the Windows helper section shows only on Windows.
+
 ## Unreleased
 
 - **IKEv2 on Mac and Linux (not proven)** — sign in with your profile's username and password; the server must show a trusted certificate for its name. Nothing to install in the system's settings. Carries IPv4; IPv6 is blocked while connected.

@@ -40,7 +40,6 @@ const body = computed(() => {
       </header>
       <div class="confirm-body">
         <p>{{ body }}</p>
-        <p class="install-allow-hint">{{ t("installAllow.hint") }}</p>
         <div class="confirm-actions">
           <button
             v-if="platform === 'macos' || platform === 'windows'"

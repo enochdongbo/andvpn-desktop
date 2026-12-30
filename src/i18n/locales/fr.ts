@@ -21,7 +21,7 @@ export default {
     stubBanner:
       "AndVPN est un méta-client : importez un profil .andvpn multiprotocole, puis choisissez WireGuard / OpenVPN / V2Ray / IKEv2 / SoftEther / OpenConnect.",
     plannedBanner:
-      "{protocol} est prévu sur ce système — la connexion indiquera ce qui manque (moteur système / API plateforme).",
+      "{protocol} n’est pas encore disponible sur cet ordinateur.",
     engineMissingBanner:
       "{protocol} est pris en charge — AndVPN utilise d’abord les moteurs intégrés ou installés dans les données de l’application, puis ceux du PATH système.",
     needConfig:
@@ -88,7 +88,7 @@ export default {
   servers: {
     title: "Emplacements",
     subtitle:
-      "Les serveurs proviennent du profil .andvpn importé (fourni par le tableau de bord). En attendant : API en direct si elle est publique, sinon un serveur principal provisoire.",
+      "Choisissez par où sort votre connexion.",
     load: "Charger",
     current: "Actuel",
     empty: "Aucun serveur — importez un profil dans Profils.",
@@ -110,7 +110,7 @@ export default {
   settings: {
     title: "Paramètres",
     hubHint:
-      "Ouvrez une catégorie. Chaque page a un seul rôle — connexion, DNS, routage ou infos app.",
+      "Options de connexion, confidentialité et application.",
     back: "Retour",
     groupNetwork: "Réseau",
     groupApp: "Application",
@@ -123,7 +123,7 @@ export default {
     navSubscription: "Paramètres d’abonnement",
     navSubscriptionHint: "Mise à jour auto, annonces et User-Agent.",
     navSpeedTest: "Paramètres de test de vitesse",
-    navSpeedTestHint: "Méthode et points de terminaison de latence.",
+    navSpeedTestHint: "Comment la vitesse des serveurs est mesurée.",
     navAdvanced: "Paramètres avancés",
     navAdvancedHint: "Partage de proxy et connexion à la demande.",
     navLanguage: "Langue",
@@ -131,7 +131,7 @@ export default {
     navAppearance: "Apparence",
     navAppearanceHint: "Thème de l’interface AndVPN.",
     navAbout: "À propos",
-    navAboutHint: "Version, assistant, confidentialité et moteurs.",
+    navAboutHint: "Version, assistant, confidentialité et protocoles.",
     language: "Langue",
     languageHint: "Choisissez l’anglais, le chinois ou le français.",
     appearanceHint: "Choisissez le thème système, sombre ou clair.",
@@ -139,9 +139,9 @@ export default {
     themeSystem: "Système",
     themeDark: "Sombre",
     themeLight: "Clair",
-    protocols: "Moteurs de protocole",
+    protocols: "Protocoles",
     protocolsHint:
-      "Autonome : OpenVPN, outils WireGuard et Xray sont fournis avec AndVPN (paquet → données → PATH). Aucune installation séparée d’OpenVPN/WireGuard/Xray. Les moteurs manquants peuvent encore se télécharger à la première connexion.",
+      "Tout ce qu’il faut pour se connecter est inclus dans l’application.",
     about: "À propos",
     aboutBody:
       "AndVPN est développé par EKD Digital, une entreprise logicielle guidée par la foi qui crée des technologies éthiques et innovantes au service des entreprises, des communautés et des personnes dans le monde entier.",
@@ -151,22 +151,22 @@ export default {
     privilegesBody:
       "Sous Windows, une autorisation unique pour l’assistant AndVPN est nécessaire afin de créer un véritable tunnel (la demande est au nom d’AndVPN, pas de WireGuard / OpenVPN / PowerShell). Ensuite, l’assistant se charge de la connexion. Sur macOS, WireGuard / OpenVPN / OpenConnect peuvent demander une approbation administrateur une fois ; sous Linux, l’élévation passe par pkexec. V2Ray, OpenVPN et WireGuard utilisent les moteurs intégrés (sans installation Homebrew/apt du client).",
     privilegesBodyWindows:
-      "Sous Windows, une autorisation unique pour l’assistant AndVPN est nécessaire afin de créer un véritable tunnel (au nom d’AndVPN, pas de WireGuard / OpenVPN / PowerShell). Ensuite, l’assistant se charge de la connexion. V2Ray, OpenVPN et WireGuard utilisent les moteurs intégrés.",
+      "Windows vous demande une seule fois d’autoriser AndVPN. Ensuite, la connexion se fait sans redemander.",
     privilegesBodyMacos:
-      "Sur macOS, WireGuard / OpenVPN / OpenConnect peuvent demander une approbation administrateur une fois (osascript). V2Ray, OpenVPN et WireGuard utilisent les moteurs intégrés — pas d’installation Homebrew du client.",
+      "macOS peut demander votre mot de passe administrateur quand AndVPN ouvre un tunnel.",
     privilegesBodyLinux:
-      "Sous Linux, l’élévation passe par pkexec si besoin. V2Ray, OpenVPN et WireGuard utilisent les moteurs intégrés (sans installation apt/Homebrew du client).",
+      "Linux peut demander votre mot de passe quand AndVPN ouvre un tunnel.",
     privilegesBodyOther:
-      "Selon le système, le contrôle du tunnel peut nécessiter une autorisation unique. V2Ray, OpenVPN et WireGuard utilisent les moteurs intégrés lorsqu’ils sont disponibles.",
+      "Votre système peut demander une autorisation quand AndVPN ouvre un tunnel.",
     helper: "Assistant AndVPN",
     helperHint:
-      "Gère le contrôle du tunnel réseau pour que la connexion n’ouvre ni WireGuard, ni OpenVPN, ni un terminal.",
+      "Un petit service en arrière-plan qui établit la connexion pour AndVPN.",
     helperRunning: "En cours d’exécution",
     helperNeedsPermission: "Autorisation requise",
     helperUnavailable: "Indisponible",
     helperInstall: "Autoriser",
     helperGrantHint:
-      "Windows demandera une seule fois l’autorisation pour AndVPN. Autorisez AndVPN, pas WireGuard ou OpenVPN.",
+      "Windows demandera une fois d’autoriser AndVPN.",
     privacy: "Politique de confidentialité",
     privacyHint: "Comment AndVPN traite vos données.",
     privacyOpen: "Ouvrir dans le navigateur",
@@ -185,7 +185,7 @@ export default {
     includeLocalNetworksHint: "Router le LAN via le tunnel lorsque c’est pris en charge.",
     dns: "DNS",
     dnsHint:
-      "Fusionné dans le JSON V2Ray à la connexion si activé. Les liens de partage gardent les défauts du moteur jusqu’à expansion.",
+      "Appliqué aux connexions V2Ray lorsqu’il est activé.",
     fakeDns: "FakeDNS",
     queryStrategy: "Stratégie de requête",
     applyDnsV2Ray: "Appliquer le DNS à V2Ray",
@@ -205,7 +205,7 @@ export default {
     addDnsServer: "Ajouter un serveur DNS",
     routing: "Routage",
     routingHint:
-      "La stratégie de domaine met à jour V2Ray en toute sécurité. Les règles geosite gérées restent désactivées par défaut pour préserver l’accès geo importé.",
+      "Les règles s’appliquent aux connexions V2Ray. Les règles gérées sont désactivées par défaut.",
     domainStrategy: "Stratégie de domaine",
     manageRules: "Gérer les règles de routage",
     manageRulesHint:
@@ -228,7 +228,7 @@ export default {
     cancel: "Annuler",
     geoAssets: "Ressources geo",
     geoAssetsHint:
-      "Conserver geosite/geoip intégrés. Les imports/téléchargements sont mis en file jusqu’à application par l’assistant.",
+      "Les fichiers téléchargés ou importés ne sont pas encore appliqués.",
     geoSource: "Source",
     geoImportUrl: "URL d’import",
     geoImportFile: "Importer un fichier",
@@ -249,12 +249,12 @@ export default {
     customUserAgent: "User-Agent personnalisé",
     advanced: "Avancé",
     advancedHint:
-      "Partage de proxy et connexion à la demande (échafaudage ; câblage Windows plus tard).",
+      "Partage de proxy et connexion à la demande.",
     proxyShare: "Partager proxy SOCKS5 et HTTP",
     proxyShareHint: "Exposer le proxy local sur le LAN quand un bind est disponible.",
     proxySharePort: "Port SOCKS",
     onDemand: "À la demande",
-    onDemandHint: "Règles d’auto-connexion pour réseaux de confiance (échafaudage bureau).",
+    onDemandHint: "Pas encore fonctionnel.",
     reconnectNote:
       "Reconnectez le VPN pour appliquer les changements de tunnel, DNS et routage.",
   },
@@ -309,7 +309,7 @@ export default {
     qrLoading: "Génération du QR…",
     qrFailed: "Impossible de générer un code QR pour ce profil.",
     qrCrowded:
-      "Cet URI est volumineux — le QR peut être difficile à scanner. Préférez Copier Uri Code ou Exporter.",
+      "Ce lien est long : le code QR peut être difficile à scanner. Copiez le lien ou exportez le fichier.",
     copiedUri: "URI copié.",
     copiedJson: "JSON copié.",
     exported: "Fichier enregistré.",
@@ -320,7 +320,7 @@ export default {
     title: "Ajouter un profil",
     hint: "Choisissez une méthode d’importation. Chaque import est enregistré séparément, sans remplacer les autres.",
     fileTitle: "Importer / Ouvrir .andvpn",
-    fileSub: ".andvpn, WireGuard .conf ou OpenVPN .ovpn — ou double-cliquez un .andvpn dans le Finder",
+    fileSub: ".andvpn, WireGuard .conf ou OpenVPN .ovpn — ou double-cliquez sur un fichier .andvpn",
     scanTitle: "Scanner un code QR",
     scanSub: "Utiliser votre webcam",
     imageTitle: "Importer une image QR",
@@ -341,7 +341,7 @@ export default {
     allowCamera: "Autoriser la caméra",
     noCamera: "Aucune caméra disponible. Importez une image QR.",
     denied:
-      "L’accès à la caméra a été refusé. Autorisez AndVPN dans Paramètres Windows → Confidentialité → Caméra, ou importez une image QR.",
+      "L’accès à la caméra a été bloqué. Autorisez AndVPN dans les réglages du système, ou importez une image du code QR.",
     inUse:
       "La caméra est utilisée par une autre application. Fermez-la et réessayez, ou importez une image QR.",
     cameraError: "Impossible de démarrer la caméra. Importez une image QR.",

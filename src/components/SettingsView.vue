@@ -29,7 +29,7 @@ import {
 import * as vpnApi from "../services/vpnApi";
 import ReleaseList from "./ReleaseList.vue";
 import { autoUpdateEnabled, setAutoUpdate } from "../services/updateState";
-import { BASE_URL, PRIVACY_POLICY_URL, type ProtocolCapability } from "../types/andvpn";
+import { PRIVACY_POLICY_URL, type ProtocolCapability } from "../types/andvpn";
 import { setLocale, type AppLocale } from "../i18n";
 import { loadTheme, setTheme, type ThemeMode } from "../services/theme";
 
@@ -1129,13 +1129,17 @@ const checkLabel = computed(() => {
         <ul class="cap-list">
           <li v-for="cap in capabilities" :key="cap.id">
             <strong>{{ cap.displayName }}</strong>
-            <span class="cap-ready">{{ cap.readiness }}</span>
-            <span class="cap-engine">{{ cap.systemEngine }}</span>
+            <span class="cap-ready">{{ t(`protocol.${cap.readiness}`) }}</span>
           </li>
         </ul>
       </div>
 
-      <div class="settings-block" data-testid="settings-helper">
+      <!-- The helper exists only on Windows. -->
+      <div
+        v-if="helperStatus.status !== 'unavailable'"
+        class="settings-block"
+        data-testid="settings-helper"
+      >
         <h3>{{ t("settings.helper") }}</h3>
         <p>{{ t("settings.helperHint") }}</p>
         <p class="update-status" role="status" data-testid="settings-helper-status">
@@ -1173,11 +1177,6 @@ const checkLabel = computed(() => {
       <div class="settings-block">
         <h3>{{ t("settings.privileges") }}</h3>
         <p>{{ privilegesCopy }}</p>
-      </div>
-
-      <div class="settings-block">
-        <h3>{{ t("settings.baseUrl") }}</h3>
-        <p>{{ BASE_URL }}</p>
       </div>
 
       <div class="settings-block">

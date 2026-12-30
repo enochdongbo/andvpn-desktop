@@ -46,7 +46,6 @@ const rows = computed(() => {
       id,
       label: PROTO_LABELS[id] ?? protoLabel(id),
       readiness: cap?.readiness ?? "unavailable",
-      engine: cap?.systemEngine ?? "",
       configured,
       accent: protocolAccent(id),
     };
@@ -140,7 +139,6 @@ function onSelect(id: string) {
                     : t("protocol.missingConfig")
                 }}</span>
               </span>
-              <span class="proto-engine">{{ row.engine }}</span>
             </span>
             <span
               v-if="selected.toUpperCase() === row.id"
