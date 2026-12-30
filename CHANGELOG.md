@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Security: imported profiles cannot run commands** — a `.ovpn` or `.conf` with lines such as `up`, `plugin` or `PostUp` is refused, and OpenVPN runs with `--script-security 1`.
+- **Security: Windows helper** — a random password, and it runs only the tunnel engines and Windows PowerShell.
 - **IKEv2 on Mac and Linux (not proven)** — sign in with your profile's username and password; the server must show a trusted certificate for its name. Nothing to install in the system's settings. Carries IPv4; IPv6 is blocked while connected.
 - **SoftEther on Mac and Linux (not proven)** — sign in to the SoftEther server with your profile, through its SSTP mode, with a bundled helper. The server's certificate is checked. Carries IPv4; IPv6 is blocked while connected.
 - **WireGuard Plus on Mac and Linux (not proven)** — the disguised WireGuard (AmneziaWG) in your profile can now be chosen and connected; it counts as connected only after the server answers. Not on Windows yet.

@@ -32,7 +32,10 @@ pub fn allowed_program(requested: &str) -> Result<String, String> {
     if lower == "powershell.exe" {
         return Ok(system32(r"WindowsPowerShell\v1.0\powershell.exe"));
     }
-    let parts: Vec<&str> = lower.split('\\').collect();
+    // Windows also writes a drive path as \\?\C:\..., and the app's own folder
+    // can come in that form.
+    let plain = lower.strip_prefix(r"\\?\").unwrap_or(&lower);
+    let parts: Vec<&str> = plain.split('\\').collect();
     let on_a_drive = parts
         .first()
         .is_some_and(|d| d.len() == 2 && d.ends_with(':'));
@@ -74,6 +77,7 @@ mod tests {
             r"C:\Users\a\AppData\Local\AndVPN\engines\wireguard\wireguard.exe",
             r"C:\Users\a\AppData\Roaming\app\engines\openvpn\extract\bin\openvpn.exe",
             r"C:\Program Files\OpenVPN\bin\openvpn.exe",
+            r"\\?\C:\Users\a\AppData\Local\AndVPN\engines\openvpn\bin\openvpn.exe",
         ] {
             assert_eq!(allowed_program(ok).as_deref(), Ok(ok));
         }
@@ -89,6 +93,7 @@ mod tests {
             r"C:\x\engines\..\..\Temp\openvpn.exe",
             r"C:\x\engines\openvpn\evil.exe",
             r"\\host\share\engines\openvpn.exe",
+            r"\\?\UNC\host\share\engines\openvpn.exe",
         ] {
             assert!(allowed_program(bad).is_err(), "{bad}");
         }
