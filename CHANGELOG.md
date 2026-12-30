@@ -13,6 +13,11 @@
 - **Only `.andvpn` files are ours** — the app no longer puts its icon on, or opens by default, `.ovpn`, `.conf`, `.json` and `.txt` files. `.ovpn` and `.conf` list AndVPN under "Open with", and everything can still be imported inside the app. Updating on Windows gives the old file types back.
 - **Honest labels** — OpenConnect, IKEv2 and SoftEther show Planned until the server can serve them.
 
+## 0.1.46
+
+- **Data usage** — received and sent data for each profile by day, week, month and all time, with a chart. Kept on this computer across restarts and updates.
+- **Counting on Mac and Linux** — data is now counted for full-tunnel connections of every type, not only V2Ray.
+
 ## 0.1.45
 
 - **Security: imported profiles cannot run commands** — a `.ovpn` or `.conf` with lines such as `up`, `plugin` or `PostUp` is refused, and OpenVPN runs with `--script-security 1`.
