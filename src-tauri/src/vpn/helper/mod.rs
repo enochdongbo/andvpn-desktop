@@ -7,6 +7,8 @@
 #[cfg(windows)]
 mod client;
 #[cfg(windows)]
+mod guard;
+#[cfg(windows)]
 pub mod elevate;
 #[cfg(windows)]
 mod protocol;

@@ -1,6 +1,7 @@
 //! Elevated AndVPN Helper daemon — owns engine process control (hidden windows).
 
 use super::elevate::{process_is_elevated, HELPER_ARG};
+use super::guard;
 use super::protocol::{
     helper_data_dir, HelperRequest, HelperResponse, DEFAULT_PORT, PID_FILE, PORT_FILE, TOKEN_FILE,
 };
@@ -75,18 +76,11 @@ fn ensure_token(dir: &Path) -> Result<String, String> {
     let path = dir.join(TOKEN_FILE);
     if let Ok(existing) = fs::read_to_string(&path) {
         let t = existing.trim().to_string();
-        if t.len() >= 16 {
+        if guard::is_strong_token(&t) {
             return Ok(t);
         }
     }
-    let token = format!(
-        "andvpn-{:x}-{:x}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    );
+    let token = guard::new_token()?;
     fs::write(&path, &token).map_err(|e| e.to_string())?;
     Ok(token)
 }
@@ -165,7 +159,9 @@ fn dispatch(req: HelperRequest, token: &str, stop: &AtomicBool) -> HelperRespons
             if let Err(e) = check_token(&t, token) {
                 return e;
             }
-            match run_hidden(&exe, &args, cwd.as_deref(), true) {
+            match guard::allowed_program(&exe)
+                .and_then(|exe| run_hidden(&exe, &args, cwd.as_deref(), true))
+            {
                 Ok((code, _)) => HelperResponse {
                     ok: code == 0,
                     message: if code == 0 {
@@ -189,7 +185,9 @@ fn dispatch(req: HelperRequest, token: &str, stop: &AtomicBool) -> HelperRespons
             if let Err(e) = check_token(&t, token) {
                 return e;
             }
-            match run_hidden(&exe, &args, cwd.as_deref(), false) {
+            match guard::allowed_program(&exe)
+                .and_then(|exe| run_hidden(&exe, &args, cwd.as_deref(), false))
+            {
                 Ok((_, Some(pid))) => HelperResponse {
                     ok: true,
                     message: "started".into(),
@@ -205,7 +203,7 @@ fn dispatch(req: HelperRequest, token: &str, stop: &AtomicBool) -> HelperRespons
             if let Err(e) = check_token(&t, token) {
                 return e;
             }
-            match run_hidden("taskkill.exe", &format!("/F /PID {pid} /T"), None, true) {
+            match run_hidden(&guard::system32("taskkill.exe"), &format!("/F /PID {pid} /T"), None, true) {
                 Ok((code, _)) => HelperResponse {
                     ok: code == 0 || code == 128,
                     message: "stopped".into(),
@@ -247,11 +245,8 @@ fn run_hidden(
     cwd: Option<&str>,
     wait: bool,
 ) -> Result<(i32, Option<u32>), String> {
-    // Refuse elevating foreign brand installers as the helper entrypoint — engines
-    // are internal tools invoked *by* AndVPN Helper only.
-    let exe_path = PathBuf::from(exe);
-    if !exe_path.is_file() && which_exists(exe).is_none() {
-        return Err(format!("AndVPN engine binary missing: {}", exe_path.display()));
+    if !PathBuf::from(exe).is_file() {
+        return Err(format!("AndVPN engine binary missing: {exe}"));
     }
 
     let argv = split_args(args);
@@ -274,17 +269,6 @@ fn run_hidden(
     }
 }
 
-fn which_exists(name: &str) -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    for segment in std::env::split_paths(&path) {
-        let candidate = segment.join(name);
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -295,5 +279,27 @@ mod tests {
         assert_eq!(parts.len(), 2);
         assert_eq!(parts[0], "/installtunnelservice");
         assert_eq!(parts[1], r"C:\Temp\a b.conf");
+    }
+
+    #[test]
+    fn helper_answers_only_the_right_password_and_programs() {
+        let token = guard::new_token().unwrap();
+        let stop = AtomicBool::new(false);
+        let ask = |token_sent: &str, exe: &str| {
+            dispatch(
+                HelperRequest::Run {
+                    token: token_sent.into(),
+                    exe: exe.into(),
+                    args: "-NoProfile -Command exit".into(),
+                    cwd: None,
+                },
+                &token,
+                &stop,
+            )
+        };
+        assert!(!ask("andvpn-1-2", "powershell.exe").ok);
+        assert!(!ask(&token, "cmd.exe").ok);
+        let ran = ask(&token, "powershell.exe");
+        assert!(ran.ok, "{}", ran.message);
     }
 }

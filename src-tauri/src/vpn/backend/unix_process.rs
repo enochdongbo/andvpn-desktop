@@ -344,7 +344,7 @@ impl VpnBackend for UnixOpenVpnBackend {
         let script = format!(
             "cd {dir} && chmod +x {bin} 2>/dev/null || true; \
              {bin} --config {cfg} --log {log} --writepid {pid} --verb 3 --mute 0 \
-             --script-security 2 --daemon andvpn-ovpn; \
+             --script-security 1 --daemon andvpn-ovpn; \
              sleep 0.4; cat {pid}",
             dir = shell_quote(&ovpn_dir),
             bin = shell_quote(&exe.display().to_string()),

@@ -181,7 +181,7 @@ fn attempt_openvpn(
     let dco_flag = if disable_dco { " --disable-dco" } else { "" };
     // --mute 0 overrides profile mute so readiness markers stay visible in the log.
     let args = format!(
-        "--config {} --log {} --verb 3 --mute 0{dco_flag} --connect-timeout {REMOTE_CONNECT_TIMEOUT_SECS} --server-poll-timeout {REMOTE_CONNECT_TIMEOUT_SECS} --connect-retry 2 5",
+        "--config {} --log {} --verb 3 --mute 0{dco_flag} --connect-timeout {REMOTE_CONNECT_TIMEOUT_SECS} --server-poll-timeout {REMOTE_CONNECT_TIMEOUT_SECS} --connect-retry 2 5 --script-security 1",
         quote_arg(&config_path.display().to_string()),
         quote_arg(&log_path.display().to_string())
     );

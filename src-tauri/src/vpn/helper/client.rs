@@ -74,6 +74,25 @@ fn ping_ok() -> bool {
     )
 }
 
+/// A helper left running by an earlier version still has its guessable password
+/// and runs anything. Stop it, so that the new one takes its place.
+fn retire_old_helper() {
+    let Ok((token, port)) = token_and_port() else {
+        return;
+    };
+    if super::guard::is_strong_token(&token) {
+        return;
+    }
+    let _ = request_with_timeout(
+        HelperRequest::Shutdown { token },
+        Duration::from_secs(1),
+        Duration::from_secs(2),
+    );
+    // It leaves its accept loop on the next connection.
+    let _ = TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_secs(1));
+    thread::sleep(Duration::from_millis(500));
+}
+
 pub fn helper_status() -> HelperStatus {
     if ping_ok() {
         HelperStatus::Running
@@ -92,24 +111,9 @@ pub fn ensure_helper_cancellable(cancel: Option<&AtomicBool>) -> Result<(), Stri
     if cancel.is_some_and(|c| c.load(Ordering::SeqCst)) {
         return Err("Connection cancelled.".into());
     }
+    retire_old_helper();
     if ping_ok() {
         return Ok(());
-    }
-
-    // Seed a token before elevation so the helper can reuse it (or create its own).
-    if let Some(dir) = helper_data_dir() {
-        let _ = fs::create_dir_all(&dir);
-        let token_path = dir.join(TOKEN_FILE);
-        if !token_path.is_file() {
-            let seed = format!(
-                "andvpn-seed-{:x}",
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_nanos())
-                    .unwrap_or(0)
-            );
-            let _ = fs::write(token_path, seed);
-        }
     }
 
     // Prefer LocalAppData\AndVPN\andvpn-helper.exe so UAC never starts the GUI

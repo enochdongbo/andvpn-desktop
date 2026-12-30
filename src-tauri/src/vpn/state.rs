@@ -449,6 +449,15 @@ impl VpnManager {
         let format_hint = req.format_hint.as_deref();
         match super::config_import::parse_and_resolve_with_hint(&req.raw, format_hint) {
             Ok(mut parsed) => {
+                if let Some(message) = parsed.config.protocols.iter().find_map(|p| {
+                    super::safety::check_profile(&p.protocol, &p.config).err()
+                }) {
+                    return ImportResult {
+                        ok: false,
+                        message,
+                        config: None,
+                    };
+                }
                 name_bare_profile(&mut parsed.config, req.name.as_deref());
                 let saved = self.add_profile(parsed.config.clone());
                 ImportResult {
@@ -515,6 +524,28 @@ impl VpnManager {
             guard.status.stub = true;
             (attempt, cancel)
         };
+
+        // Checked here too: profiles saved before this rule, or fetched from a
+        // server, never went through the import check.
+        let offered = req.config.as_deref().unwrap_or_default();
+        if let Err(message) = super::safety::check_profile(&req.protocol, offered) {
+            let mut guard = self.inner.lock();
+            if guard.connect_attempt == attempt {
+                guard.connect_cancel = None;
+                guard.status = VpnStatusSnapshot {
+                    state: ConnState::Failed,
+                    protocol: Some(req.protocol),
+                    message: Some(message.clone()),
+                    stub: true,
+                    ..VpnStatusSnapshot::default()
+                };
+            }
+            return ConnectResult {
+                ok: false,
+                message,
+                status: Self::status_dto(&guard),
+            };
+        }
 
         let mut session_token = None;
         let mut device_id = None;

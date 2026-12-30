@@ -16,6 +16,7 @@ pub(crate) mod ping;
 mod platform;
 mod profiles;
 mod protocols;
+mod safety;
 mod session;
 mod state;
 mod traffic;
