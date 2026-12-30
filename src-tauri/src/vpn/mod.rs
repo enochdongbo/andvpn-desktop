@@ -20,6 +20,8 @@ mod safety;
 mod session;
 mod state;
 mod traffic;
+mod tunnel_counters;
+mod usage;
 pub(crate) mod xray_config;
 #[cfg(windows)]
 mod win_process;
@@ -28,3 +30,4 @@ pub use cleanup::{cleanup_owned_orphans, recover_stale_v2ray_proxy};
 pub use helper::helper_status;
 pub use models::*;
 pub use state::VpnManager;
+pub use usage::ProfileUsage;

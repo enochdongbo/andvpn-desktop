@@ -51,6 +51,14 @@ export default {
     routingChip: "路由",
     tunnelHealthWarn: "隧道显示已连接，但当前路径可能不可用 — 请尝试 V2Ray。",
   },
+  usage: {
+    title: "数据用量",
+    day: "今天",
+    week: "最近 7 天",
+    month: "最近 30 天",
+    all: "全部",
+    empty: "此时间段内暂无数据使用。",
+  },
   subscription: {
     title: "订阅",
     noExpiry: "无到期时间",

@@ -52,6 +52,14 @@ export default {
     tunnelHealthWarn:
       "Tunnel reports connected, but this path may be unusable — try V2Ray.",
   },
+  usage: {
+    title: "Data usage",
+    day: "Today",
+    week: "Last 7 days",
+    month: "Last 30 days",
+    all: "All time",
+    empty: "No data used in this period yet.",
+  },
   subscription: {
     title: "Subscription",
     noExpiry: "No expiry",

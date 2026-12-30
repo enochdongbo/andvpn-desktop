@@ -686,6 +686,7 @@ onUnmounted(() => {
         :busy="busy"
         :duration="duration"
         :profile-name="profileName"
+        :profile-id="fullConfig?.deviceId"
         :expires-at="fullConfig?.expiresAt"
         :now="now"
         :can-connect="canConnect"

@@ -27,6 +27,14 @@ async fn vpn_status(state: tauri::State<'_, VpnManager>) -> Result<VpnStatusSnap
 }
 
 #[tauri::command]
+async fn vpn_usage(
+    state: tauri::State<'_, VpnManager>,
+    profile_id: String,
+) -> Result<vpn::ProfileUsage, String> {
+    Ok(state.usage(&profile_id))
+}
+
+#[tauri::command]
 async fn vpn_list_servers(
     state: tauri::State<'_, VpnManager>,
 ) -> Result<DemoServersResponse, String> {
@@ -288,6 +296,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             vpn_status,
+            vpn_usage,
             vpn_list_servers,
             vpn_protocols,
             vpn_import_config,

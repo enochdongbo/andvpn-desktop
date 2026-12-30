@@ -53,6 +53,14 @@ export default {
     tunnelHealthWarn:
       "Le tunnel indique connecté, mais ce chemin peut être inutilisable — essayez V2Ray.",
   },
+  usage: {
+    title: "Données utilisées",
+    day: "Aujourd’hui",
+    week: "7 derniers jours",
+    month: "30 derniers jours",
+    all: "Depuis le début",
+    empty: "Aucune donnée utilisée sur cette période.",
+  },
   subscription: {
     title: "Abonnement",
     noExpiry: "Sans expiration",

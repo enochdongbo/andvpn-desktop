@@ -17,6 +17,7 @@ use super::traffic::{
     load_daily_totals, local_date_key, read_traffic, save_daily_totals, DailyTrafficTotals,
     TrafficTracker,
 };
+use super::usage::{local_hour_key, ProfileUsage, UsageHistory};
 use chrono::Utc;
 use parking_lot::Mutex;
 use std::path::PathBuf;
@@ -121,6 +122,7 @@ impl VpnStatusSnapshot {
 struct ManagerInner {
     status: VpnStatusSnapshot,
     daily_traffic: DailyTrafficTotals,
+    usage: UsageHistory,
     tunnel: Option<TunnelSession>,
     heartbeat_stop: Option<Arc<AtomicBool>>,
     stats_stop: Option<Arc<AtomicBool>>,
@@ -215,12 +217,27 @@ fn spawn_heartbeat(
     stop
 }
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use super::tunnel_counters::{read as read_interface, tunnel_interface as find_interface};
+
+/// Windows finds the tunnel's adapter itself, in `read_traffic`.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn find_interface() -> Option<String> {
+    None
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn read_interface(_name: &str) -> Option<super::traffic::TrafficCounters> {
+    None
+}
+
 fn spawn_stats_poller(
     manager: Arc<Mutex<ManagerInner>>,
     protocol: String,
     tunnel_name: Option<String>,
     xray_stats_api: Option<XrayStatsApi>,
     traffic_store_path: Option<PathBuf>,
+    interface: Option<String>,
 ) -> Arc<AtomicBool> {
     let stop = Arc::new(AtomicBool::new(false));
     let stop_flag = Arc::clone(&stop);
@@ -228,20 +245,22 @@ fn spawn_stats_poller(
         let mut tracker = TrafficTracker::default();
         let mut last_saved = std::time::Instant::now();
         while !stop_flag.load(Ordering::SeqCst) {
-            if let Some(counters) =
-                read_traffic(&protocol, tunnel_name.as_deref(), xray_stats_api.as_ref())
-            {
+            let reading = match interface.as_deref() {
+                Some(name) => read_interface(name),
+                None => read_traffic(&protocol, tunnel_name.as_deref(), xray_stats_api.as_ref()),
+            };
+            if let Some(counters) = reading {
                 let snap = tracker.update(counters);
                 let mut guard = manager.lock();
                 if guard.status.state == ConnState::Connected {
                     let previous_rx = guard.status.bytes_rx.unwrap_or(0);
                     let previous_tx = guard.status.bytes_tx.unwrap_or(0);
                     let date = local_date_key();
-                    guard.daily_traffic.add(
-                        &date,
-                        snap.bytes_rx.saturating_sub(previous_rx),
-                        snap.bytes_tx.saturating_sub(previous_tx),
-                    );
+                    let received = snap.bytes_rx.saturating_sub(previous_rx);
+                    let sent = snap.bytes_tx.saturating_sub(previous_tx);
+                    guard.daily_traffic.add(&date, received, sent);
+                    let profile = guard.status.device_id.clone().unwrap_or_default();
+                    guard.usage.add(&profile, &local_hour_key(), received, sent);
                     guard.status.bytes_rx = Some(snap.bytes_rx);
                     guard.status.bytes_tx = Some(snap.bytes_tx);
                     guard.status.rx_bps = Some(snap.rx_bps);
@@ -250,17 +269,19 @@ fn spawn_stats_poller(
                     guard.status.packets_tx = snap.packets_tx;
                     if last_saved.elapsed() >= Duration::from_secs(10) {
                         save_daily_totals(traffic_store_path.as_deref(), &guard.daily_traffic);
+                        guard.usage.save();
                         last_saved = std::time::Instant::now();
                     }
                 }
             }
             for _ in 0..10 {
                 if stop_flag.load(Ordering::SeqCst) {
-                    return;
+                    break;
                 }
                 thread::sleep(Duration::from_millis(100));
             }
         }
+        manager.lock().usage.save();
     });
     stop
 }
@@ -279,6 +300,11 @@ impl VpnManager {
             inner: Arc::new(Mutex::new(ManagerInner {
                 status: VpnStatusSnapshot::default(),
                 daily_traffic,
+                usage: UsageHistory::load(
+                    store_path
+                        .as_ref()
+                        .map(|path| path.with_file_name(super::usage::FILE_NAME)),
+                ),
                 tunnel: None,
                 heartbeat_stop: None,
                 stats_stop: None,
@@ -406,6 +432,11 @@ impl VpnManager {
             }
             Err(e) => self.profiles_result(false, e.to_string(), &guard.profiles),
         }
+    }
+
+    /// Data counted for one profile, by day and for today by hour.
+    pub fn usage(&self, profile: &str) -> ProfileUsage {
+        self.inner.lock().usage.profile(profile)
     }
 
     pub fn status(&self) -> VpnStatusSnapshotDto {
@@ -625,6 +656,12 @@ impl VpnManager {
 
         match backend.connect_cancellable(&params, &cancel) {
             Ok(session) => {
+                // Looked up before taking the lock: it starts a system program.
+                let interface = if req.protocol.eq_ignore_ascii_case("V2RAY") {
+                    None
+                } else {
+                    find_interface()
+                };
                 // Check if cancelled or superseded while connect was finishing.
                 let superseded = {
                     let mut guard = self.inner.lock();
@@ -658,7 +695,7 @@ impl VpnManager {
                         let has_traffic_source = if req.protocol.eq_ignore_ascii_case("V2RAY") {
                             xray_stats_api.is_some()
                         } else {
-                            cfg!(windows)
+                            cfg!(windows) || interface.is_some()
                         };
                         if live && has_traffic_source {
                             guard.stats_stop = Some(spawn_stats_poller(
@@ -667,6 +704,7 @@ impl VpnManager {
                                 tunnel_name,
                                 xray_stats_api,
                                 self.traffic_store_path.clone(),
+                                interface,
                             ));
                         }
                         guard.tunnel = Some(session.clone());

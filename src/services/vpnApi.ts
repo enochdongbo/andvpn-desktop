@@ -20,6 +20,7 @@ import {
   selectProfile,
   upsertProfile,
 } from "./profiles";
+import { EMPTY_USAGE, type ProfileUsage } from "./usage";
 
 const isTauri = () =>
   typeof window !== "undefined" &&
@@ -77,6 +78,11 @@ let browserStub: VpnStatusSnapshot = {
   message: "Browser preview — meta-protocol UI only",
   stub: true,
 };
+
+export async function getUsage(profileId: string): Promise<ProfileUsage> {
+  if (!isTauri()) return EMPTY_USAGE;
+  return invoke<ProfileUsage>("vpn_usage", { profileId });
+}
 
 export async function getStatus(): Promise<VpnStatusSnapshot> {
   if (!isTauri()) return { ...browserStub };

@@ -6,6 +6,7 @@ import {
   formatPacketCount,
   formatRate,
 } from "../services/trafficFormat";
+import UsageCard from "./UsageCard.vue";
 import type { NetworkSettings } from "../services/networkSettings";
 import {
   looksConnectedButUnusable,
@@ -21,6 +22,7 @@ const props = defineProps<{
   serverName: string;
   busy: boolean;
   duration: string | null;
+  profileId?: string;
   profileName: string | null;
   expiresAt?: string | null;
   now: number;
@@ -130,13 +132,12 @@ const readinessText = computed(() => {
   return null;
 });
 
+// The live panel is for the running connection; history is in the card below.
 const showTraffic = computed(
   () =>
     props.status.state === "connected" ||
     props.status.bytesRx != null ||
-    props.status.bytesTx != null ||
-    (props.status.bytesRxToday ?? 0) > 0 ||
-    (props.status.bytesTxToday ?? 0) > 0,
+    props.status.bytesTx != null,
 );
 
 const rxRate = computed(() =>
@@ -150,12 +151,6 @@ const rxTotal = computed(() =>
 );
 const txTotal = computed(() =>
   props.status.bytesTx != null ? formatDataBytes(props.status.bytesTx) : "—",
-);
-const rxToday = computed(() =>
-  props.status.bytesRxToday != null ? formatDataBytes(props.status.bytesRxToday) : "—",
-);
-const txToday = computed(() =>
-  props.status.bytesTxToday != null ? formatDataBytes(props.status.bytesTxToday) : "—",
 );
 const rxPackets = computed(() =>
   props.status.packetsRx != null ? formatPacketCount(props.status.packetsRx) : null,
@@ -372,10 +367,6 @@ const showStatusChips = computed(
               <small>{{ t("connect.session") }}</small>
               {{ rxTotal }}
             </span>
-            <span>
-              <small>{{ t("connect.today") }}</small>
-              {{ rxToday }}
-            </span>
           </div>
           <div v-if="rxPackets != null" class="traffic-packets">
             {{ t("connect.packets") }} <strong>{{ rxPackets }}</strong>
@@ -391,10 +382,6 @@ const showStatusChips = computed(
               <small>{{ t("connect.session") }}</small>
               {{ txTotal }}
             </span>
-            <span>
-              <small>{{ t("connect.today") }}</small>
-              {{ txToday }}
-            </span>
           </div>
           <div v-if="txPackets != null" class="traffic-packets">
             {{ t("connect.packets") }} <strong>{{ txPackets }}</strong>
@@ -402,6 +389,12 @@ const showStatusChips = computed(
         </div>
       </div>
     </div>
+
+    <UsageCard
+      v-if="profileId"
+      :profile-id="profileId"
+      :connected="status.state === 'connected'"
+    />
 
     <div class="connect-foot">
       <SubscriptionCard
