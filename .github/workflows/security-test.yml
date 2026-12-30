@@ -1,6 +1,7 @@
 name: Security tests
 
 # The Windows helper only compiles on Windows; its tests run here.
+# Runs on a change to the checks themselves or to this file.
 on:
   push:
     paths: &paths
