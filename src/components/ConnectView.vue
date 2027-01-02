@@ -19,6 +19,7 @@ import SubscriptionCard from "./SubscriptionCard.vue";
 const props = defineProps<{
   status: VpnStatusSnapshot;
   protocol: string;
+  automatic?: boolean;
   serverName: string;
   busy: boolean;
   duration: string | null;
@@ -124,9 +125,10 @@ const connectDisabled = computed(
     (needsProfile.value && !isOn.value),
 );
 const readinessText = computed(() => {
+  if (props.automatic) return t("protocol.auto");
   const r = props.capability?.readiness;
   if (r === "ready") return t("protocol.ready");
-  if (r === "untested") return t("protocol.untested");
+  if (r === "untested") return null;
   if (r === "planned") return t("protocol.planned");
   if (r) return t("protocol.unavailable");
   return null;

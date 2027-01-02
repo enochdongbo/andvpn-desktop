@@ -4,6 +4,7 @@ export default {
   tagline: "تطبيق واحد. كل أنواع الاتصال.",
   nav: { connect: "اتصال", servers: "الخوادم", profiles: "الملفات", settings: "الإعدادات" },
   connect: {
+    switched: "تم الاتصال بـ {name}. هذه الشبكة حجبت اختيارك الأول.",
     ready: "جاهز للاتصال",
     connected: "متصل",
     connecting: "جارٍ الاتصال…",
@@ -58,7 +59,7 @@ export default {
     emptyHint: "استورد ملف ‎.andvpn أو ملف إعداد لتفعيل الاتصال.",
     importCta: "استيراد إعداد",
   },
-  protocol: { choose: "اختر نوع الاتصال", done: "تم", ready: "جاهز", planned: "قريبًا", untested: "غير مُثبت", unavailable: "غير متاح", inConfig: "في الملف", missingConfig: "لا يوجد ملف" },
+  protocol: { auto: "تلقائي", autoHint: "يجرّب النوع التالي إذا لم يصل رد", choose: "اختر نوع الاتصال", done: "تم", ready: "جاهز", planned: "قريبًا", untested: "غير مُثبت", unavailable: "غير متاح", inConfig: "في الملف", missingConfig: "لا يوجد ملف" },
   servers: { title: "المواقع", subtitle: "اختر من أين يخرج اتصالك.", load: "الحِمل", current: "الحالي", empty: "لا توجد خوادم بعد. استورد إعدادًا من «الملفات»." },
   installAllow: {
     title: "السماح بتثبيت AndVPN",

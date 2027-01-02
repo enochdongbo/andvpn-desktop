@@ -527,6 +527,8 @@ impl VpnManager {
     }
 
     pub fn connect(&self, req: ConnectRequest) -> ConnectResult {
+        #[cfg(feature = "store")]
+        let req = super::sign_in::with_sign_in(self, req);
         let backend = select_backend(&req.protocol);
         self.connect_with_backend(req, backend)
     }

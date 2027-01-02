@@ -18,6 +18,8 @@ mod profiles;
 mod protocols;
 mod safety;
 mod session;
+#[cfg(feature = "store")]
+mod sign_in;
 mod state;
 mod traffic;
 mod tunnel_counters;

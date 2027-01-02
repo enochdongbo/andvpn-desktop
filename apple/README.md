@@ -29,8 +29,23 @@ variable `VITE_STORE`.
 The store build needs macOS 13 or later: Go 1.27, which builds the tunnel
 engine, no longer supports macOS 12.
 
+## Tested against AndVPN's server (2 January 2027, Apple chip)
+
+| Type | Result |
+|---|---|
+| V2Ray | Carries traffic |
+| OpenVPN | Carries traffic |
+| WireGuard Plus | Connects, but nothing comes back |
+| WireGuard | No handshake |
+| IKEv2, OpenConnect | No answer from the server |
+| SoftEther | The server closed the link, then gave no answer |
+
+The last five are hidden for AndVPN profiles (`src/services/offered.ts`).
+
+For a test without clicking, build with `ANDVPN_EXTRA_FEATURES=selftest` and
+start the app with `ANDVPN_SELFTEST=<PROTOCOL>`. Never release that build.
+
 ## Not done
 
-- No protocol has carried real traffic in this build yet.
 - The Intel half builds but has never run on an Intel Mac.
 - Not uploaded: the archive is signed for development only.

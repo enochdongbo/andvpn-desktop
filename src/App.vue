@@ -11,7 +11,10 @@ import ProtocolPicker from "./components/ProtocolPicker.vue";
 import QrScanner from "./components/QrScanner.vue";
 import ServersView from "./components/ServersView.vue";
 import SettingsView from "./components/SettingsView.vue";
+import { protoLabel } from "./types/andvpn";
+import { hiddenProtocols } from "./services/offered";
 import DataNotice from "./components/DataNotice.vue";
+import { connectWithFallback, loadAutomatic, saveAutomatic } from "./services/autoConnect";
 import { IS_STORE } from "./services/edition";
 import InstallPermissionSheet from "./components/InstallPermissionSheet.vue";
 import ImportFormatSheet from "./components/ImportFormatSheet.vue";
@@ -86,6 +89,7 @@ const canPinWindow = isTauri();
 const profilesState = ref<ProfilesState>(EMPTY_PROFILES);
 const importError = ref<string | null>(null);
 const protocolPickerOpen = ref(false);
+const automatic = ref(loadAutomatic());
 const pending = ref<{ kind: "switch" | "remove"; id: string; name: string } | null>(null);
 const now = ref(Date.now());
 const profilePings = reactive<Record<string, PingUi>>({});
@@ -149,8 +153,16 @@ const selectedCapability = computed(() =>
   ),
 );
 
+const hiddenIds = computed(() =>
+  hiddenProtocols(fullConfig.value?.connection?.fetchUrl),
+);
+
 const configuredProtocolIds = computed(() =>
-  fullConfig.value ? configuredProtocols(fullConfig.value) : [],
+  fullConfig.value
+    ? configuredProtocols(fullConfig.value).filter(
+        (id) => !hiddenIds.value.includes(id.toUpperCase()),
+      )
+    : [],
 );
 
 const duration = computed(() => {
@@ -194,7 +206,8 @@ function syncSelectionToActive() {
   }
   selectedServerId.value =
     cfg.servers?.find((s) => s.isCurrent)?.id ?? cfg.servers?.[0]?.id ?? null;
-  const configured = configuredProtocols(cfg);
+  const hidden = hiddenProtocols(cfg.connection?.fetchUrl);
+  const configured = configuredProtocols(cfg).filter((id) => !hidden.includes(id));
   // Prefer V2Ray when the profile includes it — works on filtered Wi‑Fi without
   // admin tools; OpenVPN/WireGuard remain one click away in the protocol picker.
   const preferred = cfg.activeProtocol?.toUpperCase();
@@ -436,40 +449,50 @@ async function toggleConnect() {
   }
 
   networkSettings.value = loadNetworkSettings();
-  const protoUpper = selectedProtocol.value.toUpperCase();
-  const configBlob =
-    protoUpper === "V2RAY"
-      ? applyNetworkSettingsToV2RayConfig(blob, networkSettings.value)
-      : blob;
-
-  const server = selectedServer.value;
-  const protoEntry = cfg?.protocols.find(
-    (p) => p.protocol.toUpperCase() === selectedProtocol.value.toUpperCase(),
-  );
-  const endpoint =
-    protoEntry?.endpoint || server?.endpoint || "vs.andgroupco.com";
-  const port = protoEntry?.port || 51820;
-
   const attempt = ++connectSeq;
-  status.value = {
-    state: "connecting",
-    protocol: selectedProtocol.value,
-    message: t("common.connectingVia", { protocol: selectedProtocol.value }),
-    stub: true,
-  };
-
-  const result = await vpnApi.connect({
-    protocol: selectedProtocol.value,
-    endpoint,
-    port,
-    deviceId: cfg?.deviceId ?? null,
-    deviceToken: cfg?.connection?.fetchToken ?? null,
-    config: configBlob,
+  const first = selectedProtocol.value;
+  const { protocol, result } = await connectWithFallback({
+    first,
+    others: configuredProtocolIds.value,
+    automatic: automatic.value,
+    stopped: () => attempt !== connectSeq,
+    connect: (id) => connectProtocol(id),
   });
   // Ignore stale results if the user clicked Disconnect while Connecting.
   if (attempt !== connectSeq) return;
-  const msg = vpnApi.sanitizeConnectMessage(result.status.message ?? result.message, t);
+  let msg = vpnApi.sanitizeConnectMessage(result.status.message ?? result.message, t);
+  if (result.ok && protocol !== first.toUpperCase()) {
+    msg = t("connect.switched", { name: protoLabel(protocol) });
+  }
   status.value = { ...result.status, message: msg };
+}
+
+/** One attempt with one protocol of the active profile. */
+async function connectProtocol(id: string) {
+  const cfg = fullConfig.value;
+  const blob = cfg ? protocolConfigBlob(cfg, id) : null;
+  const server = selectedServer.value;
+  const protoEntry = cfg?.protocols.find(
+    (p) => p.protocol.toUpperCase() === id.toUpperCase(),
+  );
+  selectedProtocol.value = id.toUpperCase();
+  status.value = {
+    state: "connecting",
+    protocol: id,
+    message: t("common.connectingVia", { protocol: protoLabel(id) }),
+    stub: true,
+  };
+  return vpnApi.connect({
+    protocol: id,
+    endpoint: protoEntry?.endpoint || server?.endpoint || "vs.andgroupco.com",
+    port: protoEntry?.port || 51820,
+    deviceId: cfg?.deviceId ?? null,
+    deviceToken: cfg?.connection?.fetchToken ?? null,
+    config:
+      blob && id.toUpperCase() === "V2RAY"
+        ? applyNetworkSettingsToV2RayConfig(blob, networkSettings.value)
+        : blob,
+  });
 }
 
 function selectServer(id: string) {
@@ -489,7 +512,10 @@ function selectServer(id: string) {
 }
 
 function selectProtocol(id: string) {
-  selectedProtocol.value = id.toUpperCase();
+  // Naming a protocol means that one and no other.
+  automatic.value = id === "AUTO";
+  saveAutomatic(automatic.value);
+  if (id !== "AUTO") selectedProtocol.value = id.toUpperCase();
   protocolPickerOpen.value = false;
 }
 
@@ -697,6 +723,7 @@ onUnmounted(() => {
         v-if="tab === 'connect'"
         :status="status"
         :protocol="selectedProtocol"
+        :automatic="automatic"
         :server-name="selectedServer?.name ?? '—'"
         :busy="busy"
         :duration="duration"
@@ -796,6 +823,8 @@ onUnmounted(() => {
     <ProtocolPicker
       :open="protocolPickerOpen"
       :selected="selectedProtocol"
+      :automatic="automatic"
+      :hidden-ids="hiddenIds"
       :capabilities="capabilities"
       :configured-ids="configuredProtocolIds"
       @close="protocolPickerOpen = false"

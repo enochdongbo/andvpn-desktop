@@ -1,4 +1,6 @@
 mod install_allow;
+#[cfg(feature = "selftest")]
+mod selftest;
 mod launch;
 #[cfg_attr(feature = "store", path = "releases_store.rs")]
 mod releases;
@@ -305,6 +307,8 @@ pub fn run() {
                 let _ = install_allow::apply_background_allow();
             });
             app.manage(VpnManager::with_store(dir.join("profiles.json")));
+            #[cfg(feature = "selftest")]
+            selftest::start(app.handle());
             if let Err(err) = tray::setup_tray(app.handle()) {
                 eprintln!("AndVPN tray/menu-bar status item unavailable: {err}");
             }

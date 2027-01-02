@@ -21,7 +21,7 @@ for arch in $ARCHS; do
   SDKROOT="$(xcrun --sdk macosx --show-sdk-path)" MACOSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" \
     cargo rustc --manifest-path src-tauri/Cargo.toml --release --lib \
     --target "$target" --crate-type staticlib \
-    --no-default-features --features store,tauri/custom-protocol
+    --no-default-features --features "store,tauri/custom-protocol${ANDVPN_EXTRA_FEATURES:+,$ANDVPN_EXTRA_FEATURES}"
   built="$built src-tauri/target/$target/release/libandvpn_desktop_lib.a"
 done
 

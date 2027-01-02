@@ -8,6 +8,7 @@ export default {
     settings: "Paramètres",
   },
   connect: {
+    switched: "Connecté avec {name}. Ce réseau a bloqué votre premier choix.",
     ready: "Prêt à se connecter",
     connected: "Connecté",
     connecting: "Connexion…",
@@ -76,6 +77,8 @@ export default {
     importCta: "Importer une configuration",
   },
   protocol: {
+    auto: "Automatique",
+    autoHint: "Essaie le type suivant quand l’un ne répond pas",
     choose: "Choisir un protocole",
     done: "Terminé",
     ready: "Prêt",

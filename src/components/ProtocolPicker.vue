@@ -10,6 +10,10 @@ import {
 const props = defineProps<{
   open: boolean;
   selected: string;
+  /** "Automatic" is chosen: the app tries the others itself. */
+  automatic?: boolean;
+  /** Types not to list. */
+  hiddenIds?: string[];
   capabilities: ProtocolCapability[];
   /** Protocol IDs that have an imported config blob (empty = none imported). */
   configuredIds: string[];
@@ -36,7 +40,8 @@ const rows = computed(() => {
   const capsById = new Map(
     props.capabilities.map((c) => [c.id.toUpperCase(), c]),
   );
-  return protocolOrder.map((id) => {
+  const shown = protocolOrder.filter((id) => !props.hiddenIds?.includes(id));
+  return shown.map((id) => {
     const cap = capsById.get(id);
     const configured =
       props.configuredIds.length === 0
@@ -77,8 +82,6 @@ function readinessLabel(readiness: string): string {
   switch (readiness) {
     case "ready":
       return t("protocol.ready");
-    case "untested":
-      return t("protocol.untested");
     case "planned":
       return t("protocol.planned");
     default:
@@ -113,11 +116,30 @@ function onSelect(id: string) {
       </header>
 
       <ul class="picker-list">
+        <li>
+          <button
+            type="button"
+            class="proto-card"
+            :class="{ selected: automatic }"
+            style="--proto-accent: #22c55e"
+            data-testid="protocol-auto"
+            @click="onSelect('AUTO')"
+          >
+            <span class="proto-swatch" aria-hidden="true" />
+            <span class="proto-body">
+              <span class="proto-title-row">
+                <span class="proto-name">{{ t("protocol.auto") }}</span>
+              </span>
+              <span class="proto-auto-hint">{{ t("protocol.autoHint") }}</span>
+            </span>
+            <span v-if="automatic" class="proto-check" aria-hidden="true">✓</span>
+          </button>
+        </li>
         <li v-for="row in rows" :key="row.id">
           <button
             type="button"
             class="proto-card"
-            :class="{ selected: selected.toUpperCase() === row.id }"
+            :class="{ selected: !automatic && selected.toUpperCase() === row.id }"
             :style="{ '--proto-accent': row.accent }"
             @click="onSelect(row.id)"
           >
@@ -126,6 +148,7 @@ function onSelect(id: string) {
               <span class="proto-title-row">
                 <span class="proto-name">{{ row.label }}</span>
                 <span
+                  v-if="row.readiness !== 'untested'"
                   class="proto-badge"
                   :data-readiness="row.readiness"
                 >{{ readinessLabel(row.readiness) }}</span>
@@ -141,7 +164,7 @@ function onSelect(id: string) {
               </span>
             </span>
             <span
-              v-if="selected.toUpperCase() === row.id"
+              v-if="!automatic && selected.toUpperCase() === row.id"
               class="proto-check"
               aria-hidden="true"
             >✓</span>
@@ -151,3 +174,11 @@ function onSelect(id: string) {
     </div>
   </div>
 </template>
+
+<style scoped>
+.proto-auto-hint {
+  display: block;
+  font-size: 0.78rem;
+  opacity: 0.75;
+}
+</style>

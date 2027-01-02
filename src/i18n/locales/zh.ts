@@ -8,6 +8,7 @@ export default {
     settings: "设置",
   },
   connect: {
+    switched: "已通过 {name} 连接。此网络阻止了您首选的方式。",
     ready: "准备连接",
     connected: "已连接",
     connecting: "正在连接…",
@@ -74,6 +75,8 @@ export default {
     importCta: "导入配置",
   },
   protocol: {
+    auto: "自动",
+    autoHint: "当某种方式没有响应时尝试下一种",
     choose: "选择协议",
     done: "完成",
     ready: "就绪",
