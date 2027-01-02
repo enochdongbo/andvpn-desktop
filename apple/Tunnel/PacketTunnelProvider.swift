@@ -182,7 +182,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
       self.engine = .login
       let settings = Self.fullTunnel(
         address: address, mask: netmask, mtu: info.mtu ?? 1400,
-        dns: info.dns?.isEmpty == false ? info.dns! : [dns.isEmpty ? "1.1.1.1" : dns])
+        dns: Self.resolvers(info.dns ?? [], chosen: dns))
       self.setTunnelNetworkSettings(settings) { error in
         if let error {
           self.stopEngine { done(error) }
@@ -198,6 +198,21 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         done(nil)
       }
     }
+  }
+
+  /// The server's resolvers, without private ones: ours hands out a gateway
+  /// address that refuses every lookup.
+  private static func resolvers(_ pushed: [String], chosen: String) -> [String] {
+    let usable = pushed.filter { address in
+      let parts = address.split(separator: ".").compactMap { Int($0) }
+      guard parts.count == 4 else { return true }
+      let isPrivate =
+        parts[0] == 10 || (parts[0] == 192 && parts[1] == 168)
+        || (parts[0] == 172 && (16...31).contains(parts[1]))
+      return !isPrivate
+    }
+    if !usable.isEmpty { return usable }
+    return chosen.isEmpty ? ["1.1.1.1", "8.8.8.8"] : [chosen]
   }
 
   /// Tells iOS when the connection is lost for good.

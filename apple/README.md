@@ -33,14 +33,16 @@ engine, no longer supports macOS 12.
 
 | Type | Result |
 |---|---|
-| V2Ray | Carries traffic |
-| OpenVPN | Carries traffic |
-| WireGuard Plus | Connects, but nothing comes back |
+| V2Ray, OpenVPN, SoftEther | Carry traffic |
+| OpenConnect | Signs in; the server forwards nothing |
+| WireGuard Plus | Handshake; nothing comes back |
 | WireGuard | No handshake |
-| IKEv2, OpenConnect | No answer from the server |
-| SoftEther | The server closed the link, then gave no answer |
+| IKEv2 | The system client gets no answer on this network |
 
-The last five are hidden for AndVPN profiles (`src/services/offered.ts`).
+OpenConnect and WireGuard Plus failed the same way with the engine run outside
+the app. Every type is listed; Automatic skips the three that carry nothing
+(`src/services/offered.ts`). A pushed private DNS address is replaced, because
+SoftEther's refused every lookup.
 
 For a test without clicking, build with `ANDVPN_EXTRA_FEATURES=selftest` and
 start the app with `ANDVPN_SELFTEST=<PROTOCOL>`. Never release that build.

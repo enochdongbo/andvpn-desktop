@@ -12,7 +12,7 @@ import QrScanner from "./components/QrScanner.vue";
 import ServersView from "./components/ServersView.vue";
 import SettingsView from "./components/SettingsView.vue";
 import { protoLabel } from "./types/andvpn";
-import { hiddenProtocols } from "./services/offered";
+import { automaticChoices } from "./services/offered";
 import DataNotice from "./components/DataNotice.vue";
 import { connectWithFallback, loadAutomatic, saveAutomatic } from "./services/autoConnect";
 import { IS_STORE } from "./services/edition";
@@ -153,16 +153,8 @@ const selectedCapability = computed(() =>
   ),
 );
 
-const hiddenIds = computed(() =>
-  hiddenProtocols(fullConfig.value?.connection?.fetchUrl),
-);
-
 const configuredProtocolIds = computed(() =>
-  fullConfig.value
-    ? configuredProtocols(fullConfig.value).filter(
-        (id) => !hiddenIds.value.includes(id.toUpperCase()),
-      )
-    : [],
+  fullConfig.value ? configuredProtocols(fullConfig.value) : [],
 );
 
 const duration = computed(() => {
@@ -206,8 +198,7 @@ function syncSelectionToActive() {
   }
   selectedServerId.value =
     cfg.servers?.find((s) => s.isCurrent)?.id ?? cfg.servers?.[0]?.id ?? null;
-  const hidden = hiddenProtocols(cfg.connection?.fetchUrl);
-  const configured = configuredProtocols(cfg).filter((id) => !hidden.includes(id));
+  const configured = configuredProtocols(cfg);
   // Prefer V2Ray when the profile includes it — works on filtered Wi‑Fi without
   // admin tools; OpenVPN/WireGuard remain one click away in the protocol picker.
   const preferred = cfg.activeProtocol?.toUpperCase();
@@ -453,7 +444,10 @@ async function toggleConnect() {
   const first = selectedProtocol.value;
   const { protocol, result } = await connectWithFallback({
     first,
-    others: configuredProtocolIds.value,
+    others: automaticChoices(
+      configuredProtocolIds.value,
+      fullConfig.value?.connection?.fetchUrl,
+    ),
     automatic: automatic.value,
     stopped: () => attempt !== connectSeq,
     connect: (id) => connectProtocol(id),
@@ -824,7 +818,6 @@ onUnmounted(() => {
       :open="protocolPickerOpen"
       :selected="selectedProtocol"
       :automatic="automatic"
-      :hidden-ids="hiddenIds"
       :capabilities="capabilities"
       :configured-ids="configuredProtocolIds"
       @close="protocolPickerOpen = false"

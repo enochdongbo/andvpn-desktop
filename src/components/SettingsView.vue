@@ -30,7 +30,6 @@ import {
 import * as vpnApi from "../services/vpnApi";
 import ReleaseList from "./ReleaseList.vue";
 import { IS_STORE } from "../services/edition";
-import { hiddenProtocols } from "../services/offered";
 import { autoUpdateEnabled, setAutoUpdate } from "../services/updateState";
 import { PRIVACY_POLICY_URL, type ProtocolCapability } from "../types/andvpn";
 import { setLocale, type AppLocale } from "../i18n";
@@ -214,12 +213,6 @@ const helperLabel = computed(() => {
     default:
       return t("settings.helperUnavailable");
   }
-});
-
-// The store build lists only what has connected to AndVPN.
-const listedCapabilities = computed(() => {
-  const hidden = hiddenProtocols("andgroupco.com");
-  return props.capabilities.filter((cap) => !hidden.includes(cap.id.toUpperCase()));
 });
 
 const privilegesCopy = computed(() => {
@@ -1121,7 +1114,7 @@ const checkLabel = computed(() => {
         <h3>{{ t("settings.protocols") }}</h3>
         <p>{{ t("settings.protocolsHint") }}</p>
         <ul class="cap-list">
-          <li v-for="cap in listedCapabilities" :key="cap.id">
+          <li v-for="cap in capabilities" :key="cap.id">
             <strong>{{ cap.displayName }}</strong>
             <span v-if="cap.readiness !== 'untested'" class="cap-ready">{{
               t(`protocol.${cap.readiness}`)

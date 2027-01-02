@@ -104,6 +104,8 @@ enum Ikev2Vpn {
   private static func store(_ secret: String) -> Data? {
     let item: [CFString: Any] = [
       kSecClass: kSecClassGenericPassword,
+      // The keychain a sandboxed app and the system VPN client can share.
+      kSecUseDataProtectionKeychain: true,
       kSecAttrService: "com.andgroupco.andvpn.ikev2",
       kSecAttrAccount: "shared-secret",
     ]

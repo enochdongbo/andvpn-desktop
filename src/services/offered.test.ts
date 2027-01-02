@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { hiddenProtocols } from "./offered";
+import { automaticChoices } from "./offered";
 
-describe("types left out of the store build", () => {
+describe("what Automatic tries", () => {
   const ours = "https://vpn.andgroupco.com/api/vpn/config";
+  const all = ["V2RAY", "OPENCONNECT", "SOFTETHER"];
 
-  it("hides them for an AndVPN profile", () => {
-    expect(hiddenProtocols(ours, true)).toContain("SOFTETHER");
-    expect(hiddenProtocols(ours, true)).not.toContain("V2RAY");
+  it("skips a type that carries nothing on an AndVPN profile", () => {
+    expect(automaticChoices(all, ours, true)).toEqual(["V2RAY", "SOFTETHER"]);
   });
 
   it("leaves imported files and other builds alone", () => {
-    expect(hiddenProtocols(null, true)).toEqual([]);
-    expect(hiddenProtocols(ours, false)).toEqual([]);
+    expect(automaticChoices(all, null, true)).toEqual(all);
+    expect(automaticChoices(all, ours, false)).toEqual(all);
   });
 });

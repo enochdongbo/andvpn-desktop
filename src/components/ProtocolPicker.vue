@@ -12,8 +12,6 @@ const props = defineProps<{
   selected: string;
   /** "Automatic" is chosen: the app tries the others itself. */
   automatic?: boolean;
-  /** Types not to list. */
-  hiddenIds?: string[];
   capabilities: ProtocolCapability[];
   /** Protocol IDs that have an imported config blob (empty = none imported). */
   configuredIds: string[];
@@ -40,8 +38,7 @@ const rows = computed(() => {
   const capsById = new Map(
     props.capabilities.map((c) => [c.id.toUpperCase(), c]),
   );
-  const shown = protocolOrder.filter((id) => !props.hiddenIds?.includes(id));
-  return shown.map((id) => {
+  return protocolOrder.map((id) => {
     const cap = capsById.get(id);
     const configured =
       props.configuredIds.length === 0
