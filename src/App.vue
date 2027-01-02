@@ -11,6 +11,8 @@ import ProtocolPicker from "./components/ProtocolPicker.vue";
 import QrScanner from "./components/QrScanner.vue";
 import ServersView from "./components/ServersView.vue";
 import SettingsView from "./components/SettingsView.vue";
+import DataNotice from "./components/DataNotice.vue";
+import { IS_STORE } from "./services/edition";
 import InstallPermissionSheet from "./components/InstallPermissionSheet.vue";
 import ImportFormatSheet from "./components/ImportFormatSheet.vue";
 import UpdateMarquee from "./components/UpdateMarquee.vue";
@@ -546,6 +548,7 @@ function updateNowFromSettings() {
 }
 
 async function runInstallAllowFlow() {
+  if (IS_STORE) return;
   if (localStorage.getItem(INSTALL_ALLOW_KEY) === "1") return;
   try {
     installAllowBusy.value = true;
@@ -843,6 +846,8 @@ onUnmounted(() => {
       @restart="up.restartApp()"
       @retry="up.retry()"
     />
+
+    <DataNotice v-if="IS_STORE" @open-privacy="openPrivacy" />
 
     <InstallPermissionSheet
       :open="installAllowOpen"

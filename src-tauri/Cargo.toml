@@ -9,6 +9,13 @@ edition = "2021"
 name = "andvpn_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+default = ["direct"]
+# The website, Windows and Linux builds: they update themselves.
+direct = ["dep:tauri-plugin-updater", "dep:tauri-plugin-process", "dep:tauri-plugin-single-instance"]
+# The Mac App Store build (see apple/): sandboxed, tunnels in a Network Extension.
+store = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -22,10 +29,10 @@ parking_lot = "0.12"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
 base64 = "0.22"
 url = "2"
-tauri-plugin-single-instance = "2"
+tauri-plugin-single-instance = { version = "2", optional = true }
 tauri-plugin-opener = "2"
-tauri-plugin-updater = "2"
-tauri-plugin-process = "2"
+tauri-plugin-updater = { version = "2", optional = true }
+tauri-plugin-process = { version = "2", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 getrandom = "0.3"

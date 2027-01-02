@@ -105,7 +105,15 @@ export default {
     continue: "Continue anyway",
     openSettings: "Open system settings",
   },
+  dataNotice: {
+    title: "Your data",
+    collected:
+      "To connect you, AndVPN sends the AndVPN service your device ID, the protocol you use, connection times and how much data was transferred. The service also sees your IP address.",
+    use: "We use this to run your connection and stop abuse. We do not sell it or show ads, and the app does not send your browsing history.",
+    accept: "I understand",
+  },
   settings: {
+    privilegesBodyStore: "macOS asks once for your permission to add the AndVPN VPN. No password is needed by AndVPN.",
     title: "Settings",
     hubHint: "Connection, privacy and app options.",
     back: "Back",

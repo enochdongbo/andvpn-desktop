@@ -1,5 +1,6 @@
 mod install_allow;
 mod launch;
+#[cfg_attr(feature = "store", path = "releases_store.rs")]
 mod releases;
 mod tray;
 mod vpn;
@@ -13,6 +14,13 @@ use vpn::{
     ImportResult, OpenFilePayload, ProfilesResult, ProfilesState, ProtocolsResponse,
     RenameProfileRequest, VpnManager, VpnStatusSnapshotDto,
 };
+
+/// Entry point for the Mac App Store build, called by `apple/App/main.swift`.
+#[cfg(feature = "store")]
+#[no_mangle]
+pub extern "C" fn andvpn_run() {
+    run();
+}
 
 /// Re-export so `main` can start the elevated helper before the UI.
 pub use vpn::helper::try_run_as_helper;
@@ -240,9 +248,12 @@ pub fn run() {
         }
     }
 
-    tauri::Builder::default()
-        // MUST be registered first: a second GUI launch forwards its argv here and
-        // exits before any window is created. Helper argv must never focus/flash.
+    let builder = tauri::Builder::default();
+    // MUST be registered first: a second GUI launch forwards its argv here and
+    // exits before any window is created. Helper argv must never focus/flash.
+    // macOS already keeps one copy of a Mac App Store app.
+    #[cfg(feature = "direct")]
+    let builder = builder
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             #[cfg(windows)]
             {
@@ -267,6 +278,10 @@ pub fn run() {
                 }
             }
         }))
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build());
+
+    builder
         // Auto-grant camera so WebView2 never shows "http://tauri.localhost wants to
         // Use your cameras". AndVPN shows its own branded QR consent UI instead.
         .on_permission_request(|_webview, kind| match kind {
@@ -274,15 +289,16 @@ pub fn run() {
             _ => PermissionResponse::Default,
         })
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let dir = app
                 .path()
                 .app_data_dir()
                 .map_err(|e| format!("app data dir unavailable: {e}"))?;
             let resource = app.path().resource_dir().ok();
-            vpn::engines::init(dir.clone(), resource);
+            // The store build downloads and starts no engines.
+            if cfg!(not(feature = "store")) {
+                vpn::engines::init(dir.clone(), resource);
+            }
             std::thread::spawn(vpn::recover_stale_v2ray_proxy);
             // Interim unsigned path: clear quarantine/MOTW in the background on launch.
             std::thread::spawn(|| {

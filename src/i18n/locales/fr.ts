@@ -106,7 +106,15 @@ export default {
     continue: "Continuer quand même",
     openSettings: "Ouvrir les réglages système",
   },
+  dataNotice: {
+    title: "Vos données",
+    collected:
+      "Pour vous connecter, AndVPN envoie au service AndVPN l’identifiant de votre appareil, le protocole utilisé, les heures de connexion et la quantité de données transférées. Le service voit aussi votre adresse IP.",
+    use: "Nous les utilisons pour assurer votre connexion et empêcher les abus. Nous ne les vendons pas, n’affichons pas de publicité, et l’application n’envoie pas votre historique de navigation.",
+    accept: "J’ai compris",
+  },
   settings: {
+    privilegesBodyStore: "macOS demande une fois l’autorisation d’ajouter le VPN AndVPN. AndVPN n’a besoin d’aucun mot de passe.",
     title: "Paramètres",
     hubHint:
       "Options de connexion, confidentialité et application.",

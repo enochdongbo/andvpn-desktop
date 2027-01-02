@@ -29,6 +29,7 @@ import {
 } from "../services/updateState";
 import * as vpnApi from "../services/vpnApi";
 import ReleaseList from "./ReleaseList.vue";
+import { IS_STORE } from "../services/edition";
 import { autoUpdateEnabled, setAutoUpdate } from "../services/updateState";
 import { PRIVACY_POLICY_URL, type ProtocolCapability } from "../types/andvpn";
 import { setLocale, type AppLocale } from "../i18n";
@@ -216,6 +217,7 @@ const helperLabel = computed(() => {
 
 const privilegesCopy = computed(() => {
   const platform = document.documentElement.dataset.platform;
+  if (IS_STORE) return t("settings.privilegesBodyStore");
   if (platform === "macos") return t("settings.privilegesBodyMacos");
   if (platform === "windows") return t("settings.privilegesBodyWindows");
   if (platform === "other") return t("settings.privilegesBodyLinux");
@@ -1164,7 +1166,7 @@ const checkLabel = computed(() => {
         <p>{{ privilegesCopy }}</p>
       </div>
 
-      <div class="settings-block">
+      <div v-if="!IS_STORE" class="settings-block">
         <label class="settings-toggle">
           <span>
             <strong>{{ t("update.automatic") }}</strong>
@@ -1182,48 +1184,50 @@ const checkLabel = computed(() => {
       <div class="settings-block" data-testid="settings-updates">
         <h3>{{ t("settings.version") }}</h3>
         <p data-testid="settings-version">AndVPN Desktop v{{ appVersion }}</p>
-        <p
-          class="update-status"
-          :class="{ 'update-status--bad': statusFailed }"
-          role="status"
-          data-testid="settings-update-status"
-        >
-          {{ statusLine }}
-        </p>
-        <p v-if="lastCheckedAt" class="update-status update-status--meta">{{ lastCheckedAt }}</p>
-        <div class="update-row">
-          <button
-            v-if="updatePhase === 'ready'"
-            type="button"
-            class="primary-btn primary-btn--inline"
-            data-testid="settings-restart"
-            @click="emit('restartForUpdate')"
+        <template v-if="!IS_STORE">
+          <p
+            class="update-status"
+            :class="{ 'update-status--bad': statusFailed }"
+            role="status"
+            data-testid="settings-update-status"
           >
-            {{ t("update.restartNow") }}
-          </button>
-          <button
-            v-else-if="updatePhase === 'available'"
-            type="button"
-            class="primary-btn primary-btn--inline"
-            data-testid="settings-update-now"
-            @click="emit('updateNow')"
-          >
-            {{ t("update.updateNowShort") }}
-          </button>
-          <button
-            v-else
-            type="button"
-            class="lang-btn"
-            :disabled="checkBusy"
-            data-testid="settings-check-updates"
-            @click="emit('checkUpdates')"
-          >
-            {{ checkLabel }}
-          </button>
-        </div>
+            {{ statusLine }}
+          </p>
+          <p v-if="lastCheckedAt" class="update-status update-status--meta">{{ lastCheckedAt }}</p>
+          <div class="update-row">
+            <button
+              v-if="updatePhase === 'ready'"
+              type="button"
+              class="primary-btn primary-btn--inline"
+              data-testid="settings-restart"
+              @click="emit('restartForUpdate')"
+            >
+              {{ t("update.restartNow") }}
+            </button>
+            <button
+              v-else-if="updatePhase === 'available'"
+              type="button"
+              class="primary-btn primary-btn--inline"
+              data-testid="settings-update-now"
+              @click="emit('updateNow')"
+            >
+              {{ t("update.updateNowShort") }}
+            </button>
+            <button
+              v-else
+              type="button"
+              class="lang-btn"
+              :disabled="checkBusy"
+              data-testid="settings-check-updates"
+              @click="emit('checkUpdates')"
+            >
+              {{ checkLabel }}
+            </button>
+          </div>
+        </template>
       </div>
 
-      <ReleaseList :installed="appVersion" />
+      <ReleaseList v-if="!IS_STORE" :installed="appVersion" />
     </template>
   </section>
 </template>

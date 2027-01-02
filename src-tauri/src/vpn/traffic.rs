@@ -200,6 +200,10 @@ pub fn read_traffic(
     tunnel_name: Option<&str>,
     xray_stats: Option<&XrayStatsApi>,
 ) -> Option<TrafficCounters> {
+    // The sandbox runs no system tools: the extension does the counting.
+    #[cfg(feature = "store")]
+    return super::backend::store::traffic();
+    #[allow(unreachable_code)]
     let proto = protocol.trim().to_ascii_uppercase();
     // V2Ray uses a local SOCKS/HTTP proxy rather than a virtual NIC; never
     // fall back to fuzzy VPN adapter matching (could read an unrelated tunnel).

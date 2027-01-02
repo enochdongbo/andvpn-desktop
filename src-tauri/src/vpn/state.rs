@@ -245,6 +245,18 @@ fn spawn_stats_poller(
         let mut tracker = TrafficTracker::default();
         let mut last_saved = std::time::Instant::now();
         while !stop_flag.load(Ordering::SeqCst) {
+            // macOS can end a tunnel by itself; stop saying "Connected" then.
+            #[cfg(feature = "store")]
+            if super::backend::store::dropped() {
+                let mut guard = manager.lock();
+                if guard.status.state == ConnState::Connected && !stop_flag.load(Ordering::SeqCst) {
+                    guard.status.state = ConnState::Failed;
+                    guard.status.message = Some("The VPN connection ended.".into());
+                    guard.tunnel = None;
+                    stop_heartbeat(&guard.heartbeat_stop);
+                }
+                break;
+            }
             let reading = match interface.as_deref() {
                 Some(name) => read_interface(name),
                 None => read_traffic(&protocol, tunnel_name.as_deref(), xray_stats_api.as_ref()),
@@ -657,7 +669,9 @@ impl VpnManager {
         match backend.connect_cancellable(&params, &cancel) {
             Ok(session) => {
                 // Looked up before taking the lock: it starts a system program.
-                let interface = if req.protocol.eq_ignore_ascii_case("V2RAY") {
+                let interface = if cfg!(feature = "store")
+                    || req.protocol.eq_ignore_ascii_case("V2RAY")
+                {
                     None
                 } else {
                     find_interface()
@@ -692,7 +706,9 @@ impl VpnManager {
                             ));
                         }
                         let xray_stats_api = session.xray_stats_api.clone();
-                        let has_traffic_source = if req.protocol.eq_ignore_ascii_case("V2RAY") {
+                        let has_traffic_source = if cfg!(feature = "store") {
+                            true
+                        } else if req.protocol.eq_ignore_ascii_case("V2RAY") {
                             xray_stats_api.is_some()
                         } else {
                             cfg!(windows) || interface.is_some()

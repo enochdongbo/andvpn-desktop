@@ -1,3 +1,4 @@
+import { IS_STORE } from "./edition";
 import { computed, ref } from "vue";
 import { APP_VERSION } from "../version";
 import {
@@ -97,6 +98,8 @@ export function useUpdater(options: UpdaterOptions) {
    * `manual` checks surface failures; background checks stay silent.
    */
   async function checkNow(manual = false): Promise<void> {
+    // The App Store installs updates itself.
+    if (IS_STORE) return;
     if (checking || phase.value === "downloading" || phase.value === "installing") return;
     if (phase.value === "ready") return;
     if (!isTauri()) {

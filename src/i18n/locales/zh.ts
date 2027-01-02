@@ -103,7 +103,15 @@ export default {
     continue: "继续安装",
     openSettings: "打开系统设置",
   },
+  dataNotice: {
+    title: "你的数据",
+    collected:
+      "为了建立连接，AndVPN 会向 AndVPN 服务发送你的设备 ID、所用协议、连接时间和传输的数据量。服务端也能看到你的 IP 地址。",
+    use: "我们用这些信息来维持连接并防止滥用。我们不出售这些信息，不展示广告，应用也不会发送你的浏览记录。",
+    accept: "我知道了",
+  },
   settings: {
+    privilegesBodyStore: "macOS 只会询问一次是否允许添加 AndVPN VPN。AndVPN 不需要任何密码。",
     title: "设置",
     hubHint: "连接、隐私与应用选项。",
     back: "返回",

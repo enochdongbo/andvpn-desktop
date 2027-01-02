@@ -46,7 +46,7 @@ fn bundle_root_from_exe(exe: &Path) -> PathBuf {
 }
 
 fn clear_macos_quarantine(target: &Path) -> bool {
-    #[cfg(target_os = "macos")]
+    #[cfg(all(target_os = "macos", not(feature = "store")))]
     {
         let status = std::process::Command::new("/usr/bin/xattr")
             .args(["-cr"])
@@ -54,7 +54,7 @@ fn clear_macos_quarantine(target: &Path) -> bool {
             .status();
         matches!(status, Ok(s) if s.success())
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(any(not(target_os = "macos"), feature = "store"))]
     {
         let _ = target;
         false

@@ -4,15 +4,19 @@
 //! Unix process helpers. Base installer stays lean; engines may download into
 //! app data on first connect. UI + .andvpn + session API are shared across OSes.
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(all(any(target_os = "linux", target_os = "macos"), not(feature = "store")))]
 mod unix_process;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(all(any(target_os = "linux", target_os = "macos"), not(feature = "store")))]
 mod unix_amneziawg;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(all(any(target_os = "linux", target_os = "macos"), not(feature = "store")))]
 mod unix_tunnel;
 #[cfg(target_os = "macos")]
 pub mod macos_ne;
 mod pending;
+#[cfg(feature = "store")]
+pub mod store;
+#[cfg(feature = "store")]
+mod store_xray;
 #[cfg(all(test, windows))]
 mod smoke_report;
 #[cfg(windows)]
@@ -172,7 +176,11 @@ pub fn select_backend(protocol: &str) -> Box<dyn VpnBackend> {
                 _ => {}
             }
         }
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        #[cfg(feature = "store")]
+        {
+            return Box::new(store::StoreBackend);
+        }
+        #[cfg(all(any(target_os = "macos", target_os = "linux"), not(feature = "store")))]
         {
             match proto.as_str() {
                 "WIREGUARD" => return Box::new(unix_process::UnixWireGuardBackend),

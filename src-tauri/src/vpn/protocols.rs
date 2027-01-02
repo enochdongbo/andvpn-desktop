@@ -112,7 +112,14 @@ pub fn session_protocol(id: &str) -> &str {
 /// Platform × protocol helper plan (thin orchestration; engines stay external).
 pub fn capability_for(protocol: &str) -> ProtocolCapability {
     let id = protocol.trim().to_ascii_uppercase();
-    let (readiness, helper, system_engine) = match (current_os(), id.as_str()) {
+    // Nothing has carried real traffic in the store build yet.
+    let os = if cfg!(feature = "store") { "store" } else { current_os() };
+    let (readiness, helper, system_engine) = match (os, id.as_str()) {
+        ("store", "WIREGUARD" | "AMNEZIAWG" | "OPENVPN" | "IPSEC" | "OPENCONNECT" | "SOFTETHER" | "V2RAY") => (
+            BackendReadiness::Untested,
+            "not proven yet: connect and tell us if it does not work",
+            "AndVPN tunnel (Network Extension)",
+        ),
         // ── Windows ──────────────────────────────────────────────
         ("windows", "WIREGUARD") => (
             BackendReadiness::Ready,

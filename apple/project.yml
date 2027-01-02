@@ -1,0 +1,78 @@
+# The Mac App Store build. Generate the project with `xcodegen generate`.
+name: AndVPNStore
+options:
+  bundleIdPrefix: com.ekddigital
+  deploymentTarget:
+    macOS: "12.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    DEVELOPMENT_TEAM: J4BZG4A7D2
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_HARDENED_RUNTIME: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+packages:
+  TunnelEngine:
+    path: TunnelEngine
+targets:
+  AndVPN:
+    type: application
+    platform: macOS
+    sources:
+      - path: App
+        excludes: ["Info.plist", "*.entitlements", "Bridging.h"]
+      - path: ../src-tauri/icons/icon.icns
+        buildPhase: resources
+      - path: ../src-tauri/icons/AndVPNDocIcon.icns
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: AndVPN
+        PRODUCT_BUNDLE_IDENTIFIER: com.ekddigital.andvpn
+        INFOPLIST_FILE: App/Info.plist
+        CODE_SIGN_ENTITLEMENTS: App/App.entitlements
+        SWIFT_OBJC_BRIDGING_HEADER: App/Bridging.h
+        # The Rust library brings these in.
+        OTHER_LDFLAGS:
+          - $(inherited)
+          - $(BUILT_PRODUCTS_DIR)/libandvpn_store.a
+          - -lc++
+          - -liconv
+    dependencies:
+      - target: AndVPNTunnel
+      - sdk: AppKit.framework
+      - sdk: Carbon.framework
+      - sdk: CoreFoundation.framework
+      - sdk: CoreGraphics.framework
+      - sdk: CoreServices.framework
+      - sdk: NetworkExtension.framework
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
+      - sdk: WebKit.framework
+    preBuildScripts:
+      - name: Build screens and Rust core
+        script: '"$SRCROOT/scripts/build-app.sh"'
+        basedOnDependencyAnalysis: false
+  AndVPNTunnel:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: Tunnel
+        excludes: ["Info.plist", "*.entitlements"]
+    settings:
+      base:
+        PRODUCT_NAME: AndVPNTunnel
+        PRODUCT_BUNDLE_IDENTIFIER: com.ekddigital.andvpn.tunnel
+        INFOPLIST_FILE: Tunnel/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Tunnel/Tunnel.entitlements
+    dependencies:
+      - package: TunnelEngine
+        product: WireGuardKit
+      - sdk: NetworkExtension.framework
+    preBuildScripts:
+      - name: Build tunnel engine
+        script: '"$SRCROOT/scripts/build-engine.sh"'
+        basedOnDependencyAnalysis: false

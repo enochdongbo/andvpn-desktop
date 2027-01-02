@@ -1,0 +1,4 @@
+AndVPNStore.xcodeproj/
+TunnelEngine/Sources/WireGuardKitGo/out/
+TunnelEngine/Sources/WireGuardKitGo/.tmp/
+.build/
