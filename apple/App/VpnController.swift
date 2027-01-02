@@ -49,6 +49,14 @@ final class VpnController {
     }
   }
 
+  func forgetIkev2() -> [String: Any] {
+    let error: Error?? = wait(Self.connectWait) { done in
+      Ikev2Vpn.forget { done($0) }
+    }
+    if case .some(.none) = error { return ["ok": true] }
+    return Self.failure(error??.localizedDescription ?? "macOS did not answer.")
+  }
+
   func stop() {
     setStopRequested(true)
     current()?.stopVPNTunnel()

@@ -8,6 +8,7 @@ export default {
     settings: "Settings",
   },
   connect: {
+    actionCancel: "Cancel",
     switched: "Connected with {name}. This network blocked your first choice.",
     ready: "Ready to connect",
     connected: "Connected",

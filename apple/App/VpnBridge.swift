@@ -12,6 +12,11 @@ public func andvpnStart(_ request: UnsafePointer<CChar>) -> UnsafeMutablePointer
   return answer(VpnController.shared.start(args))
 }
 
+@_cdecl("andvpn_ne_forget_ikev2")
+public func andvpnForgetIkev2() -> UnsafeMutablePointer<CChar>? {
+  answer(VpnController.shared.forgetIkev2())
+}
+
 @_cdecl("andvpn_ne_stop")
 public func andvpnStop() {
   VpnController.shared.stop()

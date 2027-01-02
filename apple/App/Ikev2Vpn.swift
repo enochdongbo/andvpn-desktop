@@ -55,7 +55,7 @@ enum Ikev2Vpn {
         security.diffieHellmanGroup = .group14
       }
       manager.protocolConfiguration = ikev2
-      manager.localizedDescription = "AndVPN IKEv2"
+      manager.localizedDescription = "AndVPN (IKEv2)"
       manager.isEnabled = true
       manager.saveToPreferences { error in
         if let error {
@@ -101,11 +101,26 @@ enum Ikev2Vpn {
       secret: secret)
   }
 
+  /// Takes the IKEv2 entry out of System Settings, with its saved key.
+  static func forget(completion: @escaping (Error?) -> Void) {
+    let item: [CFString: Any] = [
+      kSecClass: kSecClassGenericPassword,
+      kSecAttrService: "com.andgroupco.andvpn.ikev2",
+    ]
+    SecItemDelete(item as CFDictionary)
+    var protected = item
+    protected[kSecUseDataProtectionKeychain] = true
+    SecItemDelete(protected as CFDictionary)
+    let manager = NEVPNManager.shared()
+    manager.loadFromPreferences { error in
+      if let error { return completion(error) }
+      manager.removeFromPreferences(completionHandler: completion)
+    }
+  }
+
   private static func store(_ secret: String) -> Data? {
     let item: [CFString: Any] = [
       kSecClass: kSecClassGenericPassword,
-      // The keychain a sandboxed app and the system VPN client can share.
-      kSecUseDataProtectionKeychain: true,
       kSecAttrService: "com.andgroupco.andvpn.ikev2",
       kSecAttrAccount: "shared-secret",
     ]

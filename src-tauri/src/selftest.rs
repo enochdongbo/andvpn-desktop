@@ -10,6 +10,11 @@ pub fn start(app: &AppHandle) {
     };
     let app = app.clone();
     std::thread::spawn(move || {
+        #[cfg(not(test))]
+        if protocol == "FORGET_IKEV2" {
+            eprintln!("SELFTEST {protocol} {}", crate::vpn::forget_ikev2());
+            std::process::exit(0);
+        }
         let manager = app.state::<VpnManager>().inner().clone();
         let profiles = manager.profiles();
         let entry = profiles

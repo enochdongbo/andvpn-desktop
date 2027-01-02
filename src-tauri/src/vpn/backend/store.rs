@@ -65,6 +65,15 @@ fn stop() {
     unsafe { andvpn_ne_stop() }
 }
 
+/// Test builds only: removes the IKEv2 entry and its saved key.
+#[cfg(all(feature = "selftest", not(test)))]
+pub fn forget_ikev2() -> String {
+    extern "C" {
+        fn andvpn_ne_forget_ikev2() -> *mut c_char;
+    }
+    take(unsafe { andvpn_ne_forget_ikev2() }).to_string()
+}
+
 /// True once the system says the tunnel is gone.
 pub fn dropped() -> bool {
     take(unsafe { andvpn_ne_status() })["state"] == "disconnected"

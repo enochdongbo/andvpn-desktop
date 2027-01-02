@@ -32,4 +32,6 @@ pub use cleanup::{cleanup_owned_orphans, recover_stale_v2ray_proxy};
 pub use helper::helper_status;
 pub use models::*;
 pub use state::VpnManager;
+#[cfg(all(feature = "selftest", not(test)))]
+pub use backend::store::forget_ikev2;
 pub use usage::ProfileUsage;

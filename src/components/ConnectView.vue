@@ -70,11 +70,12 @@ const label = computed(() => {
 });
 
 const isOn = computed(() => props.status.state === "connected");
-const actionLabel = computed(() =>
-  isOn.value || props.status.state === "connecting"
+const actionLabel = computed(() => {
+  if (props.status.state === "connecting") return t("connect.actionCancel");
+  return isOn.value
     ? t("connect.actionDisconnect")
-    : t("connect.actionConnect"),
-);
+    : t("connect.actionConnect");
+});
 
 /** Hide backend echo that duplicates the headline (e.g. both say "Ready to connect"). */
 const statusDetail = computed(() => {

@@ -4,6 +4,7 @@ export default {
   tagline: "تطبيق واحد. كل أنواع الاتصال.",
   nav: { connect: "اتصال", servers: "الخوادم", profiles: "الملفات", settings: "الإعدادات" },
   connect: {
+    actionCancel: "إلغاء",
     switched: "تم الاتصال بـ {name}. هذه الشبكة حجبت اختيارك الأول.",
     ready: "جاهز للاتصال",
     connected: "متصل",

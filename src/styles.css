@@ -421,17 +421,34 @@ html[data-platform="macos"] .view {
   box-shadow: 0 0 0 12px rgba(34, 197, 94, 0.22);
 }
 
+/* The phone app's orange ring, turning while a connection is made or ended. */
 .connect-btn.busy {
-  animation: pulse 1.4s ease-in-out infinite;
+  position: relative;
+  box-shadow: 0 0 0 11px rgba(245, 158, 11, 0.3);
 }
 
-@keyframes pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 10px rgba(245, 158, 11, 0.15);
+.connect-btn.busy::after {
+  content: "";
+  position: absolute;
+  inset: -9px;
+  border: 5px solid transparent;
+  border-top-color: #f59e0b;
+  border-right-color: #f59e0b;
+  border-radius: 50%;
+  animation: connect-spin 1.1s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes connect-spin {
+  to {
+    transform: rotate(360deg);
   }
-  50% {
-    box-shadow: 0 0 0 18px rgba(245, 158, 11, 0.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .connect-btn.busy::after {
+    animation: none;
+    border-color: #f59e0b;
   }
 }
 
