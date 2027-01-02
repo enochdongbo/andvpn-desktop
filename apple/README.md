@@ -26,8 +26,11 @@ from `andvpn-mobile/ios` (commit 7951161). Fix bugs in both.
 Code for the store build is behind the Cargo feature `store` and the Vite
 variable `VITE_STORE`.
 
+The store build needs macOS 13 or later: Go 1.27, which builds the tunnel
+engine, no longer supports macOS 12.
+
 ## Not done
 
 - No protocol has carried real traffic in this build yet.
-- Only the Apple-chip build has been made; Intel is untried.
-- No distribution archive, upload or store screenshots.
+- The Intel half builds but has never run on an Intel Mac.
+- Not uploaded: the archive is signed for development only.

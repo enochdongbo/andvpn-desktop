@@ -3,7 +3,7 @@ name: AndVPNStore
 options:
   bundleIdPrefix: com.ekddigital
   deploymentTarget:
-    macOS: "12.0"
+    macOS: "13.0"
   createIntermediateGroups: true
 settings:
   base:
