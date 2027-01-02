@@ -76,7 +76,8 @@ pub fn tunnel_config(params: &ConnectParams) -> Result<TunnelConfig, BackendErro
     })
 }
 
-/// Puts the server's IPv4 address in place of its name. Looked up later, from
+/// Puts the server's address in place of its name: the first one the system
+/// gives, which also works on IPv6-only networks. Looked up later, from
 /// inside the tunnel, the name could only be answered through that same server.
 /// The name stays wherever the server expects to be called by it.
 fn pin_address(proxy: &mut Value, host: &str) {
@@ -86,7 +87,7 @@ fn pin_address(proxy: &mut Value, host: &str) {
     let Some(address) = (host, 0)
         .to_socket_addrs()
         .ok()
-        .and_then(|mut all| all.find(|one| one.is_ipv4()))
+        .and_then(|mut all| all.next())
     else {
         return;
     };
@@ -131,7 +132,8 @@ mod tests {
             "streamSettings": { "network": "ws", "security": "tls" },
         });
         pin_address(&mut proxy, "localhost");
-        assert_eq!(proxy["settings"]["vnext"][0]["address"], "127.0.0.1");
+        let address = proxy["settings"]["vnext"][0]["address"].as_str().unwrap();
+        assert!(address.parse::<IpAddr>().unwrap().is_loopback());
         assert_eq!(proxy["streamSettings"]["tlsSettings"]["serverName"], "localhost");
         assert_eq!(proxy["streamSettings"]["wsSettings"]["headers"]["Host"], "localhost");
     }
